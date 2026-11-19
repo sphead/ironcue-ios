@@ -1,0 +1,46 @@
+name: iOS
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  core-tests:
+    name: Coach engine tests (Swift package)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift version
+        run: swift --version
+      - name: Run tests
+        run: swift test
+
+  app-build:
+    name: Build app (simulator, unsigned)
+    runs-on: macos-15
+    needs: core-tests
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen generate
+      - name: Build for iOS Simulator
+        run: |
+          xcodebuild build \
+            -project RepWise.xcodeproj \
+            -scheme RepWise \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO > build.log 2>&1 \
+            || (grep -E "error:" build.log | sort -u | head -60; tail -40 build.log; exit 1)
+          grep -E "warning:" build.log | sort -u | head -40 || true
+      - name: Package simulator app
+        run: |
+          APP=build/Build/Products/Debug-iphonesimulator/RepWise.app
+          ditto -c -k --keepParent "$APP" RepWise-simulator.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RepWise-simulator
+          path: RepWise-simulator.zip

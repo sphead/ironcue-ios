@@ -1,0 +1,571 @@
+import SwiftUI
+import RepWiseCore
+
+struct WorkoutView: View {
+    @Environment(AppModel.self) private var model
+    let goToCoach: () -> Void
+
+    var body: some View {
+        Group {
+            if let w = model.active {
+                FocusWorkout(workout: w)
+            } else {
+                NoActiveWorkout(goToCoach: goToCoach)
+            }
+        }
+        .toolbarBackground(model.active != nil ? Focus.bg : Brand.card, for: .tabBar)
+        .toolbarBackground(.visible, for: .tabBar)
+        .toolbarColorScheme(model.active != nil ? .dark : .light, for: .tabBar)
+    }
+}
+
+private struct NoActiveWorkout: View {
+    @Environment(AppModel.self) private var model
+    let goToCoach: () -> Void
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Spacer()
+            Image(systemName: "dumbbell").font(.system(size: 48)).foregroundStyle(Brand.blue)
+            Text("No workout yet today").font(Typo.title).foregroundStyle(Brand.ink)
+            PrimaryButton(title: "See today's plan", action: goToCoach)
+            SecondaryButton(title: "Log my own workout") { model.startEmptyWorkout() }
+            Spacer()
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity)
+        .background(Brand.page)
+    }
+}
+
+private struct Block: Identifiable {
+    let order: Int
+    let sets: [WorkoutSet]
+    var id: Int { order }
+}
+
+private struct FocusWorkout: View {
+    @Environment(AppModel.self) private var model
+    let workout: Workout
+
+    @State private var focusId: Int64?
+    @State private var showPicker = false
+    @State private var confirmFinish = false
+    @State private var confirmDiscard = false
+    @State private var swapRef: WorkoutSet?
+    @State private var showSafety = false
+
+    /// All sets in display order (block, then set index).
+    private var sets: [WorkoutSet] { workout.blocks.flatMap(\.sets) }
+    private var blocks: [Block] { workout.blocks.map { Block(order: $0.order, sets: $0.sets) } }
+    private var focused: WorkoutSet? {
+        sets.first { $0.id == focusId } ?? sets.first { !$0.completed }
+    }
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            VStack(spacing: 0) {
+                header(now: context.date)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        if let end = model.restEndsAt, end > context.date {
+                            RestRing(left: end.timeIntervalSince(context.date), total: model.restTotal,
+                                     onAdd: { model.extendRest(30) }, onSkip: { model.skipRest() })
+                        }
+                        focusArea
+                        overview
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                }
+            }
+        }
+        .background(Focus.bg.ignoresSafeArea())
+        .preferredColorScheme(.dark)
+        .sheet(isPresented: $showPicker) {
+            ExercisePicker(exercises: model.exercises) { model.addExercise($0.id); showPicker = false }
+        }
+        .sheet(item: $swapRef) { ref in
+            SwapSheet(title: "Swap \(model.exercise(ref.exerciseId)?.name ?? "exercise")",
+                      options: model.swapOptions(inWorkout: ref.exerciseId, refWeight: ref.targetWeightKg ?? (ref.weightKg > 0 ? ref.weightKg : nil))) { choice in
+                model.swapInWorkout(order: ref.order, to: choice.exercise.id)
+                focusId = nil
+                swapRef = nil
+            }
+        }
+        .sheet(isPresented: $showSafety) { SafetySheet() }
+        .alert("Finish workout?", isPresented: $confirmFinish) {
+            Button("Keep going", role: .cancel) {}
+            Button("Finish") { model.finishWorkout() }
+        } message: {
+            let done = sets.filter(\.completed).count
+            Text(done == 0 ? "No sets are logged yet, so nothing will be saved."
+                 : "\(done) sets will be saved. Sets you didn't log are skipped. Your coach will plan the next session from this.")
+        }
+        .alert("Discard this workout?", isPresented: $confirmDiscard) {
+            Button("Cancel", role: .cancel) {}
+            Button("Discard", role: .destructive) { model.discardWorkout() }
+        } message: {
+            Text("Everything logged in this session will be deleted.")
+        }
+    }
+
+    private func header(now: Date) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                let done = sets.filter(\.completed).count
+                Text("\(done) of \(sets.count) sets").font(Typo.number(26)).foregroundStyle(Focus.text)
+                let elapsed = Int(now.timeIntervalSince1970) - Int(workout.startedAt / 1000)
+                Text("\(workout.title) · \(fmtDuration(elapsed))").font(Typo.small).foregroundStyle(Focus.muted)
+            }
+            Spacer()
+            Button { showSafety = true } label: {
+                Image(systemName: "cross.case").foregroundStyle(Focus.text)
+                    .frame(width: 44, height: 44)
+                    .background(Focus.control, in: RoundedRectangle(cornerRadius: 12))
+            }
+            .accessibilityLabel("When to stop")
+            UnitSwitch(useLbs: model.useLbs, dark: true) { model.toggleUnits() }
+            Button("Finish") { confirmFinish = true }
+                .font(Typo.label)
+                .foregroundStyle(Focus.onAccent)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 44)
+                .background(Focus.accent, in: RoundedRectangle(cornerRadius: 12))
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+    }
+
+    @ViewBuilder
+    private var focusArea: some View {
+        if let f = focused {
+            let block = sets.filter { $0.order == f.order }
+            let partner: String? = f.supersetGroup.flatMap { g in
+                sets.first { $0.supersetGroup == g && $0.exerciseId != f.exerciseId }.flatMap { model.exercise($0.exerciseId)?.name }
+            }
+            let next = nextSet(after: f)
+            FocusCard(
+                set: f,
+                exercise: model.exercise(f.exerciseId),
+                setNumber: (block.firstIndex { $0.id == f.id } ?? 0) + 1,
+                setCount: block.count,
+                partner: partner,
+                note: workout.notes[f.exerciseId],
+                nextLabel: next.map { n in
+                    let name = model.exercise(n.exerciseId)?.name ?? "Next exercise"
+                    let load = (n.targetWeightKg ?? 0) > 0 ? " · \(Units.w(n.targetWeightKg!))" : ""
+                    return "Next: \(name)\(load) × \(n.targetReps ?? n.reps)"
+                },
+                onSwap: { swapRef = f },
+                onLog: { logged in
+                    if f.completed { model.updateSet(logged) } else { model.logSet(logged) }
+                    focusId = next?.id
+                },
+                onUndo: { model.undoSet(f) }
+            )
+            .id(f.id)
+        } else if !sets.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("All sets done").font(Typo.number(34)).foregroundStyle(Focus.done)
+                Text("Tap Finish to save. Your coach will plan the next session from this.").font(Typo.body).foregroundStyle(Focus.muted)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Focus.card, in: RoundedRectangle(cornerRadius: 22))
+        } else {
+            Text("Add an exercise to start. I'll fill in the weights from your history.").font(Typo.body).foregroundStyle(Focus.muted)
+        }
+    }
+
+    private var overview: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("YOUR WORKOUT").font(Typo.caps).foregroundStyle(Focus.muted).padding(.top, 4)
+            ForEach(blocks) { b in
+                OverviewBlock(
+                    sets: b.sets,
+                    exercise: model.exercise(b.sets[0].exerciseId),
+                    focusedId: focused?.id,
+                    onTapSet: { focusId = $0.id },
+                    onAddSet: { model.addSet(order: b.order) },
+                    onRemoveSet: { model.removeLastSet(order: b.order) },
+                    onRemoveExercise: { model.removeExercise(order: b.order) }
+                )
+            }
+            HStack {
+                Button { showPicker = true } label: {
+                    Label("Add exercise", systemImage: "plus").font(Typo.label)
+                        .foregroundStyle(Focus.text)
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 44)
+                        .background(Focus.control, in: RoundedRectangle(cornerRadius: 12))
+                }
+                Spacer()
+                Button("Discard") { confirmDiscard = true }.font(Typo.label).foregroundStyle(Focus.muted)
+            }
+            .padding(.vertical, 8)
+        }
+    }
+
+    private func nextSet(after current: WorkoutSet) -> WorkoutSet? {
+        let remaining = sets.filter { !$0.completed && $0.id != current.id }
+        if let g = current.supersetGroup,
+           let partner = remaining.first(where: { $0.supersetGroup == g && $0.exerciseId != current.exerciseId }) {
+            return partner
+        }
+        return remaining.first { $0.order == current.order } ?? remaining.first
+    }
+}
+
+// MARK: - Rest ring
+
+private struct RestRing: View {
+    let left: TimeInterval
+    let total: TimeInterval
+    let onAdd: () -> Void
+    let onSkip: () -> Void
+
+    var body: some View {
+        HStack(spacing: 16) {
+            ZStack {
+                Circle().stroke(Focus.track, lineWidth: 8)
+                Circle()
+                    .trim(from: 0, to: max(0, min(1, left / max(total, 1))))
+                    .stroke(Focus.accent, style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                VStack(spacing: 0) {
+                    Text("REST").font(Typo.caps).foregroundStyle(Focus.muted)
+                    Text(fmtDuration(Int(left.rounded(.up)))).font(Typo.number(30)).foregroundStyle(Focus.text)
+                }
+            }
+            .frame(width: 104, height: 104)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Rest, \(Int(left.rounded(.up))) seconds left")
+
+            VStack(spacing: 10) {
+                Button(action: onAdd) {
+                    Text("+30 s").font(Typo.label).foregroundStyle(Focus.text)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(Focus.control, in: RoundedRectangle(cornerRadius: 12))
+                }
+                Button(action: onSkip) {
+                    Text("Skip rest").font(Typo.label).foregroundStyle(Focus.muted)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Focus.border))
+                }
+            }
+        }
+        .padding(16)
+        .background(Focus.card, in: RoundedRectangle(cornerRadius: 22))
+    }
+}
+
+// MARK: - Focus card
+
+/// Barbell presses and squats: the lifts where getting stuck under the bar is the main risk.
+private func needsSpotter(_ ex: ExerciseInfo) -> Bool {
+    ex.equipType == .barbell && ex.isCompound && [Pattern.horizontalPush, .squat, .triceps, .verticalPush].contains(ex.pattern)
+}
+
+private struct FocusCard: View {
+    let set: WorkoutSet
+    let exercise: ExerciseInfo?
+    let setNumber: Int
+    let setCount: Int
+    let partner: String?
+    let note: String?
+    let nextLabel: String?
+    let onSwap: () -> Void
+    let onLog: (WorkoutSet) -> Void
+    let onUndo: () -> Void
+
+    @State private var weight: Double
+    @State private var reps: Int
+    @State private var left: Int?
+    @State private var typing: Field?
+
+    enum Field: String, Identifiable { case weight, reps; var id: String { rawValue } }
+
+    init(set: WorkoutSet, exercise: ExerciseInfo?, setNumber: Int, setCount: Int, partner: String?, note: String?,
+         nextLabel: String?, onSwap: @escaping () -> Void, onLog: @escaping (WorkoutSet) -> Void, onUndo: @escaping () -> Void) {
+        self.set = set
+        self.exercise = exercise
+        self.setNumber = setNumber
+        self.setCount = setCount
+        self.partner = partner
+        self.note = note
+        self.nextLabel = nextLabel
+        self.onSwap = onSwap
+        self.onLog = onLog
+        self.onUndo = onUndo
+        _weight = State(initialValue: set.weightKg > 0 ? set.weightKg : (set.targetWeightKg ?? 0))
+        _reps = State(initialValue: set.reps > 0 ? set.reps : (set.targetReps ?? 8))
+        _left = State(initialValue: set.rir ?? set.targetRir)
+    }
+
+    private var step: Double { exercise.map(ProgressionEngine.stepOf) ?? 2.5 }
+    private var perHand: Bool { exercise?.equipType == .dumbbell }
+    private var bodyweight: Bool { exercise?.equipType == .bodyweight }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(set.completed ? "EDITING SET \(setNumber) OF \(setCount)" : "SET \(setNumber) OF \(setCount)")
+                        .font(Typo.caps).foregroundStyle(Focus.accent)
+                    Text(exercise?.name ?? "Exercise").font(Typo.jakarta(24, .heavy, relativeTo: .title)).foregroundStyle(Focus.text)
+                    if let partner {
+                        Text("Back to back with \(partner). Rest after both.").font(Typo.small).foregroundStyle(Focus.muted)
+                    }
+                    if let ex = exercise, needsSpotter(ex) {
+                        Label(LegalText.spotter, systemImage: "exclamationmark.triangle.fill")
+                            .font(Typo.small)
+                            .foregroundStyle(Color(hex: 0xFDE68A))
+                            .padding(.top, 4)
+                    }
+                }
+                Spacer()
+                Button(action: onSwap) {
+                    Image(systemName: "arrow.left.arrow.right").foregroundStyle(Focus.text)
+                        .frame(width: 48, height: 48)
+                        .background(Focus.control, in: RoundedRectangle(cornerRadius: 12))
+                }
+                .accessibilityLabel("Swap exercise (machine taken)")
+            }
+
+            HStack(spacing: 10) {
+                NumberStepper(
+                    label: bodyweight && weight == 0 ? "ADDED \(Units.label.uppercased())" : (perHand ? "\(Units.label.uppercased()) EACH" : Units.label.uppercased()),
+                    value: bodyweight && weight == 0 ? "BW" : Units.num(weight),
+                    onMinus: { weight = max(0, weight - step) },
+                    onPlus: { weight += step },
+                    onTapValue: { typing = .weight },
+                    minusLabel: "Less weight", plusLabel: "More weight"
+                )
+                NumberStepper(
+                    label: "REPS", value: "\(reps)",
+                    onMinus: { reps = max(0, reps - 1) },
+                    onPlus: { reps += 1 },
+                    onTapValue: { typing = .reps },
+                    minusLabel: "Fewer reps", plusLabel: "More reps"
+                )
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("How many more reps could you have done?").font(Typo.body).foregroundStyle(Focus.text)
+                HStack(spacing: 6) {
+                    ForEach(0..<4, id: \.self) { v in
+                        let label = v == 3 ? "3+" : "\(v)"
+                        let selected = left == v || (v == 3 && (left ?? 0) >= 3)
+                        Button { left = v } label: {
+                            Text(label).font(Typo.headline)
+                                .foregroundStyle(selected ? Focus.bg : Focus.text)
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                                .background(selected ? Focus.text : .clear, in: RoundedRectangle(cornerRadius: 10))
+                                .overlay(RoundedRectangle(cornerRadius: 10).stroke(selected ? .clear : Focus.border))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                    }
+                }
+                if let t = set.targetRir {
+                    Text("Coach's target: stop with about \(t) left.").font(Typo.small).foregroundStyle(Focus.muted)
+                }
+            }
+
+            Button {
+                var s = set
+                s.weightKg = weight
+                s.reps = reps
+                s.rir = left
+                s.completed = true
+                onLog(s)
+            } label: {
+                Label(set.completed ? "SAVE CHANGES" : "LOG SET", systemImage: "checkmark")
+                    .font(Typo.number(24))
+                    .foregroundStyle(Focus.onAccent)
+                    .frame(maxWidth: .infinity, minHeight: 58)
+                    .background(Focus.accent, in: RoundedRectangle(cornerRadius: 14))
+            }
+            .sensoryFeedback(.success, trigger: set.completed)
+
+            if set.completed {
+                Button("Mark as not done", action: onUndo)
+                    .font(Typo.label).foregroundStyle(Focus.muted).frame(maxWidth: .infinity)
+            }
+            if let nextLabel { Text(nextLabel).font(Typo.small).foregroundStyle(Focus.muted) }
+            if let note { Text("Coach: \(plainLanguage(note))").font(Typo.small).foregroundStyle(Focus.muted) }
+        }
+        .padding(16)
+        .background(Focus.card, in: RoundedRectangle(cornerRadius: 22))
+        .sheet(item: $typing) { field in
+            NumberEntry(
+                title: field == .weight ? "Weight (\(Units.label))" : "Reps",
+                initial: field == .weight ? Units.num(weight) : "\(reps)",
+                decimal: field == .weight
+            ) { text in
+                let v = Double(text.replacingOccurrences(of: ",", with: "."))
+                if field == .weight { if let v, v >= 0 { weight = Units.fromDisplay(v) } }
+                else if let v, v >= 0 { reps = Int(v) }
+                typing = nil
+            }
+            .presentationDetents([.height(220)])
+        }
+    }
+}
+
+private struct NumberStepper: View {
+    let label: String
+    let value: String
+    let onMinus: () -> Void
+    let onPlus: () -> Void
+    let onTapValue: () -> Void
+    let minusLabel: String
+    let plusLabel: String
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Text(label).font(Typo.caps).foregroundStyle(Focus.muted)
+            HStack(spacing: 6) {
+                round("minus", minusLabel, onMinus)
+                Button(action: onTapValue) {
+                    Text(value).font(Typo.number(40)).foregroundStyle(Focus.text)
+                        .minimumScaleFactor(0.6).lineLimit(1)
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                }
+                .accessibilityLabel("\(label) \(value). Tap to type")
+                round("plus", plusLabel, onPlus)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity)
+        .background(Focus.bg, in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func round(_ icon: String, _ a11y: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.headline).foregroundStyle(Focus.text)
+                .frame(width: 44, height: 44)
+                .background(Focus.control, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(a11y)
+    }
+}
+
+private struct NumberEntry: View {
+    let title: String
+    let initial: String
+    let decimal: Bool
+    let onDone: (String) -> Void
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Text(title).font(Typo.headline)
+            TextField(title, text: $text)
+                .keyboardType(decimal ? .decimalPad : .numberPad)
+                .font(Typo.number(36))
+                .multilineTextAlignment(.center)
+                .focused($focused)
+            PrimaryButton(title: "Done") { onDone(text) }
+        }
+        .padding(24)
+        .onAppear { text = initial; focused = true }
+    }
+}
+
+// MARK: - Overview
+
+private struct OverviewBlock: View {
+    let sets: [WorkoutSet]
+    let exercise: ExerciseInfo?
+    let focusedId: Int64?
+    let onTapSet: (WorkoutSet) -> Void
+    let onAddSet: () -> Void
+    let onRemoveSet: () -> Void
+    let onRemoveExercise: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    if let g = sets.first?.supersetGroup {
+                        Text("BACK TO BACK · PAIR \(String(UnicodeScalar(UInt8(64 + g))))").font(Typo.caps).foregroundStyle(Focus.accent)
+                    }
+                    Text(exercise?.name ?? "Exercise").font(Typo.label).foregroundStyle(Focus.text)
+                }
+                Spacer()
+                Menu {
+                    Button("Add a set", action: onAddSet)
+                    if sets.count > 1 { Button("Remove last set", action: onRemoveSet) }
+                    Button("Remove exercise", role: .destructive, action: onRemoveExercise)
+                } label: {
+                    Image(systemName: "ellipsis").foregroundStyle(Focus.muted).frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Exercise options")
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(Array(sets.enumerated()), id: \.element.id) { i, s in
+                        Button { onTapSet(s) } label: {
+                            VStack(spacing: 0) {
+                                Text("\(i + 1)").font(Typo.caps)
+                                Text(chip(s)).font(Typo.number(18))
+                            }
+                            .foregroundStyle(s.completed ? Focus.bg : Focus.text)
+                            .padding(.horizontal, 10)
+                            .frame(minWidth: 64, minHeight: 48)
+                            .background(s.completed ? Focus.done : Focus.control, in: RoundedRectangle(cornerRadius: 10))
+                            .overlay(RoundedRectangle(cornerRadius: 10).stroke(s.id == focusedId ? Focus.accent : .clear, lineWidth: 2))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Set \(i + 1), \(chip(s))\(s.completed ? ", done" : "")")
+                    }
+                }
+            }
+        }
+        .padding(12)
+        .background(Focus.card, in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func chip(_ s: WorkoutSet) -> String {
+        let w = s.completed ? s.weightKg : (s.targetWeightKg ?? s.weightKg)
+        let r = s.completed ? s.reps : (s.targetReps ?? s.reps)
+        return w > 0 ? "\(Units.num(w))×\(r)" : "\(r)"
+    }
+}
+
+// MARK: - Exercise picker
+
+struct ExercisePicker: View {
+    let exercises: [ExerciseInfo]
+    let onPick: (ExerciseInfo) -> Void
+    @State private var query = ""
+    @Environment(\.dismiss) private var dismiss
+
+    private var filtered: [ExerciseInfo] {
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        return q.isEmpty ? exercises : exercises.filter {
+            $0.name.lowercased().contains(q) || $0.muscle.label.lowercased().contains(q)
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List(filtered) { ex in
+                Button { onPick(ex) } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(ex.name).font(Typo.label)
+                        Text("\(ex.muscle.label) · \(ex.equipType.label)").font(Typo.small).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .searchable(text: $query, prompt: "Bench, squat, chest…")
+            .navigationTitle("Add an exercise")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+        }
+    }
+}

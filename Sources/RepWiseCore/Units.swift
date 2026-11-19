@@ -1,0 +1,55 @@
+import Foundation
+
+/// Weight units. Everything is STORED in kg; only display, input and rounding steps change.
+/// In lb mode the coach rounds to 5 lb steps so prescriptions land on loadable numbers (135, 140, 145 lb…).
+public enum Units {
+    public static let kgPerLb = 0.45359237
+    public static let lbPerKg = 1 / kgPerLb
+
+    /// App-wide unit setting, mirrored from the profile.
+    nonisolated(unsafe) public static var lbs = false
+
+    public static var label: String { lbs ? "lb" : "kg" }
+
+    /// Rounding step in kg for an equipment type, in the current unit.
+    public static func stepKg(_ type: EquipType, _ kgIncrement: Double) -> Double {
+        lbs ? 5 * kgPerLb : (kgIncrement > 0 ? kgIncrement : 2.5)
+    }
+
+    /// kg → number in the current unit (rounded to 0.1).
+    public static func toDisplay(_ kg: Double) -> Double { lbs ? (kg * lbPerKg * 10).rounded() / 10 : kg }
+
+    /// Number typed in the current unit → kg.
+    public static func fromDisplay(_ value: Double) -> Double { lbs ? value * kgPerLb : value }
+
+    /// "62.5" / "135": number only.
+    public static func num(_ kg: Double) -> String { Fmt.number(toDisplay(kg)) }
+
+    /// "62.5 kg" / "135 lb".
+    public static func w(_ kg: Double) -> String { "\(num(kg)) \(label)" }
+
+    /// Large totals (volume): "12,340 kg".
+    public static func whole(_ kg: Double) -> String {
+        let v = Int((lbs ? kg * lbPerKg : kg).rounded())
+        let f = NumberFormatter()
+        f.numberStyle = .decimal
+        f.locale = Locale(identifier: "en_US")
+        return "\(f.string(from: NSNumber(value: v)) ?? String(v)) \(label)"
+    }
+}
+
+/// Number formatting identical to the Kotlin engine (US locale, no trailing ".0").
+public enum Fmt {
+    public static func number(_ v: Double) -> String {
+        if v.truncatingRemainder(dividingBy: 1) == 0 { return String(Int64(v)) }
+        return String(format: "%.1f", locale: Locale(identifier: "en_US"), v)
+    }
+
+    public static func oneDecimal(_ v: Double) -> String {
+        String(format: "%.1f", locale: Locale(identifier: "en_US"), v)
+    }
+
+    public static func signedOneDecimal(_ v: Double) -> String {
+        String(format: "%+.1f", locale: Locale(identifier: "en_US"), v)
+    }
+}

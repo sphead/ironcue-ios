@@ -1,0 +1,47 @@
+# Codemagic (cloud Mac). Free tier includes macOS build minutes.
+# Signing + TestFlight need an Apple Developer account ($99/yr) connected in Codemagic → Teams → Integrations.
+workflows:
+  ios-test-build:
+    name: RepWise iOS – tests + simulator build
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      xcode: latest
+    scripts:
+      - name: Coach engine tests
+        script: swift test
+      - name: Generate project
+        script: brew install xcodegen && xcodegen generate
+      - name: Build (simulator, unsigned)
+        script: |
+          xcodebuild build -project RepWise.xcodeproj -scheme RepWise \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
+    artifacts:
+      - build/**/*.app
+
+  ios-testflight:
+    name: RepWise iOS – TestFlight (needs Apple Developer account)
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    integrations:
+      app_store_connect: RepWise ASC Key        # ← name of your App Store Connect API key in Codemagic
+    environment:
+      xcode: latest
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.repwise.app
+    scripts:
+      - name: Generate project
+        script: brew install xcodegen && xcodegen generate
+      - name: Signing
+        script: xcode-project use-profiles
+      - name: Build IPA
+        script: |
+          xcode-project build-ipa --project RepWise.xcodeproj --scheme RepWise \
+            --archive-flags="-destination 'generic/platform=iOS'"
+    artifacts:
+      - build/ios/ipa/*.ipa
+    publishing:
+      app_store_connect:
+        auth: integrations
+        submit_to_testflight: true

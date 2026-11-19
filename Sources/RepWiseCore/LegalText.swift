@@ -1,0 +1,88 @@
+import Foundation
+
+/// In-app legal and safety text (iOS edition of LegalText.kt).
+///
+/// DRAFT: NOT reviewed by a lawyer. Have a lawyer licensed in Québec (and every market you launch in)
+/// review it before public release. Placeholders in [BRACKETS] must be filled in.
+/// Bump `version` whenever the text materially changes: users are asked to accept again.
+public enum LegalText {
+    public static let version = "2026-11-17.2"
+    public static let minAge = 18
+    public static let owner = "[YOUR LEGAL NAME OR COMPANY NAME]"
+    public static let contact = "[CONTACT EMAIL]"
+    public static let privacyURL = "[PUBLIC PRIVACY POLICY URL]"
+
+    public static let healthSafetySummary: [(title: String, body: String)] = [
+        ("RepWise is not medical advice.", "It's a training log and workout planner. It doesn't diagnose, treat or prevent any condition, and it doesn't replace a doctor, physiotherapist or qualified coach."),
+        ("Check with a doctor first.", "Talk to a doctor before starting or changing an exercise program, especially if you have a heart, lung, joint or other health condition, take medication, are pregnant or recently gave birth, have had surgery or an injury, or haven't exercised in a long time."),
+        ("Weights are suggestions, not instructions.", "The coach's numbers are estimates from your logs and from general data about other people. They can be wrong. You decide what's safe for you. Start lighter if unsure."),
+        ("Lifting has real risks.", "Strength training can cause injury, including strains, joint injury, fractures, and in rare cases serious or fatal events. Use good technique, a safe space, proper equipment, and safety arms or a spotter for heavy barbell lifts."),
+        ("Stop immediately if something feels wrong.", "Stop if you feel chest pain or pressure, dizziness, fainting, unusual shortness of breath, an irregular heartbeat, or sharp or worsening pain. In an emergency, call 911 (or your local emergency number)."),
+        ("RepWise can't assess pain or injuries.", "\"Avoid an area today\" only leaves exercises out of one session; it is not treatment or a diagnosis. Pain that is sharp, sudden, spreading, or lasts more than a few days should be checked by a health professional."),
+    ]
+
+    public static let terms = """
+RepWise Terms of Use (version \(version)). DRAFT, pending legal review.
+
+1. Who we are. RepWise is provided by \(owner) ("we"). Contact: \(contact).
+
+2. Eligibility. You must be at least \(minAge) years old to use RepWise.
+
+3. What RepWise is. RepWise is a workout log and planner that suggests exercises, sets, repetitions and weights based on the information you enter. It is provided for general fitness and informational purposes only. It is not a medical device and does not provide medical, physiotherapy or nutritional advice, diagnosis or treatment.
+
+4. Your responsibility. You are responsible for deciding whether, how and how much to exercise. Consult a physician before starting or changing any exercise program. Suggestions in the app are estimates that may be inaccurate for you; use your own judgment, start conservatively, use proper technique and safety equipment, and stop if you feel pain or unwell.
+
+5. Risks. Physical exercise, including strength training, carries inherent risks of injury, illness and, in rare cases, death. By using RepWise, you acknowledge these risks and choose to exercise voluntarily.
+
+6. Limitation of liability. To the maximum extent permitted by applicable law, RepWise is provided "as is" without warranties of any kind, and we are not liable for indirect, incidental or consequential damages arising from your use of the app. Nothing in these terms excludes or limits liability that cannot be excluded or limited under applicable law (including, in Québec, liability for bodily or moral injury caused to another, and the rights of consumers under the Consumer Protection Act).
+
+7. Your data. How we handle your information is described in the Privacy Policy.
+
+8. Changes. We may update these terms. If the changes are material, the app will ask you to accept them again.
+
+9. Governing law. These terms are governed by the laws of the Province of Québec and the federal laws of Canada applicable there, without limiting any consumer protection rights you have where you live.
+"""
+
+    public static let privacy = """
+RepWise Privacy Policy (version \(version)). DRAFT, pending legal review.
+
+Who is responsible: \(owner), contact \(contact) (person in charge of the protection of personal information).
+
+What RepWise stores, and where. Everything you enter stays on your phone, in the app's private storage:
+- Your training profile (goal, experience, training days, equipment, units, and optionally sex, age and bodyweight).
+- Your workouts, sets, repetitions, weights and effort ratings.
+- Your "too heavy / too light" feedback on suggested weights.
+Body areas you choose to avoid for a session are kept only in memory for that session and are never saved.
+- Whether you completed the health check and accepted these terms (not your individual answers).
+
+We do not run servers for RepWise, do not sell your data, do not show ads, and do not use analytics or tracking SDKs.
+
+Sign in with Apple (optional). If you sign in with Apple, Apple shares a user identifier and, if you choose, your name and email address (which may be a private relay address). The app stores them on your phone to show which account is signed in. Apple's own privacy policy applies to your Apple Account.
+
+On-device estimates. Starting-weight suggestions are calculated on your phone by a small model built from public, anonymous powerlifting competition results (OpenPowerlifting). Your data is not sent anywhere to do this.
+
+Your choices and rights. You can view and change your information in Settings. You can delete everything RepWise stores at any time with Settings → Delete all my data, which also signs you out. Uninstalling the app also removes it. You may contact us at \(contact) to exercise your rights of access, correction or deletion under applicable law (including Québec's Act respecting the protection of personal information in the private sector).
+
+Security. Data is kept in the app's private storage, which other apps cannot read. iCloud or computer backups you enable may include app data, under Apple's terms.
+
+Children. RepWise is not intended for anyone under \(minAge).
+
+Changes. We'll update this policy if our practices change (for example, if cloud backup is added) and ask you to review it in the app.
+"""
+
+    /// Our own wording. Any "yes" → recommend medical clearance before training.
+    public static let healthQuestions = [
+        "Has a doctor ever said you have a heart condition or high blood pressure?",
+        "Do you get chest pain or pressure at rest, during daily activities, or when you exercise?",
+        "Have you lost balance because of dizziness, or lost consciousness, in the last 12 months?",
+        "Have you been diagnosed with another long-term condition (for example diabetes, lung disease, or a condition affecting your bones or joints)?",
+        "Do you take prescription medication for a long-term condition?",
+        "Do you have a current injury or pain, or have you had surgery in the last 6 months?",
+        "Are you pregnant, or have you given birth in the last 6 months?",
+        "Has a doctor ever said you should only do medically supervised exercise?",
+    ]
+
+    public static let stopSigns = "Stop right away and rest if you feel chest pain or pressure, dizziness or light-headedness, unusual shortness of breath, a racing or irregular heartbeat, nausea, or sharp, sudden or spreading pain. If symptoms don't settle quickly, or chest pain lasts more than a few minutes, call 911 (or your local emergency number)."
+
+    public static let spotter = "Heavy barbell lift: use safety arms, pins or a spotter."
+}

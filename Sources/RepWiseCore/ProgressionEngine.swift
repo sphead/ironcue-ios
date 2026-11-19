@@ -1,0 +1,484 @@
+import Foundation
+
+/// The coach: a transparent, rules-based engine built on established strength-training methods,
+/// tuned per user by `PersonalModel`. Port of ProgressionEngine.kt; behaviour must match.
+public enum ProgressionEngine {
+    static let hourMs: Int64 = 3_600_000
+    static let maxExercises = 7
+
+    public struct Scheme: Equatable, Sendable {
+        public var repMin: Int
+        public var repMax: Int
+        public var sets: Int
+        public var targetRir: Int
+
+        public init(_ repMin: Int, _ repMax: Int, _ sets: Int, _ targetRir: Int) {
+            self.repMin = repMin
+            self.repMax = repMax
+            self.sets = sets
+            self.targetRir = targetRir
+        }
+    }
+
+    public static func scheme(_ goal: Goal, _ experience: Experience, compound: Bool) -> Scheme {
+        var base: Scheme
+        switch goal {
+        case .strength: base = compound ? Scheme(3, 6, 4, 2) : Scheme(6, 10, 3, 2)
+        case .hypertrophy: base = compound ? Scheme(6, 10, 3, 2) : Scheme(10, 15, 3, 1)
+        case .endurance: base = compound ? Scheme(12, 15, 3, 2) : Scheme(15, 20, 2, 2)
+        }
+        switch experience {
+        case .beginner:
+            base.sets = max(2, base.sets - 1)
+            base.targetRir += 1
+        case .intermediate: break
+        case .advanced:
+            base.sets += 1
+            base.targetRir = max(0, base.targetRir - 1)
+        }
+        return base
+    }
+
+    /// Hard sets per muscle per week the coach aims for.
+    public static func weeklyTarget(_ goal: Goal?) -> Int {
+        switch goal {
+        case .hypertrophy, .none: return 12
+        case .strength, .endurance: return 9
+        }
+    }
+
+    /// Epley estimate, counting reps left in reserve as reps you could have done.
+    public static func e1rm(_ weightKg: Double, _ reps: Int, _ rir: Int?) -> Double {
+        (weightKg <= 0 || reps <= 0) ? 0 : weightKg * (1.0 + Double(reps + (rir ?? 0)) / 30.0)
+    }
+
+    public static func bestE1rm(_ s: ExerciseSession) -> Double {
+        s.sets.map { e1rm($0.weightKg, $0.reps, $0.rir) }.max() ?? 0
+    }
+
+    public static func recoveryHours(_ m: Muscle) -> Double { m.large ? 72 : 48 }
+
+    public static func freshness(_ m: Muscle, _ lastTrained: [Muscle: Int64], _ now: Int64) -> Double {
+        guard let t = lastTrained[m] else { return 1 }
+        let hours = Double(now - t) / Double(hourMs)
+        return min(max(hours / recoveryHours(m), 0), 1)
+    }
+
+    public static func dayOptions(_ daysPerWeek: Int) -> [DayType] {
+        if daysPerWeek <= 3 { return [.fullBody] }
+        if daysPerWeek == 4 { return [.upper, .lower] }
+        return [.push, .pull, .legs]
+    }
+
+    // MARK: - plan
+
+    public static func generate(
+        profile: CoachProfile,
+        exercises: [ExerciseInfo],
+        history: [Int64: [ExerciseSession]],
+        personal: [Int64: PersonalStats] = [:],
+        options: SessionOptions = SessionOptions(),
+        now: Int64 = Clock.nowMs()
+    ) -> WorkoutPlan {
+        let byId = Dictionary(exercises.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let weekAgo = now - 7 * 24 * hourMs
+        var lastTrained: [Muscle: Int64] = [:]
+        var weeklySets: [Muscle: Int] = [:]
+
+        for (exerciseId, sessions) in history {
+            guard let ex = byId[exerciseId] else { continue }
+            for s in sessions {
+                if let prev = lastTrained[ex.muscle] { if s.timestamp > prev { lastTrained[ex.muscle] = s.timestamp } }
+                else { lastTrained[ex.muscle] = s.timestamp }
+                if s.timestamp >= weekAgo {
+                    let hard = s.sets.filter { ($0.rir ?? 2) <= 4 }.count
+                    weeklySets[ex.muscle, default: 0] += hard
+                }
+            }
+        }
+        let hasAnyHistory = history.values.contains { !$0.isEmpty }
+        let avoid = options.avoid
+        var notes: [String] = []
+
+        func avgFresh(_ d: DayType) -> Double {
+            let f = d.muscles.map { freshness($0, lastTrained, now) }
+            return f.reduce(0, +) / Double(f.count)
+        }
+        let day = dayOptions(profile.daysPerWeek).max { avgFresh($0) < avgFresh($1) }!
+        let readiness = roundToInt(avgFresh(day) * 100)
+
+        // ---- exercise selection (equipment + areas to avoid today)
+        let equipmentOk = exercises.filter { profile.equipment.allows($0.equipType) }
+        let available = equipmentOk.filter { !SessionPlanner.loadsAvoided($0, avoid) }
+        var picks: [(ExerciseInfo, Bool)] = [] // exercise, isPrimary
+        for m in day.muscles {
+            if picks.count >= maxExercises { break }
+            let taken = Set(picks.map { $0.0.id })
+            let candidates = available.filter { $0.muscle == m && !taken.contains($0.id) }
+            if candidates.isEmpty { continue }
+            let first = pickPrimary(candidates, history)
+            // Main lifts = the first pick for each large muscle (kept longest when time is short).
+            picks.append((first, m.large || picks.isEmpty))
+            if day.doubled.contains(m) && picks.count < maxExercises,
+               let acc = pickAccessory(candidates.filter { $0.id != first.id }, history) {
+                picks.append((acc, false))
+            }
+        }
+
+        // ---- user swaps ("equipment taken" / preference)
+        let chosen: [(ExerciseInfo, Bool, ExerciseInfo?)] = picks.map { ex, primary in
+            if let toId = options.swaps[ex.id], let to = available.first(where: { $0.id == toId }) {
+                return (to, primary, ex)
+            }
+            return (ex, primary, nil)
+        }
+
+        // ---- prescriptions
+        let target = weeklyTarget(profile.goal)
+        var bumped = Set<Muscle>()
+        var items: [PlannedExercise] = chosen.map { ex, primary, swappedFrom in
+            let sch = scheme(profile.goal, profile.experience, compound: ex.isCompound)
+            let exHistory = history[ex.id] ?? []
+            var planned: PlannedExercise
+            if let from = swappedFrom, exHistory.isEmpty {
+                planned = swappedPrescription(from, ex, profile, history, personal, options.starting)
+            } else {
+                planned = prescribe(ex, sch, exHistory, personal[ex.id], options.starting)
+                if let from = swappedFrom { planned.reason = "Swapped in for \(from.name). \(planned.reason)" }
+            }
+            planned.primary = primary
+            planned.details = explain(ex, sch, exHistory, personal[ex.id])
+
+            let done = weeklySets[ex.muscle] ?? 0
+            if hasAnyHistory && !bumped.contains(ex.muscle) && done < target / 2 && !planned.sets.isEmpty {
+                bumped.insert(ex.muscle)
+                planned.sets.append(planned.sets.last!)
+                planned.reason += " \(ex.muscle.label) volume is low this week (\(done) hard sets vs ~\(target)) → +1 set."
+            }
+            return planned
+        }
+
+        // ---- "too heavy" / "too light" taps for today
+        items = items.map { p in
+            let steps = options.loadAdjust[p.exercise.id] ?? 0
+            if steps == 0 { return p }
+            var q = p
+            let step = stepOf(p.exercise)
+            let delta = Double(steps) * step
+            q.sets = p.sets.map { s in
+                guard let w = s.weightKg, w > 0 else { return s }
+                var t = s
+                t.weightKg = max(step, w + delta)
+                return t
+            }
+            q.reason += " Adjusted \(delta < 0 ? "−" : "+")\(Units.w(abs(delta))) from your feedback."
+            return q
+        }
+
+        // ---- feeling off today: lighter, fewer sets, further from failure
+        if options.feelingOff {
+            items = items.map { p in
+                var q = p
+                let step = stepOf(p.exercise)
+                q.sets = Array(p.sets.prefix(max(2, p.sets.count - 1))).map { s in
+                    var t = s
+                    if let w = s.weightKg, w > 0 { t.weightKg = max(step, roundTo(w * 0.9, step)) }
+                    t.rir = s.rir + 1
+                    return t
+                }
+                return q
+            }
+            notes.append("Feeling off: loads −10%, one set fewer, stopping 1 rep further from failure. Showing up still counts.")
+        }
+
+        // ---- areas to avoid today: no scores, no history, no diagnosis; just skip and point to a professional
+        if !avoid.isEmpty {
+            let areas = Joint.allCases.filter { avoid.contains($0) }.map { $0.label.lowercased() }.joined(separator: " and ")
+            notes.append("Avoiding your \(areas) today: exercises that load it are left out. " +
+                "Pain that is sharp, sudden, spreading or doesn't go away should be checked by a health professional.")
+        }
+
+        // ---- change vs last session (shown as "↑ 2.5 kg" in the UI)
+        items = items.map { p in
+            var q = p
+            let last = history[p.exercise.id]?.max { $0.timestamp < $1.timestamp }?.sets.map(\.weightKg).max()
+            if let last, last > 0, let planned = p.sets.first?.weightKg, planned > 0 { q.deltaKg = planned - last }
+            return q
+        }
+
+        // ---- time budget
+        if let budget = options.minutes {
+            let (fitted, timeNotes) = SessionPlanner.fitToTime(items, budget)
+            items = fitted
+            if !timeNotes.isEmpty { notes.append("Your \(budget) min: \(timeNotes.joined(separator: "; ")).") }
+        }
+
+        let minutes = roundToInt(SessionPlanner.estimateMinutes(items))
+        let firstNote: String
+        if !hasAnyHistory {
+            firstNote = options.starting != nil
+                ? "First session: weights are estimated from people with your build and experience, set light on purpose. RepWise calibrates from what you log."
+                : "First session: choose weights that leave 2–3 reps in the tank. RepWise calibrates from what you log."
+        } else {
+            firstNote = "\(day.label) day picked because those muscles are the most recovered (\(readiness)% fresh)."
+        }
+        notes.insert(firstNote, at: 0)
+        if hasAnyHistory && readiness < 60 { notes.append("Recovery is still low. Consider a lighter session or a rest day.") }
+        if items.isEmpty { notes.append("No exercises fit your equipment and the areas you're avoiding today. Consider a rest day.") }
+        return WorkoutPlan(day: day, readinessPct: readiness, items: items, notes: notes, estimatedMinutes: minutes)
+    }
+
+    /// Prescription for an exercise you've never done, converted from the one it replaces.
+    static func swappedPrescription(
+        _ from: ExerciseInfo, _ to: ExerciseInfo, _ profile: CoachProfile,
+        _ history: [Int64: [ExerciseSession]], _ personal: [Int64: PersonalStats], _ starting: StartingEstimates?
+    ) -> PlannedExercise {
+        let fromScheme = scheme(profile.goal, profile.experience, compound: from.isCompound)
+        let toScheme = scheme(profile.goal, profile.experience, compound: to.isCompound)
+        if (history[from.id] ?? []).isEmpty, starting != nil,
+           let est = StartingWeights.forExercise(to, starting, reps: toScheme.repMax, rir: toScheme.targetRir) {
+            // Neither lift has history: estimate the new exercise directly.
+            return PlannedExercise(
+                to, Array(repeating: PlannedSet(est, toScheme.repMax, toScheme.targetRir), count: toScheme.sets),
+                "Swapped in for \(from.name). First time: about \(Units.w(est)), estimated on the light side. RepWise calibrates after this session."
+            )
+        }
+        let base = prescribe(from, fromScheme, history[from.id] ?? [], personal[from.id], starting)
+        let baseWeight = base.sets.first?.weightKg
+        let converted = SessionPlanner.convertLoad(from, to, baseWeight)
+        let reps = to.isCompound == from.isCompound ? base.sets[0].reps : toScheme.repMax
+        let sets = Array(repeating: PlannedSet(converted, reps, toScheme.targetRir), count: toScheme.sets)
+        let reason: String
+        if converted == nil {
+            reason = "Swapped in for \(from.name). New exercise, so pick a weight for \(reps) reps with ~\(toScheme.targetRir) left in the tank."
+        } else if converted == 0 {
+            reason = "Swapped in for \(from.name). Bodyweight: aim for \(reps) clean reps."
+        } else {
+            reason = "Swapped in for \(from.name): \(Units.w(baseWeight ?? 0)) converts to about \(Units.w(converted!))" +
+                (to.equipType == .dumbbell ? " per dumbbell" : "") +
+                ". Rounded down to be safe; the coach recalibrates after this session."
+        }
+        return PlannedExercise(to, sets, reason)
+    }
+
+    /// Main lift: compound first, then the one the user has the most history with (stable for ties).
+    static func pickPrimary(_ c: [ExerciseInfo], _ h: [Int64: [ExerciseSession]]) -> ExerciseInfo {
+        stableSorted(c) { a, b in
+            if a.isCompound != b.isCompound { return a.isCompound }
+            return (h[a.id]?.count ?? 0) > (h[b.id]?.count ?? 0)
+        }[0]
+    }
+
+    /// Accessory: rotate to the least-recently-used option for variety (first on ties).
+    static func pickAccessory(_ c: [ExerciseInfo], _ h: [Int64: [ExerciseSession]]) -> ExerciseInfo? {
+        c.min { lastUsed($0, h) < lastUsed($1, h) }
+    }
+
+    private static func lastUsed(_ ex: ExerciseInfo, _ h: [Int64: [ExerciseSession]]) -> Int64 {
+        h[ex.id]?.map(\.timestamp).max() ?? 0
+    }
+
+    // MARK: - "Why?" breakdown
+
+    public static func explain(_ ex: ExerciseInfo, _ sch: Scheme, _ sessions: [ExerciseSession], _ personal: PersonalStats?) -> [String] {
+        var lines: [String] = []
+        lines.append("Target: \(sch.repMin)–\(sch.repMax) reps, \(sch.sets) sets, stop ~\(sch.targetRir) reps before failure.")
+        if let last = sessions.filter({ !$0.sets.isEmpty }).max(by: { $0.timestamp < $1.timestamp }) {
+            let setsTxt = last.sets.map { s in
+                (s.weightKg > 0 ? "\(Units.num(s.weightKg))×\(s.reps)" : "\(s.reps)") + (s.rir.map { " @\($0)" } ?? "")
+            }.joined(separator: ", ")
+            lines.append("Last time: \(setsTxt)")
+            let best = sessions.map(bestE1rm).max() ?? 0
+            if best > 0 { lines.append("Best estimated 1RM: \(Units.w(best))") }
+        }
+        lines.append(personal?.summary ?? "Still learning how you respond to this lift.")
+        lines.append("Progression: hit \(sch.repMax) reps on every set → weight goes up; miss \(sch.repMin) twice → weight comes down.")
+        return lines
+    }
+
+    // MARK: - per-exercise progression
+
+    public static func prescribe(
+        _ ex: ExerciseInfo, _ sch: Scheme, _ sessions: [ExerciseSession],
+        _ personal: PersonalStats? = nil, _ starting: StartingEstimates? = nil
+    ) -> PlannedExercise {
+        var p = prescribeRaw(ex, sch, sessions, personal, starting)
+        if !Units.lbs { return p }
+        // In lb mode, land every prescribed weight on a loadable 5 lb step.
+        let step = stepOf(ex)
+        p.sets = p.sets.map { s in
+            guard let w = s.weightKg, w > 0 else { return s }
+            var t = s
+            t.weightKg = roundTo(w, step)
+            return t
+        }
+        return p
+    }
+
+    static func prescribeRaw(
+        _ ex: ExerciseInfo, _ sch: Scheme, _ sessions: [ExerciseSession],
+        _ personal: PersonalStats?, _ starting: StartingEstimates?
+    ) -> PlannedExercise {
+        let sorted = stableSorted(sessions.filter { !$0.sets.isEmpty }) { $0.timestamp > $1.timestamp }
+        let bodyweight = ex.equipType == .bodyweight
+        func sets(_ w: Double?, _ reps: Int) -> [PlannedSet] {
+            Array(repeating: PlannedSet(w, reps, sch.targetRir), count: sch.sets)
+        }
+
+        guard let last = sorted.first else {
+            if bodyweight {
+                return PlannedExercise(
+                    ex, sets(0, sch.repMin),
+                    "New exercise: do clean reps up to \(sch.repMax), stopping ~\(sch.targetRir) reps short of failure."
+                )
+            }
+            if let est = StartingWeights.forExercise(ex, starting, reps: sch.repMax, rir: sch.targetRir) {
+                return PlannedExercise(
+                    ex, sets(est, sch.repMax),
+                    "First time: about \(Units.w(est))" + (ex.equipType == .dumbbell ? " per dumbbell" : "") +
+                        ", estimated from people with your build and experience, and set on the light side on purpose. " +
+                        "If \(sch.repMax) reps feel easy, go up a step. RepWise calibrates after this session."
+                )
+            }
+            return PlannedExercise(
+                ex, sets(nil, sch.repMax),
+                "New exercise: pick a weight you can lift for \(sch.repMax) reps with ~\(sch.targetRir) left in the tank. " +
+                    "Next time RepWise sets the weight for you."
+            )
+        }
+
+        let top = last.sets.map(\.weightKg).max()!
+        let topSets = last.sets.filter { $0.weightKg == top }
+        let minReps = topSets.map(\.reps).min()!
+        let rirs = last.sets.compactMap(\.rir)
+        let avgRir = rirs.isEmpty ? Double(sch.targetRir) : Double(rirs.reduce(0, +)) / Double(rirs.count)
+        let rirTxt = rirs.isEmpty ? "" : " at ~\(Fmt.oneDecimal(avgRir)) RIR"
+        let step = stepOf(ex)
+
+        // ---- pure bodyweight: progress reps
+        if bodyweight && top == 0 {
+            let tooHard = !rirs.isEmpty && avgRir < Double(sch.targetRir - 1)
+            let reps = tooHard ? minReps : minReps + 1
+            var reason = tooHard
+                ? "Last time was a grind (\(minReps) reps\(rirTxt)). Match it today with better form."
+                : "Last time your weakest set was \(minReps) reps\(rirTxt) → aim for \(reps) on every set."
+            if minReps >= sch.repMax + 5 {
+                reason += " You're past \(sch.repMax + 5) reps; move to a harder variation or add weight."
+            }
+            return PlannedExercise(ex, sets(0, reps), reason)
+        }
+
+        func topOf(_ s: ExerciseSession) -> Double { s.sets.map(\.weightKg).max()! }
+
+        // ---- coming back from a deload: return to the previous working weight
+        if sorted.count > 1 {
+            let prevTop = topOf(sorted[1])
+            if top < prevTop * 0.93 {
+                return PlannedExercise(
+                    ex, sets(prevTop, sch.repMin),
+                    "Deload done. Back to \(Units.w(prevTop)) for \(sch.repMin) reps; you should feel fresher."
+                )
+            }
+        }
+
+        // ---- stall detection (skipped if a deload already happened in the window)
+        let window = min(3, sorted.count - 1)
+        let recentDeload = window > 0 && (0..<window).contains { i in topOf(sorted[i]) < topOf(sorted[i + 1]) * 0.93 }
+        if sorted.count >= 4 && !recentDeload {
+            let recent = sorted.prefix(3).map(bestE1rm).max()!
+            let before = bestE1rm(sorted[3])
+            if before > 0 && recent <= before * 1.005 {
+                let w = lower(roundTo(top * 0.9, step), top, step)
+                return PlannedExercise(
+                    ex, sets(w, sch.repMin + 1),
+                    "Estimated 1RM hasn't improved in 3 sessions (\(Units.num(before)) → \(Units.w(recent))). " +
+                        "Deload ~10% to \(Units.w(w)) this session, then build back up."
+                )
+            }
+        }
+
+        // ---- missed the bottom of the rep range
+        if minReps < sch.repMin {
+            var prevMissed = false
+            if sorted.count > 1 {
+                let prev = sorted[1]
+                prevMissed = topOf(prev) == top && prev.sets.filter { $0.weightKg == top }.map(\.reps).min()! < sch.repMin
+            }
+            if prevMissed {
+                let w = lower(roundTo(top * 0.95, step), top, step)
+                return PlannedExercise(
+                    ex, sets(w, sch.repMin),
+                    "Missed \(sch.repMin) reps at \(Units.w(top)) two sessions in a row → drop to \(Units.w(w)) and rebuild."
+                )
+            }
+            return PlannedExercise(
+                ex, sets(top, sch.repMin),
+                "Fell short of \(sch.repMin) reps last time (\(minReps)). Same weight; aim for \(sch.repMin) clean reps per set."
+            )
+        }
+
+        // ---- hit the top of the range on every set → add weight (personalised)
+        if minReps >= sch.repMax {
+            if (personal?.confirmSessions ?? 1) >= 2 {
+                var prevAlsoTop = false
+                if sorted.count > 1 {
+                    let prev = sorted[1]
+                    prevAlsoTop = topOf(prev) == top && prev.sets.filter { $0.weightKg == top }.map(\.reps).min()! >= sch.repMax
+                }
+                if !prevAlsoTop {
+                    return PlannedExercise(
+                        ex, sets(top, sch.repMax),
+                        "Hit \(sch.repMax) reps at \(Units.w(top)). Jumps have been tough on this lift, " +
+                            "so confirm it once more before the weight goes up."
+                    )
+                }
+            }
+            let easy = !rirs.isEmpty && avgRir >= Double(sch.targetRir + 2)
+            let learned = personal?.incrementSteps ?? 1
+            let multiplier = max(learned, easy ? 2 : 1)
+            let inc = step * Double(multiplier)
+            let why = learned >= 2 ? " (bigger jump: you progress fast on this lift)" : (easy ? " (double jump: it looked easy)" : "")
+            return PlannedExercise(
+                ex, sets(top + inc, sch.repMin),
+                "Hit \(sch.repMax)+ reps on every set at \(Units.w(top))\(rirTxt) → +\(Units.w(inc))\(why). Reps reset to \(sch.repMin)."
+            )
+        }
+
+        // ---- inside the range → add a rep (double progression)
+        let tooHard = !rirs.isEmpty && avgRir < Double(sch.targetRir - 1)
+        let reps = tooHard ? minReps : min(minReps + 1, sch.repMax)
+        let reason = tooHard
+            ? "Last session was a grind\(rirTxt). Same weight and reps; own them before adding more."
+            : "\(Units.w(top)) × \(minReps) last time\(rirTxt) → aim for \(reps) reps. Weight goes up once you hit \(sch.repMax) on all sets."
+        return PlannedExercise(ex, sets(top, reps), reason)
+    }
+
+    // MARK: - helpers
+
+    public static func stepOf(_ ex: ExerciseInfo) -> Double { Units.stepKg(ex.equipType, ex.incrementKg) }
+
+    /// Kotlin's kotlin.math.round rounds halves to even; match it exactly.
+    public static func roundTo(_ value: Double, _ step: Double) -> Double {
+        step <= 0 ? value : max(0, (value / step).rounded(.toNearestOrEven) * step)
+    }
+
+    static func lower(_ candidate: Double, _ current: Double, _ step: Double) -> Double {
+        candidate < current ? candidate : max(0, current - step)
+    }
+}
+
+/// Kotlin's roundToInt: halves round up (toward +∞).
+func roundToInt(_ v: Double) -> Int { Int((v + 0.5).rounded(.down)) }
+
+/// Stable sort (Kotlin's sortedWith is stable; keep tie order identical).
+func stableSorted<T>(_ a: [T], by areInIncreasingOrder: (T, T) -> Bool) -> [T] {
+    a.enumerated().sorted { l, r in
+        if areInIncreasingOrder(l.element, r.element) { return true }
+        if areInIncreasingOrder(r.element, l.element) { return false }
+        return l.offset < r.offset
+    }.map(\.element)
+}
+
+public enum Clock {
+    public static func nowMs() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
+}
