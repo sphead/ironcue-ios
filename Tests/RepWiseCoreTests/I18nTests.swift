@@ -57,4 +57,27 @@ final class I18nTests: EngineTestCase {
         let s = RepWiseStore(fileURL: nil)
         XCTAssertTrue(s.exercises.contains { $0.name == "Press de banca con barra" })
     }
+
+    func testEveryStarterGetsARealAnswerInEachLanguage() {
+        for lang in ["en", "fr", "es"] {
+            I18n.setLanguage(lang)
+            let fallback = tr("I can answer questions about your training from your own logs. Try one of these:")
+            for q in CoachQA.starters + [tr("What happens after a break?")] {
+                XCTAssertNotEqual(fallback, CoachQA.answer(q, exercises: library, history: [:], profile: profile, now: 0).text, "\(lang): \(q)")
+            }
+        }
+    }
+
+    func testPainIsCaughtInEveryLanguage() {
+        for (lang, q) in [("fr", "j'ai mal à l'épaule"), ("es", "me duele la rodilla"), ("fr", "douleur au genou"), ("es", "tengo dolor")] {
+            I18n.setLanguage(lang)
+            XCTAssertTrue(CoachQA.answer(q, exercises: library, history: [:], profile: profile, now: 0).text.hasPrefix(tr("I can't assess pain or injuries. Stop the exercise that causes it. If pain is sharp, sudden, spreading, ")), q)
+        }
+    }
+
+    func testFrenchQuestionFindsTheLift() {
+        I18n.setLanguage("fr")
+        let ex = library.map { e -> ExerciseInfo in var t = e; t.name = tr(e.name); return t }
+        XCTAssertEqual(1, CoachQA.findExercise("pourquoi mon développé couché a baissé?", ex, [:])?.id)
+    }
 }

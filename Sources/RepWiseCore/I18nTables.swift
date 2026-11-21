@@ -1769,7 +1769,7 @@ enum I18nTables {
         m["Weights go down for a few reasons: you missed the bottom of the rep range twice, your estimated max stalled for 3 sessions "] = "Los pesos bajan por varias razones: no llegaste al mínimo del rango dos veces, tu máximo estimado se estancó 3 sesiones "
         m["Welcome back! It's been {0} weeks, so weights start lighter today and return to normal next session."] = "¡Bienvenido de vuelta! Han pasado {0} semanas, así que hoy los pesos empiezan más ligeros y vuelven a la normalidad en la próxima sesión."
         m["What does reps left mean?"] = "¿Qué significa «reps en reserva»?"
-        m["What happens after a break?"] = "¿Qué pasa después de un descanso?"
+        m["What happens after a break?"] = "¿Qué pasa si dejo de entrenar unas semanas?"
         m["When to stop"] = "Cuándo parar"
         m["When to stop: safety info"] = "Cuándo parar: información de seguridad"
         m["When you'll hit your next milestone at your current pace."] = "Cuándo alcanzarás tu próximo hito a tu ritmo actual."
