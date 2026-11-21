@@ -34,6 +34,9 @@ struct RootView: View {
             }
         }
         .animation(.easeOut(duration: 0.25), value: model.stage)
+        .sheet(isPresented: Binding(get: { model.celebration != nil }, set: { if !$0 { model.celebration = nil } })) {
+            if let c = model.celebration { CelebrationSheet(celebration: c) }
+        }
         .task {
             try? await Task.sleep(for: .milliseconds(700))
             withAnimation(.easeOut(duration: 0.3)) { splashDone = true }

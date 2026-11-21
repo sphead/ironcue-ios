@@ -54,6 +54,9 @@ private struct FocusWorkout: View {
     @State private var confirmDiscard = false
     @State private var swapRef: WorkoutSet?
     @State private var showSafety = false
+    @State private var howTo: HowToName?
+    @State private var platesFor: PlateWeight?
+    @State private var showCustom = false
 
     /// All sets in display order (block, then set index).
     private var sets: [WorkoutSet] { workout.blocks.flatMap(\.sets) }
@@ -83,7 +86,8 @@ private struct FocusWorkout: View {
         .background(Focus.bg.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .sheet(isPresented: $showPicker) {
-            ExercisePicker(exercises: model.exercises) { model.addExercise($0.id); showPicker = false }
+            ExercisePicker(exercises: model.exercises, onPick: { model.addExercise($0.id); showPicker = false },
+                           onCreate: { showPicker = false; showCustom = true })
         }
         .sheet(item: $swapRef) { ref in
             SwapSheet(title: "Swap \(model.exercise(ref.exerciseId)?.name ?? "exercise")",
@@ -94,6 +98,13 @@ private struct FocusWorkout: View {
             }
         }
         .sheet(isPresented: $showSafety) { SafetySheet() }
+        .sheet(item: $howTo) { HowToSheet(name: $0.name) }
+        .sheet(item: $platesFor) { PlatesSheet(weightKg: $0.kg) }
+        .sheet(isPresented: $showCustom) {
+            CustomExerciseSheet { name, muscle, equip, compound in
+                model.addCustomExercise(name: name, muscle: muscle, equip: equip, compound: compound)
+            }
+        }
         .alert("Finish workout?", isPresented: $confirmFinish) {
             Button("Keep going", role: .cancel) {}
             Button("Finish") { model.finishWorkout() }
@@ -162,7 +173,10 @@ private struct FocusWorkout: View {
                     if f.completed { model.updateSet(logged) } else { model.logSet(logged) }
                     focusId = next?.id
                 },
-                onUndo: { model.undoSet(f) }
+                onUndo: { model.undoSet(f) },
+                warmups: warmupsFor(f, block: block),
+                onHowTo: { if let n = model.exercise(f.exerciseId)?.name { howTo = HowToName(name: n) } },
+                onPlates: { platesFor = PlateWeight(kg: $0) }
             )
             .id(f.id)
         } else if !sets.isEmpty {
@@ -205,6 +219,14 @@ private struct FocusWorkout: View {
             }
             .padding(.vertical, 8)
         }
+    }
+
+    /// Ramp-up sets before the first set of a compound lift.
+    private func warmupsFor(_ f: WorkoutSet, block: [WorkoutSet]) -> [WarmupSet] {
+        guard !f.completed, block.first?.id == f.id, !block.contains(where: { $0.completed }),
+              let ex = model.exercise(f.exerciseId) else { return [] }
+        let working: Double? = f.targetWeightKg ?? (f.weightKg > 0 ? f.weightKg : nil)
+        return Warmups.forExercise(ex, working)
     }
 
     private func nextSet(after current: WorkoutSet) -> WorkoutSet? {
@@ -278,6 +300,9 @@ private struct FocusCard: View {
     let onSwap: () -> Void
     let onLog: (WorkoutSet) -> Void
     let onUndo: () -> Void
+    let warmups: [WarmupSet]
+    let onHowTo: () -> Void
+    let onPlates: (Double) -> Void
 
     @State private var weight: Double
     @State private var reps: Int
@@ -287,7 +312,11 @@ private struct FocusCard: View {
     enum Field: String, Identifiable { case weight, reps; var id: String { rawValue } }
 
     init(set: WorkoutSet, exercise: ExerciseInfo?, setNumber: Int, setCount: Int, partner: String?, note: String?,
-         nextLabel: String?, onSwap: @escaping () -> Void, onLog: @escaping (WorkoutSet) -> Void, onUndo: @escaping () -> Void) {
+         nextLabel: String?, onSwap: @escaping () -> Void, onLog: @escaping (WorkoutSet) -> Void, onUndo: @escaping () -> Void,
+         warmups: [WarmupSet] = [], onHowTo: @escaping () -> Void = {}, onPlates: @escaping (Double) -> Void = { _ in }) {
+        self.warmups = warmups
+        self.onHowTo = onHowTo
+        self.onPlates = onPlates
         self.set = set
         self.exercise = exercise
         self.setNumber = setNumber
@@ -332,6 +361,16 @@ private struct FocusCard: View {
                 }
                 .accessibilityLabel("Swap exercise (machine taken)")
             }
+
+            HStack(spacing: 8) {
+                if let ex = exercise, ExerciseHowTo.forName(ex.name) != nil {
+                    DarkChip(label: "How to", icon: "info.circle", action: onHowTo)
+                }
+                if exercise?.equipType == .barbell && weight > 0 {
+                    DarkChip(label: "Plates", icon: "circle.grid.2x1") { onPlates(weight) }
+                }
+            }
+            if !warmups.isEmpty { WarmupStrip(warmups: warmups).id(set.id) }
 
             HStack(spacing: 10) {
                 NumberStepper(
@@ -542,6 +581,7 @@ private struct OverviewBlock: View {
 struct ExercisePicker: View {
     let exercises: [ExerciseInfo]
     let onPick: (ExerciseInfo) -> Void
+    var onCreate: () -> Void = {}
     @State private var query = ""
     @Environment(\.dismiss) private var dismiss
 
@@ -554,12 +594,15 @@ struct ExercisePicker: View {
 
     var body: some View {
         NavigationStack {
-            List(filtered) { ex in
+            List {
+                Button("+ Create your own exercise", action: onCreate).font(Typo.label)
+                ForEach(filtered) { ex in
                 Button { onPick(ex) } label: {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(ex.name).font(Typo.label)
+                        Text(ex.name + (ex.id >= 100_000 ? " (yours)" : "")).font(Typo.label)
                         Text("\(ex.muscle.label) · \(ex.equipType.label)").font(Typo.small).foregroundStyle(.secondary)
                     }
+                }
                 }
             }
             .searchable(text: $query, prompt: "Bench, squat, chest…")
@@ -567,5 +610,25 @@ struct ExercisePicker: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
+    }
+}
+
+struct HowToName: Identifiable { let name: String; var id: String { name } }
+struct PlateWeight: Identifiable { let kg: Double; var id: Double { kg } }
+
+private struct DarkChip: View {
+    let label: String
+    let icon: String
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Label(label, systemImage: icon)
+                .font(Typo.label)
+                .foregroundStyle(Focus.text)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 40)
+                .background(Focus.control, in: RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
     }
 }

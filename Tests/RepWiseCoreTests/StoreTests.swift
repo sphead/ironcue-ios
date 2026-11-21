@@ -141,3 +141,112 @@ final class StoreTests: EngineTestCase {
         XCTAssertTrue(plan.items.contains { ($0.sets.first?.weightKg ?? 0) > 0 })
     }
 }
+
+final class StoreV2Tests: EngineTestCase {
+    var now: Int64 = 10 * day
+    var url: URL!
+
+    override func setUp() {
+        super.setUp()
+        url = FileManager.default.temporaryDirectory.appendingPathComponent("rw2-\(UUID().uuidString).json")
+    }
+    override func tearDown() { try? FileManager.default.removeItem(at: url); super.tearDown() }
+
+    func makeStore() -> RepWiseStore { RepWiseStore(fileURL: url, clock: { [unowned self] in self.now }) }
+
+    func onboarded() -> RepWiseStore {
+        let s = makeStore()
+        s.skipSignIn(); s.acceptTerms(); s.completeHealthCheck(clearanceAdvised: false)
+        s.saveProfile(Profile(goal: .hypertrophy, experience: .beginner, daysPerWeek: 3, equipment: .fullGym))
+        return s
+    }
+
+    func logFirstBlock(_ s: RepWiseStore, weight: Double, reps: Int) {
+        s.startFromPlan(s.generatePlan(SessionOptions())!)
+        for set in s.activeWorkout!.blocks[0].sets {
+            var t = set; t.weightKg = weight; t.reps = reps; t.rir = 2; t.completed = true
+            s.updateSet(t)
+        }
+    }
+
+    func testOldSaveFileStillLoads() throws {
+        // A v0.1 file has none of the new keys.
+        let old = #"{"workouts":[],"feedback":[],"signInSkipped":true,"legal":{"healthDone":true,"clearanceAdvised":false},"nextId":5}"#
+        try old.data(using: .utf8)!.write(to: url)
+        let s = makeStore()
+        XCTAssertTrue(s.data.signInSkipped)
+        XCTAssertEqual(5, s.data.nextId)
+        XCTAssertFalse(s.data.pro)
+        XCTAssertTrue(s.data.goals.isEmpty)
+    }
+
+    func testFinishReturnsRecordsOnSecondSession() {
+        let s = onboarded()
+        logFirstBlock(s, weight: 40, reps: 10)
+        let first = s.finishWorkout()
+        XCTAssertNotNil(first)
+        XCTAssertTrue(first!.records.isEmpty) // first time is not a record
+        now += 3 * day
+        logFirstBlock(s, weight: 50, reps: 10)
+        let second = s.finishWorkout()!
+        XCTAssertFalse(second.records.isEmpty)
+        XCTAssertFalse(second.share.lines.isEmpty)
+    }
+
+    func testCustomExerciseIsAddedAndPersisted() {
+        let s = onboarded()
+        XCTAssertNotNil(s.addCustomExercise(name: "ab", muscle: .chest, equip: .cable, compound: false))
+        XCTAssertNil(s.addCustomExercise(name: "Landmine Press", muscle: .shoulders, equip: .barbell, compound: true))
+        XCTAssertNotNil(s.addCustomExercise(name: "landmine press", muscle: .shoulders, equip: .barbell, compound: true))
+        XCTAssertTrue(makeStore().exercises.contains { $0.name == "Landmine Press" })
+    }
+
+    func testEditAndDeletePastSets() {
+        let s = onboarded()
+        logFirstBlock(s, weight: 40, reps: 10)
+        s.finishWorkout()
+        let w = s.finishedWorkouts[0]
+        var set = w.sets[0]
+        set.reps = 12
+        s.editSet(workoutId: w.id, set)
+        XCTAssertEqual(12, s.workout(w.id)!.sets.first { $0.id == set.id }!.reps)
+        s.deleteSet(workoutId: w.id, setId: set.id)
+        XCTAssertEqual(w.sets.count - 1, s.workout(w.id)!.sets.count)
+        s.renameWorkout(w.id, "  Heavy day ")
+        XCTAssertEqual("Heavy day", s.workout(w.id)!.title)
+    }
+
+    func testProgramBlockOnlyAppliesWithPro() {
+        let s = onboarded()
+        logFirstBlock(s, weight: 40, reps: 10)
+        s.finishWorkout()
+        now += 2 * day
+        s.startBlock(weeks: 4)
+        now += 2 * 7 * day + day // week 3 of 4 → lighter
+        XCTAssertEqual(.lighter, s.blockStatus?.phase)
+        XCTAssertFalse(s.generatePlan(SessionOptions())!.notes.contains { $0.contains("lighter week") })
+        s.setPro(true)
+        XCTAssertTrue(s.generatePlan(SessionOptions())!.notes.contains { $0.contains("lighter week") })
+    }
+
+    func testGoalsStreakRecapCsvAndCoach() {
+        let s = onboarded()
+        logFirstBlock(s, weight: 40, reps: 10)
+        s.finishWorkout()
+        let exId = s.finishedWorkouts[0].sets[0].exerciseId
+        s.addGoal(exerciseId: exId, targetKg: 100, deadline: now + 60 * day)
+        XCTAssertEqual(1, s.goalViews().count)
+        XCTAssertEqual(.needData, s.goalViews()[0].status.state)
+        XCTAssertEqual(1, s.streak()?.thisWeek)
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        XCTAssertEqual(1, s.monthlyRecap(calendar: utc)?.workouts)
+        let csv = s.csv(calendar: utc)
+        XCTAssertTrue(csv.hasPrefix(CsvExport.header))
+        XCTAssertEqual(1 + s.finishedWorkouts[0].sets.count, csv.split(separator: "\n").count)
+        XCTAssertTrue(csv.contains("1970-01-1"))
+        XCTAssertFalse(s.ask("hi").suggestions.isEmpty)
+        s.deleteAllData()
+        XCTAssertTrue(s.data.goals.isEmpty)
+    }
+}

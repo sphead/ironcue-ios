@@ -1,0 +1,397 @@
+import Foundation
+
+private let day: Int64 = 24 * 3_600_000
+
+/// Floor division (Kotlin's Math.floorDiv).
+func floorDiv(_ a: Int64, _ b: Int64) -> Int64 {
+    let q = a / b
+    return (a % b != 0 && (a < 0) != (b < 0)) ? q - 1 : q
+}
+
+// MARK: - Weekly streaks (port of Insights.kt)
+
+public struct Streak: Hashable, Sendable {
+    public let weeks: Int
+    public let best: Int
+    public let thisWeek: Int
+    public let target: Int
+    public var thisWeekDone: Bool { thisWeek >= target }
+}
+
+public enum Streaks {
+    public static func localOffset(_ t: Int64) -> Int64 {
+        Int64(TimeZone.current.secondsFromGMT(for: Date(timeIntervalSince1970: TimeInterval(t) / 1000))) * 1000
+    }
+
+    /// Monday-based week number in local time.
+    public static func weekIndex(_ t: Int64, offsetMs: (Int64) -> Int64 = localOffset) -> Int64 {
+        floorDiv(floorDiv(t + offsetMs(t), day) + 3, 7)
+    }
+
+    /// A week counts when you hit your weekly target. The current week never breaks the streak while it's running.
+    public static func compute(_ workoutTimes: [Int64], target: Int, now: Int64, offsetMs: (Int64) -> Int64 = localOffset) -> Streak {
+        let goal = max(1, target)
+        var perWeek: [Int64: Int] = [:]
+        for t in workoutTimes { perWeek[weekIndex(t, offsetMs: offsetMs), default: 0] += 1 }
+        let current = weekIndex(now, offsetMs: offsetMs)
+        let thisWeek = perWeek[current] ?? 0
+        var streak = 0
+        var w = current - 1
+        while (perWeek[w] ?? 0) >= goal { streak += 1; w -= 1 }
+        if thisWeek >= goal { streak += 1 }
+        var best = 0
+        var run = 0
+        if let first = perWeek.keys.min(), first <= current {
+            for wk in first...current {
+                if (perWeek[wk] ?? 0) >= goal { run += 1; best = max(best, run) } else if wk != current { run = 0 }
+            }
+        }
+        return Streak(weeks: streak, best: max(best, streak), thisWeek: thisWeek, target: goal)
+    }
+}
+
+// MARK: - Personal records
+
+public enum PrKind: Sendable { case estimatedMax, heaviest, mostReps }
+
+public struct PersonalRecord: Hashable, Sendable {
+    public let exerciseId: Int64
+    public let name: String
+    public let kind: PrKind
+    public let value: Double
+    public let previous: Double
+
+    public var text: String {
+        switch kind {
+        case .estimatedMax: return "\(name): new best estimated max \(Units.w(value)) (was \(Units.w(previous)))"
+        case .heaviest: return "\(name): heaviest ever, \(Units.w(value)) (was \(Units.w(previous)))"
+        case .mostReps: return "\(name): most reps ever, \(Int(value)) (was \(Int(previous)))"
+        }
+    }
+}
+
+public enum Records {
+    /// PRs set in one workout compared with everything logged before it. First-time exercises don't count.
+    public static func detect(_ workout: [LoggedSet], before: [LoggedSet], names: [Int64: String]) -> [PersonalRecord] {
+        var out: [PersonalRecord] = []
+        var order: [Int64] = []
+        for s in workout where !order.contains(s.exerciseId) { order.append(s.exerciseId) }
+        for id in order {
+            let sets = workout.filter { $0.exerciseId == id }
+            let prior = before.filter { $0.exerciseId == id }
+            if prior.isEmpty { continue }
+            let name = names[id] ?? "Exercise"
+            if sets.contains(where: { $0.weightKg > 0 }) {
+                let e = sets.map { ProgressionEngine.e1rm($0.weightKg, $0.reps, $0.rir) }.max()!
+                let pe = prior.map { ProgressionEngine.e1rm($0.weightKg, $0.reps, $0.rir) }.max()!
+                if pe > 0 && e > pe + 0.05 { out.append(PersonalRecord(exerciseId: id, name: name, kind: .estimatedMax, value: e, previous: pe)) }
+                let h = sets.map(\.weightKg).max()!
+                let ph = prior.map(\.weightKg).max()!
+                if ph > 0 && h > ph + 0.01 { out.append(PersonalRecord(exerciseId: id, name: name, kind: .heaviest, value: h, previous: ph)) }
+            } else {
+                let r = sets.map(\.reps).max()!
+                guard let pr = prior.filter({ $0.weightKg == 0 }).map(\.reps).max() else { continue }
+                if r > pr { out.append(PersonalRecord(exerciseId: id, name: name, kind: .mostReps, value: Double(r), previous: Double(pr))) }
+            }
+        }
+        return out
+    }
+}
+
+// MARK: - Monthly recap
+
+public struct MonthlyRecap: Sendable {
+    public let workouts: Int
+    public let sets: Int
+    public let volumeKg: Double
+    public let prevVolumeKg: Double
+    public let prevWorkouts: Int
+    public let records: Int
+    public let bestLift: LiftChange?
+    public let topMuscle: Muscle?
+
+    public var volumeChangePct: Double? { prevVolumeKg > 0 ? (volumeKg - prevVolumeKg) / prevVolumeKg * 100 : nil }
+
+    public func headline() -> String {
+        if workouts == 0 { return "No workouts this month yet." }
+        let change = volumeChangePct.map { " (\($0 >= 0 ? "+" : "")\(roundToInt($0))% vs last month)" } ?? ""
+        return "\(workouts) workouts, \(sets) sets, \(Units.whole(volumeKg)) lifted\(change)."
+    }
+}
+
+public enum Recaps {
+    /// [start, end) is this month in local time; [prevStart, start) the month before.
+    public static func month(_ rows: [LoggedSet], exercises: [ExerciseInfo], start: Int64, end: Int64, prevStart: Int64) -> MonthlyRecap {
+        let byId = Dictionary(exercises.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let now = rows.filter { $0.startedAt >= start && $0.startedAt < end }
+        let prev = rows.filter { $0.startedAt >= prevStart && $0.startedAt < start }
+        func vol(_ r: [LoggedSet]) -> Double { r.reduce(0) { $0 + $1.weightKg * Double($1.reps) } }
+
+        var workoutOrder: [Int64] = []
+        for r in now where !workoutOrder.contains(r.workoutId) { workoutOrder.append(r.workoutId) }
+        let workouts = stableSorted(workoutOrder.map { id in now.filter { $0.workoutId == id } }) { $0[0].startedAt < $1[0].startedAt }
+        var prs = 0
+        for w in workouts {
+            let t = w[0].startedAt
+            prs += Records.detect(w, before: rows.filter { $0.startedAt < t }, names: [:]).filter { $0.kind != .heaviest }.count
+        }
+
+        var exOrder: [Int64] = []
+        for r in now where !exOrder.contains(r.exerciseId) { exOrder.append(r.exerciseId) }
+        let changes: [LiftChange] = exOrder.compactMap { id in
+            let b = rows.filter { $0.exerciseId == id && $0.startedAt < start }.map { ProgressionEngine.e1rm($0.weightKg, $0.reps, $0.rir) }.max() ?? 0
+            let n = now.filter { $0.exerciseId == id }.map { ProgressionEngine.e1rm($0.weightKg, $0.reps, $0.rir) }.max()!
+            return b > 0 && n > 0 ? LiftChange(exerciseId: id, name: byId[id]?.name ?? "Exercise", before: b, now: n) : nil
+        }
+        var bestLift: LiftChange?
+        for c in changes where c.now > c.before { if bestLift == nil || c.pct > bestLift!.pct { bestLift = c } }
+
+        var muscleCounts: [Muscle: Int] = [:]
+        var muscleOrder: [Muscle] = []
+        for r in now {
+            guard let m = byId[r.exerciseId]?.muscle else { continue }
+            if muscleCounts[m] == nil { muscleOrder.append(m) }
+            muscleCounts[m, default: 0] += 1
+        }
+        var top: Muscle?
+        for m in muscleOrder where top == nil || muscleCounts[m]! > muscleCounts[top!]! { top = m }
+
+        return MonthlyRecap(
+            workouts: workoutOrder.count, sets: now.count, volumeKg: vol(now), prevVolumeKg: vol(prev),
+            prevWorkouts: Set(prev.map(\.workoutId)).count, records: prs, bestLift: bestLift, topMuscle: top
+        )
+    }
+}
+
+// MARK: - CSV export
+
+public enum CsvExport {
+    public static let header = "date,workout,exercise,set,weight_kg,weight_lb,reps,reps_left"
+
+    public struct Row: Sendable {
+        public var dateIso: String
+        public var workout: String
+        public var exercise: String
+        public var setNumber: Int
+        public var weightKg: Double
+        public var reps: Int
+        public var rir: Int?
+        public init(dateIso: String, workout: String, exercise: String, setNumber: Int, weightKg: Double, reps: Int, rir: Int?) {
+            self.dateIso = dateIso
+            self.workout = workout
+            self.exercise = exercise
+            self.setNumber = setNumber
+            self.weightKg = weightKg
+            self.reps = reps
+            self.rir = rir
+        }
+    }
+
+    public static func build(_ rows: [Row]) -> String {
+        var out = header + "\n"
+        for r in rows {
+            out += [r.dateIso, esc(r.workout), esc(r.exercise), String(r.setNumber), num(r.weightKg),
+                    num(r.weightKg * Units.lbPerKg), String(r.reps), r.rir.map(String.init) ?? ""].joined(separator: ",") + "\n"
+        }
+        return out
+    }
+
+    static func num(_ v: Double) -> String {
+        let r = Double(roundToInt(v * 100)) / 100
+        return r == r.rounded(.towardZero) ? String(Int64(r)) : String(r)
+    }
+
+    static func esc(_ s: String) -> String {
+        s.contains(where: { $0 == "," || $0 == "\"" || $0 == "\n" }) ? "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : s
+    }
+}
+
+// MARK: - Ask the coach (offline, answers from your own logs)
+
+public struct CoachAnswer: Sendable {
+    public let text: String
+    public let suggestions: [String]
+    public init(_ text: String, _ suggestions: [String] = []) { self.text = text; self.suggestions = suggestions }
+}
+
+public enum CoachQA {
+    public static let starters = [
+        "Why did my bench drop?",
+        "Can I train legs two days in a row?",
+        "How long should I rest?",
+        "Am I getting stronger?",
+        "I'm stuck. What now?",
+        "What does reps left mean?",
+    ]
+
+    public static func answer(
+        _ question: String, exercises: [ExerciseInfo], history: [Int64: [ExerciseSession]], profile: CoachProfile?, now: Int64
+    ) -> CoachAnswer {
+        let q = question.lowercased()
+        func has(_ w: String...) -> Bool { w.contains { q.contains($0) } }
+        let ex = findExercise(q, exercises, history)
+        let muscle = findMuscle(q)
+
+        if has("pain", "hurt", "injur", "sharp", "pop", "tingl", "numb", "chest pain", "dizzy", "faint") {
+            return CoachAnswer(
+                "I can't assess pain or injuries. Stop the exercise that causes it. If pain is sharp, sudden, spreading, " +
+                    "comes with numbness, dizziness or chest pain, or doesn't go away, see a health professional. " +
+                    "You can tap \"Avoid an area\" on the Coach screen to leave out exercises that load it today.",
+                ["How long should I rest?", "What happens after a break?"])
+        }
+        if has("diet", "protein", "calorie", " eat", "food", "supplement", "creatine", "lose weight", "fat loss", "bulking", "cutting") {
+            return CoachAnswer(
+                "RepWise coaches your training, not your diet. Steady sleep and eating enough protein help recovery, " +
+                    "but for a personal nutrition plan talk to a registered dietitian or your doctor.")
+        }
+        if has("stuck", "plateau", "stall", "not progress", "no progress") {
+            let lift = ex ?? mostTrained(exercises, history)
+            let extra = lift.map { trendLine($0, history[$0.id] ?? [], now) } ?? ""
+            return CoachAnswer(
+                ("When your estimated max hasn't improved for 3 sessions, I automatically drop the weight ~10% for one session, " +
+                    "then build back up. That usually breaks a plateau. A program block (Progress → Program) adds a planned lighter week too. " +
+                    "Sleep, stress and missed sessions are the most common causes. \(extra)").trimmingCharacters(in: .whitespaces),
+                ["Am I getting stronger?", "What happens after a break?"])
+        }
+        if has("drop", "went down", "lower", "lighter", "decrease", "less weight", "why did", "why is", "why was", "deload") {
+            if let ex {
+                let sessions = history[ex.id] ?? []
+                if sessions.isEmpty {
+                    return CoachAnswer("You haven't logged \(ex.name) yet, so there's nothing to explain. Log a session and I'll start adjusting it.")
+                }
+                let prof = profile ?? CoachProfile(goal: .hypertrophy, experience: .beginner, daysPerWeek: 3, equipment: .fullGym)
+                let sch = ProgressionEngine.scheme(prof.goal, prof.experience, compound: ex.isCompound)
+                let next = ProgressionEngine.prescribe(ex, sch, sessions)
+                return CoachAnswer(
+                    "Here's what I see for \(ex.name): \(next.reason) \(trendLine(ex, sessions, now))".trimmingCharacters(in: .whitespaces) +
+                        " Weights also go down after a break, on a lighter week, when you tap \"Feeling off\" or \"Too heavy\".",
+                    ["I'm stuck. What now?", "Am I getting stronger?"])
+            }
+            return CoachAnswer(
+                "Weights go down for a few reasons: you missed the bottom of the rep range twice, your estimated max stalled for 3 sessions " +
+                    "(a planned lighter session), you're back after 2+ weeks off, it's a program lighter week, or you tapped \"Feeling off\" or \"Too heavy\". " +
+                    "Tell me the exercise (for example \"why did my squat drop?\") and I'll check your logs.")
+        }
+        if has("in a row", "two days", "2 days", "back to back", "every day", "consecutive", "same muscle", "again today") {
+            let m = muscle ?? .quads
+            let hours = Int(ProgressionEngine.recoveryHours(m))
+            var status = ""
+            if let last = lastTrained(m, exercises, history) {
+                let h = Int((now - last) / 3_600_000)
+                status = h >= hours
+                    ? " Your \(m.label.lowercased()) were last trained \(h / 24) days ago, so they should be ready."
+                    : " Your \(m.label.lowercased()) were trained \(h) hours ago, so they're about \(h * 100 / hours)% recovered."
+            }
+            return CoachAnswer(
+                "You can, but it's rarely the best use of your effort. I plan around ~\(hours) hours of recovery for \(m.label.lowercased()) " +
+                    "(72 h for big muscles, 48 h for small ones) and pick the most recovered day for you.\(status) " +
+                    "Light work or a different muscle group on the next day is fine.")
+        }
+        if has("rest", "between sets", "how long") {
+            return CoachAnswer(
+                "Rest about 2–3 minutes between sets of big lifts (squats, presses, rows) and 60–90 seconds for smaller exercises. " +
+                    "Supersets rest after both exercises. The rest timer sets this for you; tap +30 s if you need more. " +
+                    "Resting longer is fine if it means better reps.")
+        }
+        if has("rir", "reps left", "reps in reserve", "in the tank", "failure") {
+            return CoachAnswer(
+                "\"Reps left\" is how many more clean reps you could have done when you stopped. 2 left means you stopped with 2 in the tank. " +
+                    "I use it to set your next weights: if sets feel easier than planned, the weight goes up faster. " +
+                    "You don't need to go to failure to get stronger.")
+        }
+        if has("sore", "doms", "stiff", "ache") {
+            return CoachAnswer(
+                "Muscle soreness a day or two after training is normal, especially after new exercises or a break, and fades as you adapt. " +
+                    "Easy movement helps. Soreness isn't required for progress. Pain in a joint, or pain that is sharp or lasting, is different: see a health professional.")
+        }
+        if has("break", "vacation", "holiday", "missed", "sick", "time off", "came back", "coming back", "skip") {
+            return CoachAnswer(
+                "After 2–4 weeks away from a lift I start you about 10% lighter; after 4+ weeks, about 20% lighter. " +
+                    "If that feels easy, you're back to normal weights the next session. Missing a few days changes nothing: just pick up where you left off.")
+        }
+        if has("warm") {
+            return CoachAnswer(
+                "For big lifts I add warm-up sets that ramp up to your working weight (for example empty bar × 10, 50% × 8, 70% × 5, 85% × 3). " +
+                    "They're shown on the workout screen and don't count toward your progress. Small exercises usually don't need them.")
+        }
+        if has("how many sets", "volume", "enough sets", "sets per") {
+            let t = ProgressionEngine.weeklyTarget(profile?.goal)
+            return CoachAnswer(
+                "I aim for about \(t) hard sets per muscle per week for your goal, and add a set when a muscle falls far behind. " +
+                    "You can see your sets per muscle on the Progress tab.")
+        }
+        if has("stronger", "progress", "how am i", "improv", "doing") {
+            let rows: [(String, Double, Double)] = exercises.compactMap { e in
+                let s = stableSorted((history[e.id] ?? []).filter { !$0.sets.isEmpty }) { $0.timestamp < $1.timestamp }
+                guard s.count >= 2, !s.last!.sets.allSatisfy({ $0.weightKg == 0 }) else { return nil }
+                let first = ProgressionEngine.bestE1rm(s[0])
+                let last = s.suffix(3).map(ProgressionEngine.bestE1rm).max()!
+                return first <= 0 ? nil : (e.name, first, last)
+            }
+            let lines = Array(stableSorted(rows) { abs($0.2 - $0.1) > abs($1.2 - $1.1) }.prefix(3))
+            if lines.isEmpty { return CoachAnswer("Log each lift at least twice and I'll show you how your strength is changing.") }
+            let txt = lines.map { n, a, b in
+                let pct = roundToInt((b - a) / a * 100)
+                return "\(n) \(Units.num(a)) → \(Units.w(b)) (\(pct >= 0 ? "+" : "")\(pct)%)"
+            }.joined(separator: "; ")
+            return CoachAnswer("Estimated max since you started: \(txt). More on the Progress tab.", ["I'm stuck. What now?"])
+        }
+        return CoachAnswer("I can answer questions about your training from your own logs. Try one of these:", starters)
+    }
+
+    static func trendLine(_ ex: ExerciseInfo, _ sessions: [ExerciseSession], _ now: Int64) -> String {
+        let pts = sessions.map { E1rmPoint($0.timestamp, ProgressionEngine.bestE1rm($0)) }.filter { $0.value > 0 }
+        guard let f = StatsCalculator.forecast(pts, now: now) else { return "" }
+        return f.flat ? "Your \(ex.name) trend is flat right now."
+            : "Your \(ex.name) trend is \(f.kgPerWeek >= 0 ? "+" : "")\(Units.num(f.kgPerWeek)) \(Units.label)/week."
+    }
+
+    static func lastTrained(_ m: Muscle, _ exercises: [ExerciseInfo], _ history: [Int64: [ExerciseSession]]) -> Int64? {
+        exercises.filter { $0.muscle == m }.flatMap { history[$0.id] ?? [] }.map(\.timestamp).max()
+    }
+
+    static func mostTrained(_ exercises: [ExerciseInfo], _ history: [Int64: [ExerciseSession]]) -> ExerciseInfo? {
+        var best: ExerciseInfo?
+        for e in exercises where e.equipType != .bodyweight {
+            if best == nil || (history[e.id]?.count ?? 0) > (history[best!.id]?.count ?? 0) { best = e }
+        }
+        guard let b = best, (history[b.id]?.count ?? 0) > 0 else { return nil }
+        return b
+    }
+
+    static let aliases: [(String, String)] = [
+        ("bench", "bench press"), ("squat", "squat"), ("deadlift", "deadlift"), ("rdl", "romanian deadlift"),
+        ("ohp", "overhead press"), ("row", "row"), ("pull-up", "pull-up"), ("pullup", "pull-up"), ("curl", "curl"),
+        ("press", "press"), ("dip", "dips"), ("lunge", "lunge"), ("hip thrust", "hip thrust"), ("pulldown", "pulldown"),
+    ]
+
+    /// Matches an exercise named in the question; prefers the one you've logged most.
+    public static func findExercise(_ q: String, _ exercises: [ExerciseInfo], _ history: [Int64: [ExerciseSession]]) -> ExerciseInfo? {
+        let direct = exercises.filter { q.contains($0.name.lowercased()) }
+        if !direct.isEmpty {
+            var best = direct[0]
+            for d in direct where d.name.count > best.name.count { best = d }
+            return best
+        }
+        let keys = stableSorted(aliases.map(\.0)) { $0.count > $1.count }
+        guard let key = keys.first(where: { q.contains($0) }), let term = aliases.first(where: { $0.0 == key })?.1 else { return nil }
+        let matches = exercises.filter { $0.name.lowercased().contains(term) }
+        func score(_ e: ExerciseInfo) -> (Int, Int) { (history[e.id]?.count ?? 0, e.equipType == .barbell ? 1 : 0) }
+        var best: ExerciseInfo?
+        for m in matches where best == nil || score(m) > score(best!) { best = m }  // first maximum, like Kotlin
+        return best
+    }
+
+    static func findMuscle(_ q: String) -> Muscle? {
+        if q.contains("leg") || q.contains("quad") || q.contains("squat") { return .quads }
+        if q.contains("hamstring") { return .hamstrings }
+        if q.contains("glute") { return .glutes }
+        if q.contains("chest") || q.contains("bench") { return .chest }
+        if q.contains("back") && !q.contains("back to back") { return .back }
+        if q.contains("shoulder") { return .shoulders }
+        if q.contains("bicep") || q.contains("arm") { return .biceps }
+        if q.contains("tricep") { return .triceps }
+        if q.contains("abs") || q.contains("core") { return .core }
+        return nil
+    }
+}

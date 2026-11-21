@@ -17,6 +17,12 @@ struct SessionChoices: Equatable {
 
 private let restNotificationId = "repwise.rest"
 
+struct ChatLine: Identifiable, Equatable {
+    let id = UUID()
+    let fromUser: Bool
+    let text: String
+}
+
 struct SwapChoice: Identifiable {
     let exercise: ExerciseInfo
     let preview: String
@@ -39,6 +45,15 @@ final class AppModel {
     private(set) var history: [HistoryItem] = []
     private(set) var stats = StatsState()
     var choices = SessionChoices() { didSet { if choices != oldValue { replan() } } }
+
+    private(set) var pro = false
+    private(set) var blockStatus: BlockStatus?
+    private(set) var goals: [GoalView] = []
+    private(set) var streak: Streak?
+    private(set) var recap: MonthlyRecap?
+    var celebration: Celebration?
+    private(set) var chat: [ChatLine] = []
+    private(set) var chatSuggestions: [String] = CoachQA.starters
 
     private(set) var restEndsAt: Date?
     private(set) var restTotal: TimeInterval = 90
@@ -63,6 +78,11 @@ final class AppModel {
         active = store.activeWorkout
         history = store.historyItems()
         stats = store.stats()
+        pro = d.pro
+        blockStatus = store.blockStatus
+        goals = store.goalViews()
+        streak = store.streak()
+        recap = store.monthlyRecap()
         replan()
     }
 
@@ -83,6 +103,7 @@ final class AppModel {
         cancelRestNotification()
         restEndsAt = nil
         choices = SessionChoices()
+        chat = []
         store.deleteAllData()
         refresh()
     }
@@ -181,7 +202,7 @@ final class AppModel {
     }
 
     func finishWorkout() {
-        store.finishWorkout()
+        celebration = store.finishWorkout()
         restEndsAt = nil
         cancelRestNotification()
         choices = SessionChoices()
@@ -196,6 +217,62 @@ final class AppModel {
     }
 
     func deleteWorkout(_ id: Int64) { store.deleteWorkout(id); refresh() }
+
+    // MARK: past workouts
+
+    func workout(_ id: Int64) -> Workout? { store.workout(id) }
+    func editSet(workoutId: Int64, _ s: WorkoutSet) { store.editSet(workoutId: workoutId, s); refresh() }
+    func deleteSet(workoutId: Int64, setId: Int64) { store.deleteSet(workoutId: workoutId, setId: setId); refresh() }
+    func renameWorkout(_ id: Int64, _ title: String) { store.renameWorkout(id, title); refresh() }
+    func shareSummary(_ item: HistoryItem) -> ShareSummary { store.shareSummary(item) }
+
+    // MARK: custom exercises
+
+    /// nil on success, otherwise a message for the user.
+    func addCustomExercise(name: String, muscle: Muscle, equip: EquipType, compound: Bool) -> String? {
+        let err = store.addCustomExercise(name: name, muscle: muscle, equip: equip, compound: compound)
+        refresh()
+        return err
+    }
+
+    // MARK: Pro, programs, goals
+
+    func setPro(_ on: Bool) { store.setPro(on); refresh() }
+    func startBlock(weeks: Int) { store.startBlock(weeks: weeks); refresh() }
+    func endBlock() { store.endBlock(); refresh() }
+    /// target is in the unit the user sees.
+    func addGoal(exerciseId: Int64, targetDisplay: Double, deadline: Date) {
+        store.addGoal(exerciseId: exerciseId, targetKg: Units.fromDisplay(targetDisplay), deadline: Int64(deadline.timeIntervalSince1970 * 1000))
+        refresh()
+    }
+    func removeGoal(_ exerciseId: Int64) { store.removeGoal(exerciseId); refresh() }
+
+    // MARK: ask the coach (offline)
+
+    func ask(_ question: String) {
+        let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return }
+        let a = store.ask(q)
+        chat = Array((chat + [ChatLine(fromUser: true, text: q), ChatLine(fromUser: false, text: a.text)]).suffix(40))
+        chatSuggestions = a.suggestions.isEmpty ? Array(CoachQA.starters.filter { $0 != q }.prefix(3)) : a.suggestions
+    }
+
+    func clearChat() { chat = []; chatSuggestions = CoachQA.starters }
+
+    // MARK: export
+
+    /// Writes the CSV to a temporary file for the share sheet.
+    func exportCsvFile() -> URL? {
+        let fmt = DateFormatter()
+        fmt.dateFormat = "yyyy-MM-dd"
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("repwise-workouts-\(fmt.string(from: Date())).csv")
+        do {
+            try store.csv().write(to: url, atomically: true, encoding: .utf8)
+            return url
+        } catch {
+            return nil
+        }
+    }
 
     // MARK: rest-timer notification (so the phone can stay in your pocket)
 

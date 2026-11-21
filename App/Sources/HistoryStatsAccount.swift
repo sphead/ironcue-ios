@@ -17,6 +17,7 @@ struct HistoryView: View {
                 } else {
                     List {
                         ForEach(model.history) { item in
+                            NavigationLink { WorkoutDetailView(workoutId: item.id) } label: {
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack {
                                     Text(item.workout.title).font(Typo.headline)
@@ -28,6 +29,7 @@ struct HistoryView: View {
                                 ForEach(item.lines, id: \.self) { Text($0).font(Typo.small) }
                             }
                             .padding(.vertical, 6)
+                            }
                             .swipeActions {
                                 Button("Delete workout", role: .destructive) { toDelete = item }
                             }
@@ -54,6 +56,7 @@ struct HistoryView: View {
 struct StatsView: View {
     @Environment(AppModel.self) private var model
     @State private var selected: Int64?
+    @State private var showPro = false
 
     var body: some View {
         let s = model.stats
@@ -65,6 +68,14 @@ struct StatsView: View {
                         tile("This week", "\(s.workoutsThisWeek)")
                         tile("Week volume", Units.whole(s.volumeThisWeekKg))
                     }
+                    if let st = model.streak { StreakCard(s: st) }
+                    if model.pro {
+                        ProgramCard()
+                        GoalsCard()
+                        if let r = model.recap { RecapCard(r: r) }
+                    } else {
+                        LockedCard(title: "Programs and goals", blurb: "4–8 week blocks and \"Bench 100 kg by June\" tracking.") { showPro = true }
+                    }
                     if let r = s.review { review(r) }
                     trend(s)
                     muscles(s)
@@ -73,6 +84,7 @@ struct StatsView: View {
             }
             .background(Brand.page)
             .navigationTitle("Your progress")
+            .navigationDestination(isPresented: $showPro) { ProView() }
         }
     }
 
@@ -147,7 +159,13 @@ struct StatsView: View {
                     let best = pts.map(\.value).max()!
                     Text("Latest \(Units.w(latest)) · Best \(Units.w(best))").font(Typo.small).foregroundStyle(Brand.muted)
                 }
-                if let f = s.forecasts[id] { Text(forecastText(f)).font(Typo.small).foregroundStyle(Brand.ink) }
+                if let f = s.forecasts[id] {
+                    if model.pro {
+                        Text(forecastText(f)).font(Typo.small).foregroundStyle(Brand.ink)
+                    } else {
+                        Button("See when you'll hit your next milestone (Pro)") { showPro = true }.font(Typo.label)
+                    }
+                }
             }
         }
     }
@@ -192,6 +210,7 @@ struct StatsView: View {
 
 struct AccountView: View {
     @Environment(AppModel.self) private var model
+    @State private var csvURL: URL?
     @State private var confirmSignOut = false
     @State private var confirmDelete = false
     @State private var doc: LegalDoc?
@@ -226,6 +245,15 @@ struct AccountView: View {
                     } label: {
                         row("Training settings", "Goal, experience, days, equipment, about you")
                     }
+                }
+                NavigationLink { ProView() } label: { row("RepWise Pro", "Programs, goals, ask the coach, forecasts") }
+            }
+
+            Section("Your data") {
+                if let url = csvURL {
+                    ShareLink(item: url) { row("Export my workouts (CSV)", "Every set you've logged, for Sheets, Excel or Numbers") }
+                } else {
+                    Button { csvURL = model.exportCsvFile() } label: { row("Prepare CSV export", "Every set you've logged, for Sheets, Excel or Numbers") }
                 }
             }
 

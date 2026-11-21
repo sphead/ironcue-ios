@@ -158,6 +158,29 @@ public enum ProgressionEngine {
             return planned
         }
 
+        // ---- coming back after a break from a lift: start lighter, the deload-return rule restores it next time
+        items = items.map { p in
+            guard let days = Comeback.daysSince(history[p.exercise.id] ?? [], now) else { return p }
+            let f = Comeback.factor(days)
+            if f >= 1.0 { return p }
+            let step = stepOf(p.exercise)
+            var q = p
+            q.sets = p.sets.map { s in
+                guard let w = s.weightKg, w > 0 else { return s }
+                var t = s
+                t.weightKg = max(step, roundTo(w * f, step))
+                return t
+            }
+            q.reason += " Back after \(days / 7) weeks off this lift: \(roundToInt((1 - f) * 100))% lighter today to ease back in."
+            return q
+        }
+        if let latest = history.values.flatMap({ $0 }).map(\.timestamp).max() {
+            let sinceAny = (now - latest) / (24 * hourMs)
+            if sinceAny >= 14 {
+                notes.append("Welcome back! It's been \(sinceAny / 7) weeks, so weights start lighter today and return to normal next session.")
+            }
+        }
+
         // ---- "too heavy" / "too light" taps for today
         items = items.map { p in
             let steps = options.loadAdjust[p.exercise.id] ?? 0
@@ -189,6 +212,33 @@ public enum ProgressionEngine {
                 return q
             }
             notes.append("Feeling off: loads −10%, one set fewer, stopping 1 rep further from failure. Showing up still counts.")
+        }
+
+        // ---- program block: lighter week / test week
+        if let blk = options.block {
+            if blk.phase == .lighter && !options.feelingOff {
+                items = items.map { p in
+                    var q = p
+                    let step = stepOf(p.exercise)
+                    q.sets = Array(p.sets.prefix(max(2, p.sets.count - 1))).map { s in
+                        var t = s
+                        if let w = s.weightKg, w > 0 { t.weightKg = max(step, roundTo(w * 0.9, step)) }
+                        return t
+                    }
+                    return q
+                }
+            }
+            if blk.phase == .test && !options.feelingOff {
+                items = items.map { p in
+                    guard p.primary, !p.sets.isEmpty,
+                          let top = Programs.topSetKg(p.exercise, history[p.exercise.id] ?? []) else { return p }
+                    var q = p
+                    q.sets = [PlannedSet(top, 3, 1)] + p.sets.dropFirst()
+                    q.reason += " Test week: first set is a heavy 3 at \(Units.w(top)) (stop with 1 rep left), then your normal sets."
+                    return q
+                }
+            }
+            notes.append(Programs.note(blk))
         }
 
         // ---- areas to avoid today: no scores, no history, no diagnosis; just skip and point to a professional

@@ -61,7 +61,7 @@ Sign in with Apple (optional). If you sign in with Apple, Apple shares a user id
 
 On-device estimates. Starting-weight suggestions are calculated on your phone by a small model built from public, anonymous powerlifting competition results (OpenPowerlifting). Your data is not sent anywhere to do this.
 
-Your choices and rights. You can view and change your information in Settings. You can delete everything RepWise stores at any time with Settings → Delete all my data, which also signs you out. Uninstalling the app also removes it. You may contact us at \(contact) to exercise your rights of access, correction or deletion under applicable law (including Québec's Act respecting the protection of personal information in the private sector).
+Your choices and rights. You can view and change your information in Settings. You can delete everything RepWise stores at any time with Settings → Delete all my data, which also signs you out. Uninstalling the app also removes it. You can download a copy of your workouts at any time with Account → Export my workouts (CSV). Workout summary images are created and shared only when you tap Share, and go only to the app you choose. You may contact us at \(contact) to exercise your rights of access, correction or deletion under applicable law (including Québec's Act respecting the protection of personal information in the private sector).
 
 Security. Data is kept in the app's private storage, which other apps cannot read. iCloud or computer backups you enable may include app data, under Apple's terms.
 

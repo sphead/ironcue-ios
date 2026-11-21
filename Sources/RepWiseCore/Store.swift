@@ -102,7 +102,51 @@ public struct AppData: Codable, Sendable {
     public var signInSkipped = false
     public var legal = LegalState()
     public var nextId: Int64 = 1
+    // v0.2 (iOS) additions. Decoded with defaults so older saved files still load.
+    public var customExercises: [ExerciseInfo] = []
+    public var block: ProgramBlock?
+    public var goals: [StrengthGoal] = []
+    public var pro = false
     public init() {}
+
+    enum CodingKeys: String, CodingKey {
+        case profile, workouts, feedback, account, signInSkipped, legal, nextId, customExercises, block, goals, pro
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        profile = try c.decodeIfPresent(Profile.self, forKey: .profile)
+        workouts = try c.decodeIfPresent([Workout].self, forKey: .workouts) ?? []
+        feedback = try c.decodeIfPresent([Feedback].self, forKey: .feedback) ?? []
+        account = try c.decodeIfPresent(Account.self, forKey: .account)
+        signInSkipped = try c.decodeIfPresent(Bool.self, forKey: .signInSkipped) ?? false
+        legal = try c.decodeIfPresent(LegalState.self, forKey: .legal) ?? LegalState()
+        nextId = try c.decodeIfPresent(Int64.self, forKey: .nextId) ?? 1
+        customExercises = try c.decodeIfPresent([ExerciseInfo].self, forKey: .customExercises) ?? []
+        block = try c.decodeIfPresent(ProgramBlock.self, forKey: .block)
+        goals = try c.decodeIfPresent([StrengthGoal].self, forKey: .goals) ?? []
+        pro = try c.decodeIfPresent(Bool.self, forKey: .pro) ?? false
+    }
+}
+
+/// Shown after finishing a workout: new personal records + a summary for the share card.
+public struct ShareSummary: Hashable, Sendable {
+    public var title: String
+    public var subtitle: String
+    public var lines: [String]
+    public var records: [String]
+}
+
+public struct Celebration: Sendable {
+    public var records: [PersonalRecord]
+    public var share: ShareSummary
+}
+
+public struct GoalView: Identifiable, Sendable {
+    public var goal: StrengthGoal
+    public var name: String
+    public var status: GoalStatus
+    public var id: Int64 { goal.exerciseId }
 }
 
 /// A history row for the History screen.
@@ -120,14 +164,16 @@ public struct HistoryItem: Identifiable, Sendable {
 /// All app data and every operation on it. Not thread-safe: use from the main actor.
 public final class RepWiseStore {
     public private(set) var data: AppData
-    public let exercises: [ExerciseInfo]
+    private let catalog: [ExerciseInfo]
+    /// Built-in exercises plus your own.
+    public var exercises: [ExerciseInfo] { catalog + data.customExercises }
     private let fileURL: URL?
     private let clock: () -> Int64
 
     public init(fileURL: URL?, clock: @escaping () -> Int64 = Clock.nowMs) {
         self.fileURL = fileURL
         self.clock = clock
-        self.exercises = ExerciseCatalog.library()
+        self.catalog = ExerciseCatalog.library()
         if let url = fileURL, let raw = try? Data(contentsOf: url),
            let decoded = try? JSONDecoder().decode(AppData.self, from: raw) {
             data = decoded
@@ -266,6 +312,7 @@ public final class RepWiseStore {
         var o = options
         o.minutes = profile.sessionMinutes
         o.starting = startingEstimates
+        o.block = data.pro ? blockStatus : nil
         return ProgressionEngine.generate(profile: profile.coach, exercises: exercises, history: h,
                                           personal: personal, options: o, now: clock())
     }
@@ -415,15 +462,166 @@ public final class RepWiseStore {
     }
 
     /// Drops unchecked sets; discards the workout entirely if nothing was completed.
-    public func finishWorkout() {
-        guard let id = activeWorkout?.id, let i = data.workouts.firstIndex(where: { $0.id == id }) else { return }
+    /// Drops unchecked sets; discards the workout entirely if nothing was completed.
+    /// Returns the personal records and share summary when something was saved.
+    @discardableResult
+    public func finishWorkout() -> Celebration? {
+        guard let id = activeWorkout?.id, let i = data.workouts.firstIndex(where: { $0.id == id }) else { return nil }
+        let before = completedSets
         data.workouts[i].sets.removeAll { !$0.completed }
         if data.workouts[i].sets.isEmpty {
             data.workouts.remove(at: i)
-        } else {
-            data.workouts[i].finishedAt = clock()
+            save()
+            return nil
         }
+        let now = clock()
+        data.workouts[i].finishedAt = now
         save()
+        let w = data.workouts[i]
+        let names = Dictionary(exercises.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
+        let logged = w.sets.map { LoggedSet(exerciseId: $0.exerciseId, workoutId: w.id, weightKg: $0.weightKg, reps: $0.reps, rir: $0.rir, startedAt: w.startedAt) }
+        let records = Records.detect(logged, before: before, names: names)
+        let lines = w.blocks.map { b -> String in
+            let best = b.sets.max { ($0.weightKg, $0.reps) < ($1.weightKg, $1.reps) }!
+            let bt = best.weightKg > 0 ? "\(Units.w(best.weightKg)) × \(best.reps)" : "\(best.reps) reps"
+            return "\(names[b.sets[0].exerciseId] ?? "Exercise") · \(b.sets.count) sets · \(bt)"
+        }
+        let volume = w.sets.reduce(0) { $0 + $1.weightKg * Double($1.reps) }
+        let summary = ShareSummary(title: w.title, subtitle: "\((now - w.startedAt) / 60_000) min · \(w.sets.count) sets · \(Units.whole(volume))",
+                                   lines: Array(lines.prefix(6)), records: records.map(\.text))
+        return Celebration(records: records, share: summary)
+    }
+
+    // MARK: past workouts (edit after the fact)
+
+    public func workout(_ id: Int64) -> Workout? { data.workouts.first { $0.id == id } }
+
+    public func editSet(workoutId: Int64, _ s: WorkoutSet) {
+        guard let wi = data.workouts.firstIndex(where: { $0.id == workoutId }),
+              let si = data.workouts[wi].sets.firstIndex(where: { $0.id == s.id }) else { return }
+        data.workouts[wi].sets[si] = s
+        save()
+    }
+
+    public func deleteSet(workoutId: Int64, setId: Int64) {
+        guard let wi = data.workouts.firstIndex(where: { $0.id == workoutId }) else { return }
+        data.workouts[wi].sets.removeAll { $0.id == setId }
+        if data.workouts[wi].sets.isEmpty { data.workouts.remove(at: wi) }
+        save()
+    }
+
+    public func renameWorkout(_ id: Int64, _ title: String) {
+        guard let wi = data.workouts.firstIndex(where: { $0.id == id }) else { return }
+        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        data.workouts[wi].title = t.isEmpty ? "Workout" : String(t.prefix(40))
+        save()
+    }
+
+    public func shareSummary(_ item: HistoryItem) -> ShareSummary {
+        ShareSummary(title: item.workout.title, subtitle: "\(item.durationMin) min · \(item.setCount) sets · \(Units.whole(item.volumeKg))",
+                     lines: Array(item.lines.prefix(6)), records: [])
+    }
+
+    // MARK: custom exercises
+
+    /// nil on success, otherwise a message for the user.
+    public func addCustomExercise(name: String, muscle: Muscle, equip: EquipType, compound: Bool) -> String? {
+        let clean = name.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        if clean.count < 3 { return "Give it a name of at least 3 letters." }
+        if clean.count > 40 { return "Keep the name under 40 characters." }
+        if exercises.contains(where: { $0.name.lowercased() == clean.lowercased() }) { return "You already have an exercise called \"\(clean)\"." }
+        let inc: Double = equip == .dumbbell ? 2.0 : (equip == .bodyweight ? 2.5 : (compound ? 2.5 : 1.25))
+        let id = 100_000 + newId()
+        let meta = ExerciseCatalog.lookup(clean, muscle)
+        data.customExercises.append(ExerciseInfo(id: id, name: clean, muscle: muscle, equipType: equip, isCompound: compound, incrementKg: inc,
+                                                 pattern: meta.pattern, loadFactor: meta.loadFactor, stress: meta.stress))
+        save()
+        if activeWorkout != nil { addExercise(id) }
+        return nil
+    }
+
+    // MARK: Pro, programs, goals
+
+    public func setPro(_ on: Bool) { data.pro = on; save() }
+
+    public func startBlock(weeks: Int) {
+        data.block = ProgramBlock(startedAt: clock(), weeks: min(8, max(4, weeks)))
+        save()
+    }
+
+    public func endBlock() { data.block = nil; save() }
+
+    public var blockStatus: BlockStatus? { data.block.flatMap { Programs.status($0, clock()) } }
+
+    public func addGoal(exerciseId: Int64, targetKg: Double, deadline: Int64) {
+        data.goals.removeAll { $0.exerciseId == exerciseId }
+        data.goals.append(StrengthGoal(exerciseId: exerciseId, targetKg: targetKg, deadline: deadline, createdAt: clock()))
+        save()
+    }
+
+    public func removeGoal(_ exerciseId: Int64) { data.goals.removeAll { $0.exerciseId == exerciseId }; save() }
+
+    public func goalViews() -> [GoalView] {
+        let rows = completedSets
+        return data.goals.map { g in
+            let name = exercise(g.exerciseId)?.name ?? "Exercise"
+            var order: [Int64] = []
+            var byW: [Int64: [LoggedSet]] = [:]
+            for r in rows where r.exerciseId == g.exerciseId {
+                if byW[r.workoutId] == nil { order.append(r.workoutId) }
+                byW[r.workoutId, default: []].append(r)
+            }
+            let pts = order.map { wid -> E1rmPoint in
+                let r = byW[wid]!
+                return E1rmPoint(r[0].startedAt, r.map { ProgressionEngine.e1rm($0.weightKg, $0.reps, $0.rir) }.max()!)
+            }.filter { $0.value > 0 }
+            return GoalView(goal: g, name: name, status: Goals.status(g, name: name, points: pts, now: clock()))
+        }
+    }
+
+    public func streak() -> Streak? {
+        let ws = finishedWorkouts
+        return ws.isEmpty ? nil : Streaks.compute(ws.map(\.startedAt), target: data.profile?.daysPerWeek ?? 3, now: clock())
+    }
+
+    /// This calendar month so far, in the phone's time zone.
+    public func monthlyRecap(calendar: Calendar = .current) -> MonthlyRecap? {
+        let rows = completedSets
+        if rows.isEmpty { return nil }
+        let now = Date(timeIntervalSince1970: TimeInterval(clock()) / 1000)
+        guard let start = calendar.dateInterval(of: .month, for: now)?.start,
+              let end = calendar.date(byAdding: .month, value: 1, to: start),
+              let prev = calendar.date(byAdding: .month, value: -1, to: start) else { return nil }
+        func ms(_ d: Date) -> Int64 { Int64(d.timeIntervalSince1970 * 1000) }
+        return Recaps.month(rows, exercises: exercises, start: ms(start), end: ms(end), prevStart: ms(prev))
+    }
+
+    // MARK: ask the coach
+
+    public func ask(_ question: String) -> CoachAnswer {
+        CoachQA.answer(question, exercises: exercises, history: history, profile: data.profile?.coach, now: clock())
+    }
+
+    // MARK: export
+
+    public func csv(calendar: Calendar = .current) -> String {
+        let names = Dictionary(exercises.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
+        let fmt = DateFormatter()
+        fmt.calendar = Calendar(identifier: .gregorian)
+        fmt.locale = Locale(identifier: "en_US_POSIX")
+        fmt.timeZone = calendar.timeZone
+        fmt.dateFormat = "yyyy-MM-dd"
+        var rows: [CsvExport.Row] = []
+        for w in finishedWorkouts.reversed() {
+            let day = fmt.string(from: Date(timeIntervalSince1970: TimeInterval(w.startedAt) / 1000))
+            for b in w.blocks {
+                for s in b.sets where s.completed {
+                    rows.append(CsvExport.Row(dateIso: day, workout: w.title, exercise: names[s.exerciseId] ?? "Exercise",
+                                              setNumber: s.index + 1, weightKg: s.weightKg, reps: s.reps, rir: s.rir))
+                }
+            }
+        }
+        return CsvExport.build(rows)
     }
 
     public func deleteWorkout(_ id: Int64) {

@@ -11,6 +11,8 @@ struct CoachView: View {
     @State private var showAvoid = false
     @State private var swapFor: PlannedExercise?
     @State private var showAccount = false
+    @State private var showAsk = false
+    @State private var showPro = false
 
     private var editable: Bool { model.active == nil }
     private var minutes: Int? { model.profile?.sessionMinutes }
@@ -45,7 +47,9 @@ struct CoachView: View {
             .background(Brand.page)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: $showAccount) { AccountView() }
+            .navigationDestination(isPresented: $showPro) { ProView() }
         }
+        .sheet(isPresented: $showAsk) { AskCoachSheet() }
         .sheet(isPresented: $showTime) {
             TimeSheet(current: minutes) { model.setSessionMinutes($0); showTime = false }
                 .presentationDetents([.medium])
@@ -166,6 +170,7 @@ struct CoachView: View {
                 }
                 QuickReply(label: model.choices.avoid.isEmpty ? "Avoid an area" : "Avoiding \(model.choices.avoid.count)",
                            selected: !model.choices.avoid.isEmpty) { showAvoid = true }
+                QuickReply(label: "Ask the coach") { if model.pro { showAsk = true } else { showPro = true } }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
