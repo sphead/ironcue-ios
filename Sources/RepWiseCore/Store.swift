@@ -166,7 +166,14 @@ public final class RepWiseStore {
     public private(set) var data: AppData
     private let catalog: [ExerciseInfo]
     /// Built-in exercises plus your own.
-    public var exercises: [ExerciseInfo] { catalog + data.customExercises }
+    /// Built-in names are shown in the phone's language; your own exercises keep the name you gave them.
+    public var exercises: [ExerciseInfo] {
+        catalog.map { e in
+            var t = e
+            t.name = tr(e.name)
+            return t
+        } + data.customExercises
+    }
     private let fileURL: URL?
     private let clock: () -> Int64
 
@@ -323,7 +330,7 @@ public final class RepWiseStore {
             let lines = w.blocks.map { block -> String in
                 let best = block.sets.max { ($0.weightKg, $0.reps) < ($1.weightKg, $1.reps) }!
                 let bestTxt = best.weightKg > 0 ? "\(Units.w(best.weightKg)) × \(best.reps)" : "\(best.reps) reps"
-                return "\(exercise(block.sets[0].exerciseId)?.name ?? "Exercise"): \(block.sets.count) sets · best \(bestTxt)"
+                return tr("{0}: {1} sets · best {2}", exercise(block.sets[0].exerciseId)?.name ?? tr("Exercise"), block.sets.count, bestTxt)
             }
             return HistoryItem(workout: w, durationMin: ((w.finishedAt ?? w.startedAt) - w.startedAt) / 60_000,
                                volumeKg: ss.reduce(0) { $0 + $1.weightKg * Double($1.reps) }, setCount: ss.count, lines: lines)
@@ -368,7 +375,7 @@ public final class RepWiseStore {
     @discardableResult
     public func startEmpty() -> Int64 {
         if let active = activeWorkout { return active.id }
-        let w = Workout(id: newId(), title: "Workout", startedAt: clock())
+        let w = Workout(id: newId(), title: tr("Workout"), startedAt: clock())
         data.workouts.append(w)
         save()
         return w.id
@@ -413,7 +420,7 @@ public final class RepWiseStore {
             let sch = ProgressionEngine.scheme(p.goal, p.experience, compound: newEx.isCompound)
             let pr = ProgressionEngine.prescribe(newEx, sch, h)
             newSets = (0..<count).map { pr.sets[min($0, pr.sets.count - 1)] }
-            note = "Swapped in for \(oldEx.name). \(pr.reason)"
+            note = tr("Swapped in for {0}. {1}", oldEx.name, pr.reason)
         } else {
             let ref = todo.first ?? block.last!
             let refWeight = ref.targetWeightKg ?? (ref.weightKg > 0 ? ref.weightKg : nil)
@@ -421,12 +428,12 @@ public final class RepWiseStore {
             let reps = ref.targetReps ?? (ref.reps > 0 ? ref.reps : 10)
             newSets = Array(repeating: PlannedSet(converted, reps, ref.targetRir ?? 2), count: count)
             if converted == nil {
-                note = "Swapped in for \(oldEx.name). Pick a weight for \(reps) reps with ~2 in the tank."
+                note = tr("Swapped in for {0}. Pick a weight for {1} reps with ~2 in the tank.", oldEx.name, reps)
             } else if converted == 0 {
-                note = "Swapped in for \(oldEx.name). Bodyweight: aim for \(reps) clean reps."
+                note = tr("Swapped in for {0}. Bodyweight: aim for {1} clean reps.", oldEx.name, reps)
             } else {
-                note = "Swapped in for \(oldEx.name): \(Units.w(refWeight ?? 0)) ≈ \(Units.w(converted!))" +
-                    (newEx.equipType == .dumbbell ? " per dumbbell" : "") + ". Rounded down to be safe."
+                note = tr("Swapped in for {0}: {1} ≈ {2}", oldEx.name, Units.w(refWeight ?? 0), Units.w(converted!)) +
+                    (newEx.equipType == .dumbbell ? tr(" per dumbbell") : "") + tr(". Rounded down to be safe.")
             }
         }
         let rows = newSets.enumerated().map { entity(newExerciseId, newOrder, $0.offset, $0.element, group) }
@@ -484,10 +491,10 @@ public final class RepWiseStore {
         let lines = w.blocks.map { b -> String in
             let best = b.sets.max { ($0.weightKg, $0.reps) < ($1.weightKg, $1.reps) }!
             let bt = best.weightKg > 0 ? "\(Units.w(best.weightKg)) × \(best.reps)" : "\(best.reps) reps"
-            return "\(names[b.sets[0].exerciseId] ?? "Exercise") · \(b.sets.count) sets · \(bt)"
+            return tr("{0} · {1} sets · {2}", names[b.sets[0].exerciseId] ?? tr("Exercise"), b.sets.count, bt)
         }
         let volume = w.sets.reduce(0) { $0 + $1.weightKg * Double($1.reps) }
-        let summary = ShareSummary(title: w.title, subtitle: "\((now - w.startedAt) / 60_000) min · \(w.sets.count) sets · \(Units.whole(volume))",
+        let summary = ShareSummary(title: w.title, subtitle: tr("{0} min · {1} sets · {2}", (now - w.startedAt) / 60_000, w.sets.count, Units.whole(volume)),
                                    lines: Array(lines.prefix(6)), records: records.map(\.text))
         return Celebration(records: records, share: summary)
     }
@@ -513,12 +520,12 @@ public final class RepWiseStore {
     public func renameWorkout(_ id: Int64, _ title: String) {
         guard let wi = data.workouts.firstIndex(where: { $0.id == id }) else { return }
         let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        data.workouts[wi].title = t.isEmpty ? "Workout" : String(t.prefix(40))
+        data.workouts[wi].title = t.isEmpty ? tr("Workout") : String(t.prefix(40))
         save()
     }
 
     public func shareSummary(_ item: HistoryItem) -> ShareSummary {
-        ShareSummary(title: item.workout.title, subtitle: "\(item.durationMin) min · \(item.setCount) sets · \(Units.whole(item.volumeKg))",
+        ShareSummary(title: item.workout.title, subtitle: tr("{0} min · {1} sets · {2}", item.durationMin, item.setCount, Units.whole(item.volumeKg)),
                      lines: Array(item.lines.prefix(6)), records: [])
     }
 
@@ -527,9 +534,9 @@ public final class RepWiseStore {
     /// nil on success, otherwise a message for the user.
     public func addCustomExercise(name: String, muscle: Muscle, equip: EquipType, compound: Bool) -> String? {
         let clean = name.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        if clean.count < 3 { return "Give it a name of at least 3 letters." }
-        if clean.count > 40 { return "Keep the name under 40 characters." }
-        if exercises.contains(where: { $0.name.lowercased() == clean.lowercased() }) { return "You already have an exercise called \"\(clean)\"." }
+        if clean.count < 3 { return tr("Give it a name of at least 3 letters.") }
+        if clean.count > 40 { return tr("Keep the name under 40 characters.") }
+        if exercises.contains(where: { $0.name.lowercased() == clean.lowercased() }) { return tr("You already have an exercise called \"{0}\".", clean) }
         let inc: Double = equip == .dumbbell ? 2.0 : (equip == .bodyweight ? 2.5 : (compound ? 2.5 : 1.25))
         let id = 100_000 + newId()
         let meta = ExerciseCatalog.lookup(clean, muscle)
@@ -564,7 +571,7 @@ public final class RepWiseStore {
     public func goalViews() -> [GoalView] {
         let rows = completedSets
         return data.goals.map { g in
-            let name = exercise(g.exerciseId)?.name ?? "Exercise"
+            let name = exercise(g.exerciseId)?.name ?? tr("Exercise")
             var order: [Int64] = []
             var byW: [Int64: [LoggedSet]] = [:]
             for r in rows where r.exerciseId == g.exerciseId {
@@ -616,7 +623,7 @@ public final class RepWiseStore {
             let day = fmt.string(from: Date(timeIntervalSince1970: TimeInterval(w.startedAt) / 1000))
             for b in w.blocks {
                 for s in b.sets where s.completed {
-                    rows.append(CsvExport.Row(dateIso: day, workout: w.title, exercise: names[s.exerciseId] ?? "Exercise",
+                    rows.append(CsvExport.Row(dateIso: day, workout: w.title, exercise: names[s.exerciseId] ?? tr("Exercise"),
                                               setNumber: s.index + 1, weightKg: s.weightKg, reps: s.reps, rir: s.rir))
                 }
             }

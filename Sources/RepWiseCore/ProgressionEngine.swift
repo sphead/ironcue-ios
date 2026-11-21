@@ -144,7 +144,7 @@ public enum ProgressionEngine {
                 planned = swappedPrescription(from, ex, profile, history, personal, options.starting)
             } else {
                 planned = prescribe(ex, sch, exHistory, personal[ex.id], options.starting)
-                if let from = swappedFrom { planned.reason = "Swapped in for \(from.name). \(planned.reason)" }
+                if let from = swappedFrom { planned.reason = tr("Swapped in for {0}. {1}", from.name, planned.reason) }
             }
             planned.primary = primary
             planned.details = explain(ex, sch, exHistory, personal[ex.id])
@@ -153,7 +153,7 @@ public enum ProgressionEngine {
             if hasAnyHistory && !bumped.contains(ex.muscle) && done < target / 2 && !planned.sets.isEmpty {
                 bumped.insert(ex.muscle)
                 planned.sets.append(planned.sets.last!)
-                planned.reason += " \(ex.muscle.label) volume is low this week (\(done) hard sets vs ~\(target)) → +1 set."
+                planned.reason += tr(" {0} volume is low this week ({1} hard sets vs ~{2}) → +1 set.", ex.muscle.label, done, target)
             }
             return planned
         }
@@ -171,13 +171,13 @@ public enum ProgressionEngine {
                 t.weightKg = max(step, roundTo(w * f, step))
                 return t
             }
-            q.reason += " Back after \(days / 7) weeks off this lift: \(roundToInt((1 - f) * 100))% lighter today to ease back in."
+            q.reason += tr(" Back after {0} weeks off this lift: {1}% lighter today to ease back in.", days / 7, roundToInt((1 - f) * 100))
             return q
         }
         if let latest = history.values.flatMap({ $0 }).map(\.timestamp).max() {
             let sinceAny = (now - latest) / (24 * hourMs)
             if sinceAny >= 14 {
-                notes.append("Welcome back! It's been \(sinceAny / 7) weeks, so weights start lighter today and return to normal next session.")
+                notes.append(tr("Welcome back! It's been {0} weeks, so weights start lighter today and return to normal next session.", sinceAny / 7))
             }
         }
 
@@ -194,7 +194,7 @@ public enum ProgressionEngine {
                 t.weightKg = max(step, w + delta)
                 return t
             }
-            q.reason += " Adjusted \(delta < 0 ? "−" : "+")\(Units.w(abs(delta))) from your feedback."
+            q.reason += tr(" Adjusted {0}{1} from your feedback.", delta < 0 ? "−" : "+", Units.w(abs(delta)))
             return q
         }
 
@@ -211,7 +211,7 @@ public enum ProgressionEngine {
                 }
                 return q
             }
-            notes.append("Feeling off: loads −10%, one set fewer, stopping 1 rep further from failure. Showing up still counts.")
+            notes.append(tr("Feeling off: loads −10%, one set fewer, stopping 1 rep further from failure. Showing up still counts."))
         }
 
         // ---- program block: lighter week / test week
@@ -234,7 +234,7 @@ public enum ProgressionEngine {
                           let top = Programs.topSetKg(p.exercise, history[p.exercise.id] ?? []) else { return p }
                     var q = p
                     q.sets = [PlannedSet(top, 3, 1)] + p.sets.dropFirst()
-                    q.reason += " Test week: first set is a heavy 3 at \(Units.w(top)) (stop with 1 rep left), then your normal sets."
+                    q.reason += tr(" Test week: first set is a heavy 3 at {0} (stop with 1 rep left), then your normal sets.", Units.w(top))
                     return q
                 }
             }
@@ -243,9 +243,9 @@ public enum ProgressionEngine {
 
         // ---- areas to avoid today: no scores, no history, no diagnosis; just skip and point to a professional
         if !avoid.isEmpty {
-            let areas = Joint.allCases.filter { avoid.contains($0) }.map { $0.label.lowercased() }.joined(separator: " and ")
-            notes.append("Avoiding your \(areas) today: exercises that load it are left out. " +
-                "Pain that is sharp, sudden, spreading or doesn't go away should be checked by a health professional.")
+            let areas = Joint.allCases.filter { avoid.contains($0) }.map { $0.label.lowercased() }.joined(separator: tr(" and "))
+            notes.append(tr("Avoiding your {0} today: exercises that load it are left out. ", areas) +
+                tr("Pain that is sharp, sudden, spreading or doesn't go away should be checked by a health professional."))
         }
 
         // ---- change vs last session (shown as "↑ 2.5 kg" in the UI)
@@ -260,21 +260,21 @@ public enum ProgressionEngine {
         if let budget = options.minutes {
             let (fitted, timeNotes) = SessionPlanner.fitToTime(items, budget)
             items = fitted
-            if !timeNotes.isEmpty { notes.append("Your \(budget) min: \(timeNotes.joined(separator: "; ")).") }
+            if !timeNotes.isEmpty { notes.append(tr("Your {0} min: {1}.", budget, timeNotes.joined(separator: "; "))) }
         }
 
         let minutes = roundToInt(SessionPlanner.estimateMinutes(items))
         let firstNote: String
         if !hasAnyHistory {
             firstNote = options.starting != nil
-                ? "First session: weights are estimated from people with your build and experience, set light on purpose. RepWise calibrates from what you log."
-                : "First session: choose weights that leave 2–3 reps in the tank. RepWise calibrates from what you log."
+                ? tr("First session: weights are estimated from people with your build and experience, set light on purpose. RepWise calibrates from what you log.")
+                : tr("First session: choose weights that leave 2–3 reps in the tank. RepWise calibrates from what you log.")
         } else {
-            firstNote = "\(day.label) day picked because those muscles are the most recovered (\(readiness)% fresh)."
+            firstNote = tr("{0} day picked because those muscles are the most recovered ({1}% fresh).", day.label, readiness)
         }
         notes.insert(firstNote, at: 0)
-        if hasAnyHistory && readiness < 60 { notes.append("Recovery is still low. Consider a lighter session or a rest day.") }
-        if items.isEmpty { notes.append("No exercises fit your equipment and the areas you're avoiding today. Consider a rest day.") }
+        if hasAnyHistory && readiness < 60 { notes.append(tr("Recovery is still low. Consider a lighter session or a rest day.")) }
+        if items.isEmpty { notes.append(tr("No exercises fit your equipment and the areas you're avoiding today. Consider a rest day.")) }
         return WorkoutPlan(day: day, readinessPct: readiness, items: items, notes: notes, estimatedMinutes: minutes)
     }
 
@@ -290,7 +290,7 @@ public enum ProgressionEngine {
             // Neither lift has history: estimate the new exercise directly.
             return PlannedExercise(
                 to, Array(repeating: PlannedSet(est, toScheme.repMax, toScheme.targetRir), count: toScheme.sets),
-                "Swapped in for \(from.name). First time: about \(Units.w(est)), estimated on the light side. RepWise calibrates after this session."
+                tr("Swapped in for {0}. First time: about {1}, estimated on the light side. RepWise calibrates after this session.", from.name, Units.w(est))
             )
         }
         let base = prescribe(from, fromScheme, history[from.id] ?? [], personal[from.id], starting)
@@ -300,13 +300,13 @@ public enum ProgressionEngine {
         let sets = Array(repeating: PlannedSet(converted, reps, toScheme.targetRir), count: toScheme.sets)
         let reason: String
         if converted == nil {
-            reason = "Swapped in for \(from.name). New exercise, so pick a weight for \(reps) reps with ~\(toScheme.targetRir) left in the tank."
+            reason = tr("Swapped in for {0}. New exercise, so pick a weight for {1} reps with ~{2} left in the tank.", from.name, reps, toScheme.targetRir)
         } else if converted == 0 {
-            reason = "Swapped in for \(from.name). Bodyweight: aim for \(reps) clean reps."
+            reason = tr("Swapped in for {0}. Bodyweight: aim for {1} clean reps.", from.name, reps)
         } else {
-            reason = "Swapped in for \(from.name): \(Units.w(baseWeight ?? 0)) converts to about \(Units.w(converted!))" +
-                (to.equipType == .dumbbell ? " per dumbbell" : "") +
-                ". Rounded down to be safe; the coach recalibrates after this session."
+            reason = tr("Swapped in for {0}: {1} converts to about {2}", from.name, Units.w(baseWeight ?? 0), Units.w(converted!)) +
+                (to.equipType == .dumbbell ? tr(" per dumbbell") : "") +
+                tr(". Rounded down to be safe; the coach recalibrates after this session.")
         }
         return PlannedExercise(to, sets, reason)
     }
@@ -332,17 +332,17 @@ public enum ProgressionEngine {
 
     public static func explain(_ ex: ExerciseInfo, _ sch: Scheme, _ sessions: [ExerciseSession], _ personal: PersonalStats?) -> [String] {
         var lines: [String] = []
-        lines.append("Target: \(sch.repMin)–\(sch.repMax) reps, \(sch.sets) sets, stop ~\(sch.targetRir) reps before failure.")
+        lines.append(tr("Target: {0}–{1} reps, {2} sets, stop ~{3} reps before failure.", sch.repMin, sch.repMax, sch.sets, sch.targetRir))
         if let last = sessions.filter({ !$0.sets.isEmpty }).max(by: { $0.timestamp < $1.timestamp }) {
             let setsTxt = last.sets.map { s in
                 (s.weightKg > 0 ? "\(Units.num(s.weightKg))×\(s.reps)" : "\(s.reps)") + (s.rir.map { " @\($0)" } ?? "")
             }.joined(separator: ", ")
-            lines.append("Last time: \(setsTxt)")
+            lines.append(tr("Last time: {0}", setsTxt))
             let best = sessions.map(bestE1rm).max() ?? 0
-            if best > 0 { lines.append("Best estimated 1RM: \(Units.w(best))") }
+            if best > 0 { lines.append(tr("Best estimated 1RM: {0}", Units.w(best))) }
         }
-        lines.append(personal?.summary ?? "Still learning how you respond to this lift.")
-        lines.append("Progression: hit \(sch.repMax) reps on every set → weight goes up; miss \(sch.repMin) twice → weight comes down.")
+        lines.append(personal?.summary ?? tr("Still learning how you respond to this lift."))
+        lines.append(tr("Progression: hit {0} reps on every set → weight goes up; miss {1} twice → weight comes down.", sch.repMax, sch.repMin))
         return lines
     }
 
@@ -379,21 +379,21 @@ public enum ProgressionEngine {
             if bodyweight {
                 return PlannedExercise(
                     ex, sets(0, sch.repMin),
-                    "New exercise: do clean reps up to \(sch.repMax), stopping ~\(sch.targetRir) reps short of failure."
+                    tr("New exercise: do clean reps up to {0}, stopping ~{1} reps short of failure.", sch.repMax, sch.targetRir)
                 )
             }
             if let est = StartingWeights.forExercise(ex, starting, reps: sch.repMax, rir: sch.targetRir) {
                 return PlannedExercise(
                     ex, sets(est, sch.repMax),
-                    "First time: about \(Units.w(est))" + (ex.equipType == .dumbbell ? " per dumbbell" : "") +
-                        ", estimated from people with your build and experience, and set on the light side on purpose. " +
-                        "If \(sch.repMax) reps feel easy, go up a step. RepWise calibrates after this session."
+                    tr("First time: about {0}", Units.w(est)) + (ex.equipType == .dumbbell ? tr(" per dumbbell") : "") +
+                        tr(", estimated from people with your build and experience, and set on the light side on purpose. ") +
+                        tr("If {0} reps feel easy, go up a step. RepWise calibrates after this session.", sch.repMax)
                 )
             }
             return PlannedExercise(
                 ex, sets(nil, sch.repMax),
-                "New exercise: pick a weight you can lift for \(sch.repMax) reps with ~\(sch.targetRir) left in the tank. " +
-                    "Next time RepWise sets the weight for you."
+                tr("New exercise: pick a weight you can lift for {0} reps with ~{1} left in the tank. ", sch.repMax, sch.targetRir) +
+                    tr("Next time RepWise sets the weight for you.")
             )
         }
 
@@ -402,7 +402,7 @@ public enum ProgressionEngine {
         let minReps = topSets.map(\.reps).min()!
         let rirs = last.sets.compactMap(\.rir)
         let avgRir = rirs.isEmpty ? Double(sch.targetRir) : Double(rirs.reduce(0, +)) / Double(rirs.count)
-        let rirTxt = rirs.isEmpty ? "" : " at ~\(Fmt.oneDecimal(avgRir)) RIR"
+        let rirTxt = rirs.isEmpty ? "" : tr(" at ~{0} RIR", Fmt.oneDecimal(avgRir))
         let step = stepOf(ex)
 
         // ---- pure bodyweight: progress reps
@@ -410,10 +410,10 @@ public enum ProgressionEngine {
             let tooHard = !rirs.isEmpty && avgRir < Double(sch.targetRir - 1)
             let reps = tooHard ? minReps : minReps + 1
             var reason = tooHard
-                ? "Last time was a grind (\(minReps) reps\(rirTxt)). Match it today with better form."
-                : "Last time your weakest set was \(minReps) reps\(rirTxt) → aim for \(reps) on every set."
+                ? tr("Last time was a grind ({0} reps{1}). Match it today with better form.", minReps, rirTxt)
+                : tr("Last time your weakest set was {0} reps{1} → aim for {2} on every set.", minReps, rirTxt, reps)
             if minReps >= sch.repMax + 5 {
-                reason += " You're past \(sch.repMax + 5) reps; move to a harder variation or add weight."
+                reason += tr(" You're past {0} reps; move to a harder variation or add weight.", sch.repMax + 5)
             }
             return PlannedExercise(ex, sets(0, reps), reason)
         }
@@ -426,7 +426,7 @@ public enum ProgressionEngine {
             if top < prevTop * 0.93 {
                 return PlannedExercise(
                     ex, sets(prevTop, sch.repMin),
-                    "Deload done. Back to \(Units.w(prevTop)) for \(sch.repMin) reps; you should feel fresher."
+                    tr("Deload done. Back to {0} for {1} reps; you should feel fresher.", Units.w(prevTop), sch.repMin)
                 )
             }
         }
@@ -441,8 +441,8 @@ public enum ProgressionEngine {
                 let w = lower(roundTo(top * 0.9, step), top, step)
                 return PlannedExercise(
                     ex, sets(w, sch.repMin + 1),
-                    "Estimated 1RM hasn't improved in 3 sessions (\(Units.num(before)) → \(Units.w(recent))). " +
-                        "Deload ~10% to \(Units.w(w)) this session, then build back up."
+                    tr("Estimated 1RM hasn't improved in 3 sessions ({0} → {1}). ", Units.num(before), Units.w(recent)) +
+                        tr("Deload ~10% to {0} this session, then build back up.", Units.w(w))
                 )
             }
         }
@@ -458,12 +458,12 @@ public enum ProgressionEngine {
                 let w = lower(roundTo(top * 0.95, step), top, step)
                 return PlannedExercise(
                     ex, sets(w, sch.repMin),
-                    "Missed \(sch.repMin) reps at \(Units.w(top)) two sessions in a row → drop to \(Units.w(w)) and rebuild."
+                    tr("Missed {0} reps at {1} two sessions in a row → drop to {2} and rebuild.", sch.repMin, Units.w(top), Units.w(w))
                 )
             }
             return PlannedExercise(
                 ex, sets(top, sch.repMin),
-                "Fell short of \(sch.repMin) reps last time (\(minReps)). Same weight; aim for \(sch.repMin) clean reps per set."
+                tr("Fell short of {0} reps last time ({1}). Same weight; aim for {2} clean reps per set.", sch.repMin, minReps, sch.repMin)
             )
         }
 
@@ -478,8 +478,8 @@ public enum ProgressionEngine {
                 if !prevAlsoTop {
                     return PlannedExercise(
                         ex, sets(top, sch.repMax),
-                        "Hit \(sch.repMax) reps at \(Units.w(top)). Jumps have been tough on this lift, " +
-                            "so confirm it once more before the weight goes up."
+                        tr("Hit {0} reps at {1}. Jumps have been tough on this lift, ", sch.repMax, Units.w(top)) +
+                            tr("so confirm it once more before the weight goes up.")
                     )
                 }
             }
@@ -487,10 +487,10 @@ public enum ProgressionEngine {
             let learned = personal?.incrementSteps ?? 1
             let multiplier = max(learned, easy ? 2 : 1)
             let inc = step * Double(multiplier)
-            let why = learned >= 2 ? " (bigger jump: you progress fast on this lift)" : (easy ? " (double jump: it looked easy)" : "")
+            let why = learned >= 2 ? tr(" (bigger jump: you progress fast on this lift)") : (easy ? tr(" (double jump: it looked easy)") : "")
             return PlannedExercise(
                 ex, sets(top + inc, sch.repMin),
-                "Hit \(sch.repMax)+ reps on every set at \(Units.w(top))\(rirTxt) → +\(Units.w(inc))\(why). Reps reset to \(sch.repMin)."
+                tr("Hit {0}+ reps on every set at {1}{2} → +{3}{4}. Reps reset to {5}.", sch.repMax, Units.w(top), rirTxt, Units.w(inc), why, sch.repMin)
             )
         }
 
@@ -498,8 +498,8 @@ public enum ProgressionEngine {
         let tooHard = !rirs.isEmpty && avgRir < Double(sch.targetRir - 1)
         let reps = tooHard ? minReps : min(minReps + 1, sch.repMax)
         let reason = tooHard
-            ? "Last session was a grind\(rirTxt). Same weight and reps; own them before adding more."
-            : "\(Units.w(top)) × \(minReps) last time\(rirTxt) → aim for \(reps) reps. Weight goes up once you hit \(sch.repMax) on all sets."
+            ? tr("Last session was a grind{0}. Same weight and reps; own them before adding more.", rirTxt)
+            : tr("{0} × {1} last time{2} → aim for {3} reps. Weight goes up once you hit {4} on all sets.", Units.w(top), minReps, rirTxt, reps, sch.repMax)
         return PlannedExercise(ex, sets(top, reps), reason)
     }
 

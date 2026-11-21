@@ -106,9 +106,9 @@ public enum Programs {
 
     public static func note(_ s: BlockStatus) -> String {
         switch s.phase {
-        case .build: return "Program week \(s.week) of \(s.weeks): building. Lighter week in week \(s.weeks - 1), test week in week \(s.weeks)."
-        case .lighter: return "Program week \(s.week) of \(s.weeks): lighter week. Loads −10% and one set fewer so you recover and come back stronger."
-        case .test: return "Program week \(s.week) of \(s.weeks): test week. Main lifts start with a heavy top set of 3, stopping with 1 rep left. Only go heavy if it feels right; skip it if anything hurts."
+        case .build: return tr("Program week {0} of {1}: building. Lighter week in week {2}, test week in week {3}.", s.week, s.weeks, s.weeks - 1, s.weeks)
+        case .lighter: return tr("Program week {0} of {1}: lighter week. Loads −10% and one set fewer so you recover and come back stronger.", s.week, s.weeks)
+        case .test: return tr("Program week {0} of {1}: test week. Main lifts start with a heavy top set of 3, stopping with 1 rep left. Only go heavy if it feels right; skip it if anything hurts.", s.week, s.weeks)
         }
     }
 
@@ -156,27 +156,27 @@ public enum Goals {
         let target = Units.w(goal.targetKg)
         if let c = current, c >= goal.targetKg {
             return GoalStatus(state: .achieved, currentKg: c, projectedKg: c, neededPerWeekKg: 0, ratePerWeekKg: nil, weeksLeft: weeksLeft,
-                              message: "Goal reached: your estimated max on \(name) is \(Units.w(c)), at or above \(target). Set a new one!")
+                              message: tr("Goal reached: your estimated max on {0} is {1}, at or above {2}. Set a new one!", name, Units.w(c), target))
         }
         if now >= goal.deadline {
             return GoalStatus(state: .missed, currentKg: current, projectedKg: current, neededPerWeekKg: nil, ratePerWeekKg: nil, weeksLeft: 0,
-                              message: "The deadline for \(target) on \(name) has passed" + (current.map { " (you're at \(Units.w($0)))" } ?? "") +
-                                ". Progress still counts: set a new date and keep going.")
+                              message: tr("The deadline for {0} on {1} has passed", target, name) + (current.map { tr(" (you're at {0})", Units.w($0)) } ?? "") +
+                                tr(". Progress still counts: set a new date and keep going."))
         }
         guard let c = current, let f = StatsCalculator.forecast(points, now: now) else {
             return GoalStatus(state: .needData, currentKg: current, projectedKg: nil, neededPerWeekKg: nil, ratePerWeekKg: nil, weeksLeft: weeksLeft,
-                              message: "Log \(name) a few more times over at least a week and I'll tell you if \(target) is on track.")
+                              message: tr("Log {0} a few more times over at least a week and I'll tell you if {1} is on track.", name, target))
         }
         let needed = (goal.targetKg - c) / max(weeksLeft, 0.1)
         let rate = f.kgPerWeek
         let projected = c + rate * weeksLeft
         if projected >= goal.targetKg {
             return GoalStatus(state: .onTrack, currentKg: c, projectedKg: projected, neededPerWeekKg: needed, ratePerWeekKg: rate, weeksLeft: weeksLeft,
-                              message: "On track: at your pace (\(signed(rate))/week) you'd reach about \(Units.w(projected)) by the deadline. You need \(signed(needed))/week.")
+                              message: tr("On track: at your pace ({0}/week) you'd reach about {1} by the deadline. You need {2}/week.", signed(rate), Units.w(projected), signed(needed)))
         }
         return GoalStatus(state: .behind, currentKg: c, projectedKg: projected, neededPerWeekKg: needed, ratePerWeekKg: rate, weeksLeft: weeksLeft,
-                          message: "Behind: you need \(signed(needed))/week but you're gaining \(signed(rate))/week (about \(Units.w(projected)) by the deadline). " +
-                            "Consistent sessions and a program block help; or give yourself more time.")
+                          message: tr("Behind: you need {0}/week but you're gaining {1}/week (about {2} by the deadline). ", signed(needed), signed(rate), Units.w(projected)) +
+                            tr("Consistent sessions and a program block help; or give yourself more time."))
     }
 
     static func signed(_ kg: Double) -> String {

@@ -12,19 +12,19 @@ struct SignInView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                StepHeader(step: 1, title: "Sign in")
+                StepHeader(step: 1, title: tr("Sign in"))
                 HStack(spacing: 12) {
                     LogoMark(size: 56)
-                    Text("RepWise").font(Typo.jakarta(32, .heavy)).foregroundStyle(Brand.ink)
+                    Text(tr("RepWise")).font(Typo.jakarta(32, .heavy)).foregroundStyle(Brand.ink)
                 }
-                Text("A coach in your pocket that sets every weight, rep and rest for you, and adapts to how you actually lift.")
+                Text(tr("A coach in your pocket that sets every weight, rep and rest for you, and adapts to how you actually lift."))
                     .font(Typo.jakarta(17, .regular, relativeTo: .title3))
                     .foregroundStyle(Brand.ink)
 
                 VStack(alignment: .leading, spacing: 12) {
-                    feature("target", "Tells you exactly what to lift today, and why")
-                    feature("clock", "Adjusts to tiredness, busy gyms and short on time")
-                    feature("chart.line.uptrend.xyaxis", "Tracks your progress and predicts your next milestone")
+                    feature("target", tr("Tells you exactly what to lift today, and why"))
+                    feature("clock", tr("Adjusts to tiredness, busy gyms and short on time"))
+                    feature("chart.line.uptrend.xyaxis", tr("Tracks your progress and predicts your next milestone"))
                 }
 
                 SignInWithAppleButton(.continue) { request in
@@ -38,7 +38,7 @@ struct SignInView: View {
                         model.signedIn(Account(userId: cred.user, name: name.isEmpty ? nil : name, email: cred.email))
                     case .failure(let e):
                         if (e as? ASAuthorizationError)?.code != .canceled {
-                            error = "Sign in with Apple didn't work. You can continue without an account and sign in later."
+                            error = tr("Sign in with Apple didn't work. You can continue without an account and sign in later.")
                         }
                     }
                 }
@@ -46,20 +46,20 @@ struct SignInView: View {
                 .frame(height: 54)
                 .clipShape(RoundedRectangle(cornerRadius: 14))
 
-                SecondaryButton(title: "Continue without an account") { model.skipSignIn() }
+                SecondaryButton(title: tr("Continue without an account")) { model.skipSignIn() }
 
                 if let error {
                     Text(error).font(Typo.small).foregroundStyle(Brand.down)
                 }
 
-                Text("Sign in to link your workouts to your Apple Account, ready for backup and sync. Without an account, everything stays on this iPhone.")
+                Text(tr("Sign in to link your workouts to your Apple Account, ready for backup and sync. Without an account, everything stays on this iPhone."))
                     .font(Typo.small).foregroundStyle(Brand.muted)
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("By continuing you agree to the").foregroundStyle(Brand.muted)
+                    Text(tr("By continuing you agree to the")).foregroundStyle(Brand.muted)
                     HStack(spacing: 16) {
-                        Button("Terms of Use") { doc = .terms }
-                        Button("Privacy Policy") { doc = .privacy }
+                        Button(tr("Terms of Use")) { doc = .terms }
+                        Button(tr("Privacy Policy")) { doc = .privacy }
                     }
                 }
                 .font(Typo.small)
@@ -92,9 +92,9 @@ struct ConsentView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                StepHeader(step: 2, title: "Health and safety")
-                Text("Before you start").font(Typo.title).foregroundStyle(Brand.ink)
-                Text("Please read this health and safety notice. It matters.").font(Typo.body).foregroundStyle(Brand.muted)
+                StepHeader(step: 2, title: tr("Health and safety"))
+                Text(tr("Before you start")).font(Typo.title).foregroundStyle(Brand.ink)
+                Text(tr("Please read this health and safety notice. It matters.")).font(Typo.body).foregroundStyle(Brand.muted)
 
                 Card {
                     ForEach(Array(LegalText.healthSafetySummary.enumerated()), id: \.offset) { _, item in
@@ -107,27 +107,27 @@ struct ConsentView: View {
                 }
 
                 HStack(spacing: 16) {
-                    Button("Read the Terms of Use") { doc = .terms }
-                    Button("Privacy Policy") { doc = .privacy }
+                    Button(tr("Read the Terms of Use")) { doc = .terms }
+                    Button(tr("Privacy Policy")) { doc = .privacy }
                 }
                 .font(Typo.label)
                 .tint(Brand.link)
 
                 VStack(alignment: .leading, spacing: 14) {
-                    CheckRow(text: "I've read the health and safety notice and understand that exercise carries risk.", checked: $readSafety)
-                    CheckRow(text: "I agree to the Terms of Use and Privacy Policy.", checked: $agreeTerms)
-                    CheckRow(text: "I am \(LegalText.minAge) or older.", checked: $adult)
+                    CheckRow(text: tr("I've read the health and safety notice and understand that exercise carries risk."), checked: $readSafety)
+                    CheckRow(text: tr("I agree to the Terms of Use and Privacy Policy."), checked: $agreeTerms)
+                    CheckRow(text: tr("I am {0} or older.", LegalText.minAge), checked: $adult)
                 }
 
                 if tried && !(readSafety && agreeTerms && adult) {
-                    Text("Please tick all three boxes to continue.").font(Typo.small).foregroundStyle(Brand.down)
+                    Text(tr("Please tick all three boxes to continue.")).font(Typo.small).foregroundStyle(Brand.down)
                 }
 
-                PrimaryButton(title: "Agree and continue") {
+                PrimaryButton(title: tr("Agree and continue")) {
                     tried = true
                     if readSafety && agreeTerms && adult { model.acceptTerms() }
                 }
-                Button("Back to sign-in") { model.signOut() }
+                Button(tr("Back to sign-in")) { model.signOut() }
                     .font(Typo.label)
                     .frame(maxWidth: .infinity)
                     .tint(Brand.muted)
@@ -152,27 +152,27 @@ struct HealthCheckView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                StepHeader(step: 3, title: "Health check")
-                Text("Quick health check").font(Typo.title).foregroundStyle(Brand.ink)
-                Text("Answer honestly. Your answers aren't saved or sent anywhere; RepWise only remembers whether it recommended seeing a doctor.")
+                StepHeader(step: 3, title: tr("Health check"))
+                Text(tr("Quick health check")).font(Typo.title).foregroundStyle(Brand.ink)
+                Text(tr("Answer honestly. Your answers aren't saved or sent anywhere; RepWise only remembers whether it recommended seeing a doctor."))
                     .font(Typo.body).foregroundStyle(Brand.muted)
 
                 ForEach(LegalText.healthQuestions.indices, id: \.self) { i in
                     Card {
                         Text(LegalText.healthQuestions[i]).font(Typo.body).foregroundStyle(Brand.ink)
                         HStack(spacing: 10) {
-                            answerButton("No", selected: answers[i] == false) { answers[i] = false }
-                            answerButton("Yes", selected: answers[i] == true) { answers[i] = true }
+                            answerButton(tr("No"), selected: answers[i] == false) { answers[i] = false }
+                            answerButton(tr("Yes"), selected: answers[i] == true) { answers[i] = true }
                         }
                     }
                 }
 
                 if anyYes {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Please talk to a doctor first").font(Typo.headline)
-                        Text("Based on your answers, get medical clearance before starting a strength program or training hard. Show your doctor what you plan to do. Until then, keep effort light and stop if you feel unwell.")
+                        Text(tr("Please talk to a doctor first")).font(Typo.headline)
+                        Text(tr("Based on your answers, get medical clearance before starting a strength program or training hard. Show your doctor what you plan to do. Until then, keep effort light and stop if you feel unwell."))
                             .font(Typo.body)
-                        CheckRow(text: "I understand and will talk to a doctor before training hard.", checked: $understood)
+                        CheckRow(text: tr("I understand and will talk to a doctor before training hard."), checked: $understood)
                     }
                     .foregroundStyle(Brand.warnInk)
                     .padding(16)
@@ -181,9 +181,9 @@ struct HealthCheckView: View {
 
                 if let message { Text(message).font(Typo.small).foregroundStyle(Brand.down) }
 
-                PrimaryButton(title: "Continue") {
-                    if answers.contains(where: { $0 == nil }) { message = "Please answer every question."; return }
-                    if anyYes && !understood { message = "Please confirm you'll talk to a doctor."; return }
+                PrimaryButton(title: tr("Continue")) {
+                    if answers.contains(where: { $0 == nil }) { message = tr("Please answer every question."); return }
+                    if anyYes && !understood { message = tr("Please confirm you'll talk to a doctor."); return }
                     model.completeHealthCheck(clearanceAdvised: anyYes)
                 }
             }
@@ -233,7 +233,7 @@ struct ProfileForm: View {
     }
 
     private var splitText: String {
-        p.daysPerWeek <= 3 ? "Full-body sessions" : (p.daysPerWeek == 4 ? "Upper / lower split" : "Push / pull / legs split")
+        p.daysPerWeek <= 3 ? tr("Full-body sessions") : (p.daysPerWeek == 4 ? tr("Upper / lower split") : tr("Push / pull / legs split"))
     }
 
     var body: some View {
@@ -241,22 +241,22 @@ struct ProfileForm: View {
             if isOnboarding {
                 Section {
                     VStack(alignment: .leading, spacing: 12) {
-                        StepHeader(step: 4, title: "Your details")
-                        Text((p.displayName.map { "Hi \($0)! " } ?? "") +
-                             "Last step. Tell your coach a little about you and your training so it can build today's workout.")
+                        StepHeader(step: 4, title: tr("Your details"))
+                        Text((p.displayName.map { tr("Hi {0}! ", $0) } ?? "") +
+                             tr("Last step. Tell your coach a little about you and your training so it can build today's workout."))
                             .font(Typo.body)
                     }
                     .padding(.vertical, 6)
                 }
             }
 
-            Section("Your name") {
-                TextField("Your name", text: Binding(get: { p.displayName ?? "" }, set: { p.displayName = $0 }))
+            Section(tr("Your name")) {
+                TextField(tr("Your name"), text: Binding(get: { p.displayName ?? "" }, set: { p.displayName = $0 }))
                     .textContentType(.givenName)
             }
 
-            Section("Main goal") {
-                Picker("Main goal", selection: $p.goal) {
+            Section(tr("Main goal")) {
+                Picker(tr("Main goal"), selection: $p.goal) {
                     ForEach(Goal.allCases, id: \.self) { g in
                         VStack(alignment: .leading) {
                             Text(g.label)
@@ -268,8 +268,8 @@ struct ProfileForm: View {
                 .labelsHidden()
             }
 
-            Section("Experience") {
-                Picker("Experience", selection: $p.experience) {
+            Section(tr("Experience")) {
+                Picker(tr("Experience"), selection: $p.experience) {
                     ForEach(Experience.allCases, id: \.self) { e in
                         VStack(alignment: .leading) {
                             Text(e.label)
@@ -282,12 +282,12 @@ struct ProfileForm: View {
             }
 
             Section {
-                Stepper("Training days per week: \(p.daysPerWeek)", value: $p.daysPerWeek, in: 2...6)
+                Stepper(tr("Training days per week: {0}", p.daysPerWeek), value: $p.daysPerWeek, in: 2...6)
                 Text(splitText).font(.footnote).foregroundStyle(.secondary)
             }
 
-            Section("Equipment") {
-                Picker("Equipment", selection: $p.equipment) {
+            Section(tr("Equipment")) {
+                Picker(tr("Equipment"), selection: $p.equipment) {
                     ForEach(Equipment.allCases, id: \.self) { e in
                         VStack(alignment: .leading) {
                             Text(e.label)
@@ -299,10 +299,10 @@ struct ProfileForm: View {
                 .labelsHidden()
             }
 
-            Section("Weight units") {
-                Picker("Weight units", selection: $p.useLbs) {
-                    Text("Kilograms (kg)").tag(false)
-                    Text("Pounds (lb)").tag(true)
+            Section(tr("Weight units")) {
+                Picker(tr("Weight units"), selection: $p.useLbs) {
+                    Text(tr("Kilograms (kg)")).tag(false)
+                    Text(tr("Pounds (lb)")).tag(true)
                 }
                 .pickerStyle(.segmented)
                 .onChange(of: p.useLbs) { old, new in
@@ -315,17 +315,17 @@ struct ProfileForm: View {
             }
 
             Section {
-                Picker("Sex", selection: Binding(get: { p.sex ?? "" }, set: { p.sex = $0.isEmpty ? nil : $0 })) {
-                    Text("Prefer not to say").tag("")
-                    Text("Male").tag("M")
-                    Text("Female").tag("F")
+                Picker(tr("Sex"), selection: Binding(get: { p.sex ?? "" }, set: { p.sex = $0.isEmpty ? nil : $0 })) {
+                    Text(tr("Prefer not to say")).tag("")
+                    Text(tr("Male")).tag("M")
+                    Text(tr("Female")).tag("F")
                 }
-                TextField("Age", text: $ageText).keyboardType(.numberPad)
-                TextField("Bodyweight (\(p.useLbs ? "lb" : "kg"))", text: $bodyweightText).keyboardType(.decimalPad)
+                TextField(tr("Age"), text: $ageText).keyboardType(.numberPad)
+                TextField(tr("Bodyweight ({0})", p.useLbs ? "lb" : "kg"), text: $bodyweightText).keyboardType(.decimalPad)
             } header: {
-                Text("About you (optional)")
+                Text(tr("About you (optional)"))
             } footer: {
-                Text("Lets the coach suggest your first weights instead of asking you to guess. Stays on this iPhone.")
+                Text(tr("Lets the coach suggest your first weights instead of asking you to guess. Stays on this iPhone."))
             }
 
             if let error {
@@ -333,19 +333,19 @@ struct ProfileForm: View {
             }
 
             Section {
-                PrimaryButton(title: isOnboarding ? "Build my first plan" : "Save") { save() }
+                PrimaryButton(title: isOnboarding ? tr("Build my first plan") : tr("Save")) { save() }
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
             }
         }
         .font(Typo.body)
-        .navigationTitle(isOnboarding ? "" : "Training settings")
+        .navigationTitle(isOnboarding ? "" : tr("Training settings"))
         .onAppear { Units.lbs = p.useLbs }
     }
 
     private func save() {
         let name = (p.displayName ?? "").trimmingCharacters(in: .whitespaces)
-        if name.isEmpty { error = "Please enter your name."; return }
+        if name.isEmpty { error = tr("Please enter your name."); return }
         var out = p
         out.displayName = name
         if ageText.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -353,7 +353,7 @@ struct ProfileForm: View {
         } else if let a = Int(ageText), (LegalText.minAge...99).contains(a) {
             out.age = a
         } else {
-            error = "RepWise is for adults 18 and over. Enter an age from 18 to 99, or leave it blank."
+            error = tr("RepWise is for adults 18 and over. Enter an age from 18 to 99, or leave it blank.")
             return
         }
         Units.lbs = out.useLbs
@@ -369,7 +369,7 @@ struct ProfileForm: View {
 enum LegalDoc: String, Identifiable {
     case terms, privacy
     var id: String { rawValue }
-    var title: String { self == .terms ? "Terms of Use" : "Privacy Policy" }
+    var title: String { self == .terms ? tr("Terms of Use") : tr("Privacy Policy") }
     var text: String { self == .terms ? LegalText.terms : LegalText.privacy }
 }
 
@@ -384,7 +384,7 @@ struct LegalDocSheet: View {
             }
             .navigationTitle(doc.title)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("Done")) { dismiss() } } }
         }
     }
 }
@@ -395,13 +395,13 @@ struct SafetySheet: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 16) {
                 Text(LegalText.stopSigns).font(Typo.body)
-                Text("Use safety arms, pins or a spotter on heavy barbell lifts. Weights in RepWise are suggestions; you decide what's safe. RepWise is not medical advice.")
+                Text(tr("Use safety arms, pins or a spotter on heavy barbell lifts. Weights in RepWise are suggestions; you decide what's safe. RepWise is not medical advice."))
                     .font(Typo.body).foregroundStyle(Brand.muted)
                 Spacer()
-                PrimaryButton(title: "Got it") { dismiss() }
+                PrimaryButton(title: tr("Got it")) { dismiss() }
             }
             .padding(24)
-            .navigationTitle("When to stop")
+            .navigationTitle(tr("When to stop"))
             .navigationBarTitleDisplayMode(.inline)
         }
         .presentationDetents([.medium, .large])

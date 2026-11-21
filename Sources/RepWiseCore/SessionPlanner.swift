@@ -79,7 +79,7 @@ public enum SessionPlanner {
                 if !p.primary && p.sets.count > 2 { trimmed = true; var q = p; q.sets = Array(p.sets.prefix(2)); return q }
                 return p
             }
-            if trimmed { notes.append("accessories trimmed to 2 sets") }
+            if trimmed { notes.append(tr("accessories trimmed to 2 sets")) }
         }
 
         // 3. drop accessories from the end
@@ -97,7 +97,7 @@ public enum SessionPlanner {
                 if p.primary && p.sets.count > 2 { trimmed = true; var q = p; q.sets.removeLast(); return q }
                 return p
             }
-            if trimmed { notes.append("main lifts trimmed by 1 set") }
+            if trimmed { notes.append(tr("main lifts trimmed by 1 set")) }
         }
 
         // 5. drop main lifts from the end, keeping at least 2 exercises
@@ -113,9 +113,9 @@ public enum SessionPlanner {
                 if p.sets.count > 2 { var q = p; q.sets = Array(p.sets.prefix(2)); return q }
                 return p
             }
-            notes.append("every exercise at 2 sets")
+            notes.append(tr("every exercise at 2 sets"))
         }
-        if !fits() { notes.append("the shortest safe version still takes about \(roundToInt(estimateMinutes(list))) min") }
+        if !fits() { notes.append(tr("the shortest safe version still takes about {0} min", roundToInt(estimateMinutes(list)))) }
 
         let supersetNotes = groups(list.filter { $0.supersetGroup != nil })
             .map { g in "superset " + g.map(\.exercise.name).joined(separator: " + ") }
@@ -146,7 +146,7 @@ public enum SessionPlanner {
             }
         }
         if added == 0 { return (items, []) }
-        return (list, ["+\(added) sets to use your time (main lifts first)"])
+        return (list, [tr("+{0} sets to use your time (main lifts first)", added)])
     }
 
     /// Puts superset partners next to each other, keeping overall order.

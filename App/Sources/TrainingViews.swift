@@ -1,5 +1,51 @@
 import SwiftUI
+import AVFoundation
 import RepWiseCore
+
+/// Bundle file name for an exercise clip: "Barbell Bench Press" → ex_barbell_bench_press (same rule as Android).
+func exerciseClipName(_ englishName: String) -> String {
+    let parts = englishName.lowercased().split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }
+    return "ex_" + parts.joined(separator: "_")
+}
+
+/// Looping, muted exercise demo if a clip is bundled; nothing otherwise.
+struct ExerciseClip: View {
+    let name: String
+    var body: some View {
+        if let url = Bundle.main.url(forResource: exerciseClipName(I18n.english(name)), withExtension: "mp4") {
+            LoopingVideo(url: url)
+                .aspectRatio(16 / 9, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .accessibilityLabel(tr("Demonstration of {0}", name))
+        }
+    }
+}
+
+private struct LoopingVideo: UIViewRepresentable {
+    let url: URL
+
+    final class PlayerView: UIView {
+        override class var layerClass: AnyClass { AVPlayerLayer.self }
+        var looper: AVPlayerLooper?
+    }
+
+    func makeUIView(context: Context) -> PlayerView {
+        let view = PlayerView()
+        let player = AVQueuePlayer()
+        player.isMuted = true
+        view.looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: url))
+        (view.layer as? AVPlayerLayer)?.player = player
+        (view.layer as? AVPlayerLayer)?.videoGravity = .resizeAspect
+        player.play()
+        return view
+    }
+
+    func updateUIView(_ uiView: PlayerView, context: Context) {}
+
+    static func dismantleUIView(_ uiView: PlayerView, coordinator: ()) {
+        (uiView.layer as? AVPlayerLayer)?.player?.pause()
+    }
+}
 
 // MARK: - Warm-ups (workout focus card)
 
@@ -9,12 +55,12 @@ struct WarmupStrip: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("WARM-UP FIRST · doesn't count toward your sets").font(Typo.caps).foregroundStyle(Focus.muted)
+            Text(tr("WARM-UP FIRST · doesn't count toward your sets")).font(Typo.caps).foregroundStyle(Focus.muted)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(Array(warmups.enumerated()), id: \.offset) { i, w in
                         let on = done.contains(i)
-                        let label = (i == 0 && w.weightKg <= 21 && w.reps == 10 ? "Bar" : Units.num(w.weightKg)) + " × \(w.reps)"
+                        let label = (i == 0 && w.weightKg <= 21 && w.reps == 10 ? tr("Bar") : Units.num(w.weightKg)) + " × \(w.reps)"
                         Button {
                             if on { done.remove(i) } else { done.insert(i) }
                         } label: {
@@ -26,7 +72,7 @@ struct WarmupStrip: View {
                                 .background(on ? Focus.done : Focus.control, in: RoundedRectangle(cornerRadius: 10))
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("Warm-up \(label)\(on ? ", done" : "")")
+                        .accessibilityLabel(tr("Warm-up {0}{1}", label, on ? tr(", done") : ""))
                     }
                 }
             }
@@ -44,17 +90,18 @@ struct HowToSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
+                    ExerciseClip(name: name)
                     if let h = ExerciseHowTo.forName(name) {
-                        Text("Set up").font(Typo.headline)
+                        Text(tr("Set up")).font(Typo.headline)
                         Text(h.setup).font(Typo.body)
-                        Text("Key points").font(Typo.headline)
+                        Text(tr("Key points")).font(Typo.headline)
                         ForEach(h.cues, id: \.self) { Text("• \($0)").font(Typo.body) }
-                        Text("Avoid").font(Typo.headline)
+                        Text(tr("Avoid")).font(Typo.headline)
                         Text(h.mistake).font(Typo.body)
                     } else {
-                        Text("This is your own exercise, so there are no instructions. Move with control and stop if anything hurts.").font(Typo.body)
+                        Text(tr("This is your own exercise, so there are no instructions. Move with control and stop if anything hurts.")).font(Typo.body)
                     }
-                    Text("General guidance only, not a substitute for in-person coaching. Stop if you feel pain.")
+                    Text(tr("General guidance only, not a substitute for in-person coaching. Stop if you feel pain."))
                         .font(Typo.small).foregroundStyle(Brand.muted)
                 }
                 .padding(20)
@@ -62,7 +109,7 @@ struct HowToSheet: View {
             }
             .navigationTitle(name)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("Done")) { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
     }
@@ -79,9 +126,9 @@ struct PlatesSheet: View {
         let unit = Units.label
         NavigationStack {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Bar \(Fmt.number(load.bar)) \(unit) + on EACH side:").font(Typo.body)
+                Text(tr("Bar {0} {1} + on EACH side:", Fmt.number(load.bar), unit)).font(Typo.body)
                 if load.perSide.isEmpty {
-                    Text("No plates: just the bar.").font(Typo.headline)
+                    Text(tr("No plates: just the bar.")).font(Typo.headline)
                 } else {
                     HStack(alignment: .center, spacing: 6) {
                         ForEach(Array(load.perSide.enumerated()), id: \.offset) { _, p in
@@ -93,22 +140,22 @@ struct PlatesSheet: View {
                         }
                     }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Each side: " + load.perSide.map { Fmt.number($0) }.joined(separator: ", ") + " \(unit)")
+                    .accessibilityLabel(tr("Each side: ") + load.perSide.map { Fmt.number($0) }.joined(separator: ", ") + " \(unit)")
                     Text(load.perSide.map { Fmt.number($0) }.joined(separator: " + ") + " \(unit)").font(Typo.headline)
                 }
                 if !load.exact {
-                    Text("Can't make exactly \(Fmt.number(load.total)) \(unit) with standard plates; \(Fmt.number(load.remainder)) \(unit) short. Use the closest you can.")
+                    Text(tr("Can't make exactly {0} {1} with standard plates; {2} {3} short. Use the closest you can.", Fmt.number(load.total), unit, Fmt.number(load.remainder), unit))
                         .font(Typo.small).foregroundStyle(Brand.down)
                 }
-                Text(Units.lbs ? "Assumes a 45 lb bar and 45/35/25/10/5/2.5 lb plates." : "Assumes a 20 kg bar and 25/20/15/10/5/2.5/1.25 kg plates.")
+                Text(Units.lbs ? tr("Assumes a 45 lb bar and 45/35/25/10/5/2.5 lb plates.") : tr("Assumes a 20 kg bar and 25/20/15/10/5/2.5/1.25 kg plates."))
                     .font(Typo.small).foregroundStyle(Brand.muted)
                 Spacer()
             }
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .navigationTitle("Load \(Fmt.number(load.total)) \(unit)")
+            .navigationTitle(tr("Load {0} {1}", Fmt.number(load.total), unit))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("Done")) { dismiss() } } }
         }
         .presentationDetents([.medium])
     }
@@ -128,30 +175,30 @@ struct CustomExerciseSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section { TextField("Name", text: $name) }
-                Section("Main muscle") {
-                    Picker("Main muscle", selection: $muscle) {
+                Section { TextField(tr("Name"), text: $name) }
+                Section(tr("Main muscle")) {
+                    Picker(tr("Main muscle"), selection: $muscle) {
                         ForEach(Muscle.allCases, id: \.self) { Text($0.label).tag($0) }
                     }
                 }
-                Section("Equipment") {
-                    Picker("Equipment", selection: $equip) {
+                Section(tr("Equipment")) {
+                    Picker(tr("Equipment"), selection: $equip) {
                         ForEach(EquipType.allCases, id: \.self) { Text($0.label).tag($0) }
                     }
                 }
                 Section {
-                    Toggle("Uses several joints", isOn: $compound)
+                    Toggle(tr("Uses several joints"), isOn: $compound)
                 } footer: {
-                    Text("Like a press, row or squat (not a curl or raise). Bigger lifts get longer rest and warm-ups.")
+                    Text(tr("Like a press, row or squat (not a curl or raise). Bigger lifts get longer rest and warm-ups."))
                 }
                 if let error { Section { Text(error).foregroundStyle(Brand.down) } }
             }
-            .navigationTitle("Create an exercise")
+            .navigationTitle(tr("Create an exercise"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Add") {
+                    Button(tr("Add")) {
                         if let e = onSave(name, muscle, equip, compound) { error = e } else { dismiss() }
                     }
                 }
@@ -172,21 +219,21 @@ struct CelebrationSheet: View {
                 VStack(alignment: .leading, spacing: 12) {
                     if celebration.records.isEmpty {
                         Text("\(celebration.share.title) · \(celebration.share.subtitle)").font(Typo.body)
-                        Text("Nice work. Your coach has updated the next session.").font(Typo.small).foregroundStyle(Brand.muted)
+                        Text(tr("Nice work. Your coach has updated the next session.")).font(Typo.small).foregroundStyle(Brand.muted)
                     } else {
                         ForEach(celebration.records, id: \.self) { r in
                             Text("★ \(r.text)").font(Typo.bodyBold)
                         }
-                        Text("Your coach has updated the next session.").font(Typo.small).foregroundStyle(Brand.muted)
+                        Text(tr("Your coach has updated the next session.")).font(Typo.small).foregroundStyle(Brand.muted)
                     }
                     ShareCardButton(summary: celebration.share)
                 }
                 .padding(20)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .navigationTitle(celebration.records.isEmpty ? "Workout saved" : "🎉 New personal \(celebration.records.count == 1 ? "record" : "records")!")
+            .navigationTitle(celebration.records.isEmpty ? tr("Workout saved") : tr("🎉 New personal {0}!", celebration.records.count == 1 ? tr("record") : tr("records")))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("Done")) { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
     }
@@ -201,7 +248,7 @@ struct ShareCardButton: View {
         Group {
             if let image {
                 ShareLink(item: Image(uiImage: image), preview: SharePreview(summary.title, image: Image(uiImage: image))) {
-                    Label("Share workout", systemImage: "square.and.arrow.up")
+                    Label(tr("Share workout"), systemImage: "square.and.arrow.up")
                         .font(Typo.headline)
                         .frame(maxWidth: .infinity, minHeight: 52)
                         .foregroundStyle(.white)
@@ -226,7 +273,7 @@ struct ShareCardView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 LogoMark(size: 40, inverted: true)
-                Text("RepWise").font(Typo.jakarta(22, .heavy)).foregroundStyle(.white)
+                Text(tr("RepWise")).font(Typo.jakarta(22, .heavy)).foregroundStyle(.white)
             }
             .padding(.bottom, 18)
             Text(summary.title).font(Typo.jakarta(32, .heavy)).foregroundStyle(.white).lineLimit(1)
@@ -237,7 +284,7 @@ struct ShareCardView: View {
             .padding(.top, 8)
             if !summary.records.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("★ New personal records").font(Typo.jakarta(17, .bold)).foregroundStyle(.white)
+                    Text(tr("★ New personal records")).font(Typo.jakarta(17, .bold)).foregroundStyle(.white)
                     ForEach(summary.records.prefix(4), id: \.self) { Text($0).font(Typo.jakarta(14)).foregroundStyle(.white).lineLimit(1) }
                 }
                 .padding(14)
@@ -246,7 +293,7 @@ struct ShareCardView: View {
                 .padding(.top, 8)
             }
             Spacer(minLength: 20)
-            Text("Planned by my AI coach · RepWise").font(Typo.jakarta(13)).foregroundStyle(.white.opacity(0.8))
+            Text(tr("Planned by my AI coach · RepWise")).font(Typo.jakarta(13)).foregroundStyle(.white.opacity(0.8))
         }
         .padding(28)
         .frame(width: 360, height: 450, alignment: .topLeading)
@@ -270,13 +317,13 @@ struct ProBadge: View {
 
 struct ProFeature { let title: String; let blurb: String }
 
-let proFeatures = [
-    ProFeature(title: "Programs", blurb: "4–8 week blocks with a planned lighter week and a test week."),
-    ProFeature(title: "Goals", blurb: "\"Bench 100 kg by June\": know every week if you're on track."),
-    ProFeature(title: "Ask the coach", blurb: "Plain-language answers from your own training logs."),
-    ProFeature(title: "Plateau forecast", blurb: "When you'll hit your next milestone at your current pace."),
-    ProFeature(title: "Monthly recap", blurb: "Your month in numbers: volume, records, biggest gains."),
-]
+var proFeatures: [ProFeature] { [
+    ProFeature(title: tr("Programs"), blurb: tr("4–8 week blocks with a planned lighter week and a test week.")),
+    ProFeature(title: tr("Goals"), blurb: tr("\"Bench 100 kg by June\": know every week if you're on track.")),
+    ProFeature(title: tr("Ask the coach"), blurb: tr("Plain-language answers from your own training logs.")),
+    ProFeature(title: tr("Plateau forecast"), blurb: tr("When you'll hit your next milestone at your current pace.")),
+    ProFeature(title: tr("Monthly recap"), blurb: tr("Your month in numbers: volume, records, biggest gains.")),
+] }
 
 struct ProView: View {
     @Environment(AppModel.self) private var model
@@ -284,8 +331,8 @@ struct ProView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text(model.pro ? "You have Pro" : "Train smarter with Pro").font(Typo.title)
-                Text("Free always includes logging, your adaptive coach, warm-ups, plate calculator, history, streaks, records and data export.")
+                Text(model.pro ? tr("You have Pro") : tr("Train smarter with Pro")).font(Typo.title)
+                Text(tr("Free always includes logging, your adaptive coach, warm-ups, plate calculator, history, streaks, records and data export."))
                     .font(Typo.body).foregroundStyle(Brand.muted)
                 ForEach(proFeatures, id: \.title) { f in
                     Card {
@@ -294,10 +341,10 @@ struct ProView: View {
                     }
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Subscriptions aren't connected yet").font(Typo.label).foregroundStyle(Brand.blueInk)
-                    Text("App Store billing is added before launch. For testing, switch Pro on here. Nothing is charged.")
+                    Text(tr("Subscriptions aren't connected yet")).font(Typo.label).foregroundStyle(Brand.blueInk)
+                    Text(tr("App Store billing is added before launch. For testing, switch Pro on here. Nothing is charged."))
                         .font(Typo.small).foregroundStyle(Brand.blueInk)
-                    Toggle("Pro (testing)", isOn: Binding(get: { model.pro }, set: { model.setPro($0) })).font(Typo.body)
+                    Toggle(tr("Pro (testing)"), isOn: Binding(get: { model.pro }, set: { model.setPro($0) })).font(Typo.body)
                 }
                 .padding(14)
                 .background(Brand.blueSoft, in: RoundedRectangle(cornerRadius: 14))
@@ -306,7 +353,7 @@ struct ProView: View {
             .padding(20)
         }
         .background(Brand.page)
-        .navigationTitle("RepWise Pro")
+        .navigationTitle(tr("RepWise Pro"))
     }
 }
 
@@ -342,10 +389,10 @@ struct StreakCard: View {
             HStack(spacing: 12) {
                 Text("🔥").font(.largeTitle)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(s.weeks == 0 ? "Start a streak this week" : "\(s.weeks)-week streak").font(Typo.headline)
-                    Text("This week \(s.thisWeek)/\(s.target) sessions\(s.thisWeekDone ? " ✓" : "") · Best \(s.best) weeks")
+                    Text(s.weeks == 0 ? tr("Start a streak this week") : tr("{0}-week streak", s.weeks)).font(Typo.headline)
+                    Text(tr("This week {0}/{1} sessions{2} · Best {3} weeks", s.thisWeek, s.target, s.thisWeekDone ? " ✓" : "", s.best))
                         .font(Typo.small).foregroundStyle(Brand.muted)
-                    Text("Weeks count, not days: hit your \(s.target) sessions any time this week.").font(Typo.small).foregroundStyle(Brand.muted)
+                    Text(tr("Weeks count, not days: hit your {0} sessions any time this week.", s.target)).font(Typo.small).foregroundStyle(Brand.muted)
                 }
             }
         }
@@ -356,11 +403,11 @@ struct RecapCard: View {
     let r: MonthlyRecap
     var body: some View {
         Card {
-            Text("\(Date().formatted(.dateTime.month(.wide))) so far").font(Typo.headline)
+            Text(tr("{0} so far", Date().formatted(.dateTime.month(.wide)))).font(Typo.headline)
             Text(r.headline()).font(Typo.body)
-            if r.records > 0 { Text("★ \(r.records) personal \(r.records == 1 ? "record" : "records")").font(Typo.body).foregroundStyle(Brand.up) }
-            if let b = r.bestLift { Text("Biggest gain: \(b.name), +\(Int(b.pct.rounded()))% estimated max").font(Typo.small) }
-            if let m = r.topMuscle { Text("Most trained: \(m.label.lowercased())").font(Typo.small).foregroundStyle(Brand.muted) }
+            if r.records > 0 { Text(tr("★ {0} personal {1}", r.records, r.records == 1 ? tr("record") : tr("records"))).font(Typo.body).foregroundStyle(Brand.up) }
+            if let b = r.bestLift { Text(tr("Biggest gain: {0}, +{1}% estimated max", b.name, Int(b.pct.rounded()))).font(Typo.small) }
+            if let m = r.topMuscle { Text(tr("Most trained: {0}", m.label.lowercased())).font(Typo.small).foregroundStyle(Brand.muted) }
         }
     }
 }
@@ -372,33 +419,33 @@ struct ProgramCard: View {
 
     var body: some View {
         Card {
-            Text("Program").font(Typo.headline)
+            Text(tr("Program")).font(Typo.headline)
             if let s = model.blockStatus {
-                Text("Week \(s.week) of \(s.weeks) · " + (s.phase == .build ? "building" : (s.phase == .lighter ? "lighter week" : "test week")))
+                Text(tr("Week {0} of {1} · ", s.week, s.weeks) + (s.phase == .build ? tr("building") : (s.phase == .lighter ? tr("lighter week") : tr("test week"))))
                     .font(Typo.bodyBold)
                 HStack(spacing: 4) {
                     ForEach(1...s.weeks, id: \.self) { w in
                         Capsule().fill(w < s.week ? Brand.blue : (w == s.week ? Brand.blueBorder : Brand.line)).frame(height: 8)
                     }
                 }
-                Text("Your coach adjusts each session to the week you're in.").font(Typo.small).foregroundStyle(Brand.muted)
-                Button("End program") { confirmEnd = true }.font(Typo.label)
+                Text(tr("Your coach adjusts each session to the week you're in.")).font(Typo.small).foregroundStyle(Brand.muted)
+                Button(tr("End program")) { confirmEnd = true }.font(Typo.label)
             } else {
-                Text("Run a 4–8 week block: build weeks, a planned lighter week to recover, then a test week to set new bests.")
+                Text(tr("Run a 4–8 week block: build weeks, a planned lighter week to recover, then a test week to set new bests."))
                     .font(Typo.small).foregroundStyle(Brand.muted)
-                Button("Start a program") { choose = true }.font(Typo.label).buttonStyle(.borderedProminent)
+                Button(tr("Start a program")) { choose = true }.font(Typo.label).buttonStyle(.borderedProminent)
             }
         }
-        .confirmationDialog("How long?", isPresented: $choose, titleVisibility: .visible) {
-            Button("4 weeks · 2 build, lighter, test") { model.startBlock(weeks: 4) }
-            Button("6 weeks · recommended") { model.startBlock(weeks: 6) }
-            Button("8 weeks · longest build") { model.startBlock(weeks: 8) }
+        .confirmationDialog(tr("How long?"), isPresented: $choose, titleVisibility: .visible) {
+            Button(tr("4 weeks · 2 build, lighter, test")) { model.startBlock(weeks: 4) }
+            Button(tr("6 weeks · recommended")) { model.startBlock(weeks: 6) }
+            Button(tr("8 weeks · longest build")) { model.startBlock(weeks: 8) }
         }
-        .alert("End this program?", isPresented: $confirmEnd) {
-            Button("Keep going", role: .cancel) {}
-            Button("End program", role: .destructive) { model.endBlock() }
+        .alert(tr("End this program?"), isPresented: $confirmEnd) {
+            Button(tr("Keep going"), role: .cancel) {}
+            Button(tr("End program"), role: .destructive) { model.endBlock() }
         } message: {
-            Text("Your workouts are kept. The coach goes back to normal week-to-week planning.")
+            Text(tr("Your workouts are kept. The coach goes back to normal week-to-week planning."))
         }
     }
 }
@@ -410,12 +457,12 @@ struct GoalsCard: View {
     var body: some View {
         Card {
             HStack {
-                Text("Goals").font(Typo.headline)
+                Text(tr("Goals")).font(Typo.headline)
                 Spacer()
-                Button("+ Add goal") { adding = true }.font(Typo.label)
+                Button(tr("+ Add goal")) { adding = true }.font(Typo.label)
             }
             if model.goals.isEmpty {
-                Text("Set a target like \"Bench 100 kg by June\" and I'll tell you each week if you're on track.")
+                Text(tr("Set a target like \"Bench 100 kg by June\" and I'll tell you each week if you're on track."))
                     .font(Typo.small).foregroundStyle(Brand.muted)
             }
             ForEach(model.goals) { g in
@@ -436,7 +483,7 @@ struct GoalsCard: View {
                         Button { model.removeGoal(g.goal.exerciseId) } label: {
                             Image(systemName: "trash").foregroundStyle(Brand.muted).frame(width: 44, height: 44)
                         }
-                        .accessibilityLabel("Remove goal")
+                        .accessibilityLabel(tr("Remove goal"))
                     }
                     if let c = g.status.currentKg, g.goal.targetKg > 0 {
                         ProgressView(value: min(1, c / g.goal.targetKg)).tint(color)
@@ -465,28 +512,28 @@ struct AddGoalSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Picker("Exercise", selection: Binding(get: { exId ?? options.first?.id ?? 0 }, set: { exId = $0 })) {
+                Picker(tr("Exercise"), selection: Binding(get: { exId ?? options.first?.id ?? 0 }, set: { exId = $0 })) {
                     ForEach(options) { Text($0.name).tag($0.id) }
                 }
                 Section {
-                    TextField("Target estimated max (\(Units.label))", text: $target).keyboardType(.decimalPad)
+                    TextField(tr("Target estimated max ({0})", Units.label), text: $target).keyboardType(.decimalPad)
                     if let id = exId ?? options.first?.id, let last = model.stats.e1rmSeries[id]?.last {
-                        Text("Your current estimated max: \(Units.w(last.value))").font(Typo.small).foregroundStyle(Brand.muted)
+                        Text(tr("Your current estimated max: {0}", Units.w(last.value))).font(Typo.small).foregroundStyle(Brand.muted)
                     }
                 } footer: {
-                    Text("Estimated max is what you could lift once, worked out from your sets. You never need to actually test it.")
+                    Text(tr("Estimated max is what you could lift once, worked out from your sets. You never need to actually test it."))
                 }
-                DatePicker("By", selection: $deadline, in: Date()..., displayedComponents: .date)
+                DatePicker(tr("By"), selection: $deadline, in: Date()..., displayedComponents: .date)
                 if let error { Text(error).foregroundStyle(Brand.down) }
             }
-            .navigationTitle("New strength goal")
+            .navigationTitle(tr("New strength goal"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        guard let id = exId ?? options.first?.id else { error = "Pick an exercise."; return }
-                        guard let t = Double(target.replacingOccurrences(of: ",", with: ".")), t > 0 else { error = "Enter a target weight."; return }
+                    Button(tr("Save")) {
+                        guard let id = exId ?? options.first?.id else { error = tr("Pick an exercise."); return }
+                        guard let t = Double(target.replacingOccurrences(of: ",", with: ".")), t > 0 else { error = tr("Enter a target weight."); return }
                         model.addGoal(exerciseId: id, targetDisplay: t, deadline: deadline)
                         dismiss()
                     }
@@ -506,7 +553,7 @@ struct AskCoachSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 10) {
-                Text("Answers come from your own logs, on your phone. I can't assess pain or give diet plans.")
+                Text(tr("Answers come from your own logs, on your phone. I can't assess pain or give diet plans."))
                     .font(Typo.small).foregroundStyle(Brand.muted).frame(maxWidth: .infinity, alignment: .leading)
                 ScrollViewReader { proxy in
                     ScrollView {
@@ -530,7 +577,7 @@ struct AskCoachSheet: View {
                     }
                 }
                 HStack {
-                    TextField("Ask about your training…", text: $text)
+                    TextField(tr("Ask about your training…"), text: $text)
                         .textFieldStyle(.roundedBorder)
                         .submitLabel(.send)
                         .onSubmit { model.ask(text); text = "" }
@@ -541,16 +588,16 @@ struct AskCoachSheet: View {
                         Image(systemName: "paperplane.fill").frame(width: 44, height: 44)
                     }
                     .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
-                    .accessibilityLabel("Send")
+                    .accessibilityLabel(tr("Send"))
                 }
             }
             .padding(16)
             .background(Brand.page)
-            .navigationTitle("Ask the coach")
+            .navigationTitle(tr("Ask the coach"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
-                if !model.chat.isEmpty { ToolbarItem(placement: .primaryAction) { Button("Clear") { model.clearChat() } } }
+                ToolbarItem(placement: .cancellationAction) { Button(tr("Close")) { dismiss() } }
+                if !model.chat.isEmpty { ToolbarItem(placement: .primaryAction) { Button(tr("Clear")) { model.clearChat() } } }
             }
         }
     }
@@ -572,22 +619,22 @@ struct WorkoutDetailView: View {
             if let w = model.workout(workoutId) {
                 List {
                     Section {
-                        Text("\(dateText(w.startedAt)) · tap a set to fix it").font(Typo.small).foregroundStyle(Brand.muted)
-                        Button("Rename workout") { newTitle = w.title; renaming = true }
+                        Text(tr("{0} · tap a set to fix it", dateText(w.startedAt))).font(Typo.small).foregroundStyle(Brand.muted)
+                        Button(tr("Rename workout")) { newTitle = w.title; renaming = true }
                         if let item = model.history.first(where: { $0.id == workoutId }) {
                             ShareCardButton(summary: model.shareSummary(item)).listRowBackground(Color.clear)
                         }
                     }
                     ForEach(w.blocks.map { DetailBlock(order: $0.order, sets: $0.sets) }) { block in
-                        Section(model.exercise(block.sets[0].exerciseId)?.name ?? "Exercise") {
+                        Section(model.exercise(block.sets[0].exerciseId)?.name ?? tr("Exercise")) {
                             ForEach(Array(block.sets.enumerated()), id: \.element.id) { i, s in
                                 Button { editing = s } label: {
                                     HStack {
                                         Text("\(i + 1)").font(Typo.label).foregroundStyle(Brand.muted).frame(width: 24)
-                                        Text((s.weightKg > 0 ? "\(Units.w(s.weightKg)) × \(s.reps)" : "\(s.reps) reps") + (s.rir.map { "  ·  \($0) left" } ?? ""))
+                                        Text((s.weightKg > 0 ? "\(Units.w(s.weightKg)) × \(s.reps)" : "\(s.reps) reps") + (s.rir.map { tr("  ·  {0} left", $0) } ?? ""))
                                             .font(Typo.number(20)).foregroundStyle(Brand.ink)
                                         Spacer()
-                                        Text("Edit").font(Typo.label)
+                                        Text(tr("Edit")).font(Typo.label)
                                     }
                                     .frame(minHeight: 44)
                                 }
@@ -595,18 +642,18 @@ struct WorkoutDetailView: View {
                         }
                     }
                     Section {
-                        Text("Changes update your stats and your coach's next plan.").font(Typo.small).foregroundStyle(Brand.muted)
+                        Text(tr("Changes update your stats and your coach's next plan.")).font(Typo.small).foregroundStyle(Brand.muted)
                     }
                 }
                 .navigationTitle(w.title)
             } else {
-                Text("This workout was deleted.").padding()
+                Text(tr("This workout was deleted.")).padding()
             }
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button(role: .destructive) { confirmDelete = true } label: { Image(systemName: "trash") }
-                    .accessibilityLabel("Delete workout")
+                    .accessibilityLabel(tr("Delete workout"))
             }
         }
         .sheet(item: $editing) { s in
@@ -614,19 +661,19 @@ struct WorkoutDetailView: View {
                          onSave: { model.editSet(workoutId: workoutId, $0) },
                          onDelete: { model.deleteSet(workoutId: workoutId, setId: s.id) })
         }
-        .alert("Rename workout", isPresented: $renaming) {
-            TextField("Name", text: $newTitle)
-            Button("Cancel", role: .cancel) {}
-            Button("Save") { model.renameWorkout(workoutId, newTitle) }
+        .alert(tr("Rename workout"), isPresented: $renaming) {
+            TextField(tr("Name"), text: $newTitle)
+            Button(tr("Cancel"), role: .cancel) {}
+            Button(tr("Save")) { model.renameWorkout(workoutId, newTitle) }
         }
-        .alert("Delete workout?", isPresented: $confirmDelete) {
-            Button("Cancel", role: .cancel) {}
-            Button("Delete", role: .destructive) {
+        .alert(tr("Delete workout?"), isPresented: $confirmDelete) {
+            Button(tr("Cancel"), role: .cancel) {}
+            Button(tr("Delete"), role: .destructive) {
                 model.deleteWorkout(workoutId)
                 dismiss()
             }
         } message: {
-            Text("This also removes it from your stats and the coach's history.")
+            Text(tr("This also removes it from your stats and the coach's history."))
         }
     }
 }
@@ -651,23 +698,23 @@ struct EditSetSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Weight (\(Units.label))", text: $weight).keyboardType(.decimalPad)
-                TextField("Reps", text: $reps).keyboardType(.numberPad)
-                TextField("Reps left (optional)", text: $left).keyboardType(.numberPad)
+                TextField(tr("Weight ({0})", Units.label), text: $weight).keyboardType(.decimalPad)
+                TextField(tr("Reps"), text: $reps).keyboardType(.numberPad)
+                TextField(tr("Reps left (optional)"), text: $left).keyboardType(.numberPad)
                 if let error { Text(error).foregroundStyle(Brand.down) }
                 if canDelete {
-                    Button("Delete this set", role: .destructive) { onDelete(); dismiss() }
+                    Button(tr("Delete this set"), role: .destructive) { onDelete(); dismiss() }
                 }
             }
-            .navigationTitle("Edit set")
+            .navigationTitle(tr("Edit set"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
+                    Button(tr("Save")) {
                         guard let w = Double(weight.replacingOccurrences(of: ",", with: ".")), w >= 0,
                               let r = Int(reps), r > 0, r <= 200 else {
-                            error = "Enter a weight (0 for bodyweight) and at least 1 rep."
+                            error = tr("Enter a weight (0 for bodyweight) and at least 1 rep.")
                             return
                         }
                         var s = set

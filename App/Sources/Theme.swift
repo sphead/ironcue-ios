@@ -125,7 +125,7 @@ struct UnitSwitch: View {
             .overlay(Capsule().stroke(dark ? Focus.border : Brand.line))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(useLbs ? "Units: pounds. Tap for kilograms" : "Units: kilograms. Tap for pounds")
+        .accessibilityLabel(useLbs ? tr("Units: pounds. Tap for kilograms") : tr("Units: kilograms. Tap for pounds"))
     }
 
     private func segment(_ t: String, on: Bool) -> some View {
@@ -145,7 +145,7 @@ struct StepHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("STEP \(step) OF \(Self.total) · \(title.uppercased())")
+            Text(tr("STEP {0} OF {1} · {2}", step, Self.total, title.uppercased()))
                 .font(Typo.caps)
                 .foregroundStyle(Brand.blue)
             HStack(spacing: 6) {
@@ -155,7 +155,7 @@ struct StepHeader: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Step \(step) of \(Self.total): \(title)")
+        .accessibilityLabel(tr("Step {0} of {1}: {2}", step, Self.total, title))
     }
 }
 
@@ -194,7 +194,7 @@ struct Card<Content: View>: View {
 /// Swaps coaching jargon for everyday words in coach messages (same rules as Android).
 func plainLanguage(_ s: String) -> String {
     var out = s.replacingOccurrences(of: #"at ~(\d+(\.\d)?) RIR"#, with: "with ~$1 reps left", options: .regularExpression)
-    for (a, b) in [("RIR", "reps left"), ("estimated 1RM", "estimated max"), ("Estimated 1RM", "Estimated max"),
+    for (a, b) in [("RIR", tr("reps left")), (tr("estimated 1RM"), tr("estimated max")), (tr("Estimated 1RM"), tr("Estimated max")),
                    ("e1RM", "estimated max"), ("Deload", "Lighter week"), ("deload", "lighter session")] {
         out = out.replacingOccurrences(of: a, with: b)
     }
@@ -202,8 +202,8 @@ func plainLanguage(_ s: String) -> String {
 }
 
 func loadText(_ w: Double?, perHand: Bool) -> String {
-    guard let w else { return "Your pick" }
-    if w == 0 { return "Bodyweight" }
+    guard let w else { return tr("Your pick") }
+    if w == 0 { return tr("Bodyweight") }
     return perHand ? "\(Units.w(w)) each" : Units.w(w)
 }
 

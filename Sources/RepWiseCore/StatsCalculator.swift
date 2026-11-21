@@ -176,7 +176,7 @@ public enum StatsCalculator {
         let raw: [LiftChange] = exOrder.compactMap { id in
             let prior = best(before.filter { $0.exerciseId == id })
             let now1 = best(thisWeek.filter { $0.exerciseId == id })
-            return prior > 0 && now1 > 0 ? LiftChange(exerciseId: id, name: byId[id]?.name ?? "Exercise", before: prior, now: now1) : nil
+            return prior > 0 && now1 > 0 ? LiftChange(exerciseId: id, name: byId[id]?.name ?? tr("Exercise"), before: prior, now: now1) : nil
         }
         let changes = Array(stableSorted(raw) { abs($0.pct) > abs($1.pct) }.prefix(4))
 
@@ -203,15 +203,15 @@ public enum StatsCalculator {
 
         var focus: [String] = []
         if weekWorkouts.count < targetSessions {
-            focus.append("Aim for \(targetSessions) sessions next week (you did \(weekWorkouts.count)).")
+            focus.append(tr("Aim for {0} sessions next week (you did {1}).", targetSessions, weekWorkouts.count))
         }
         if !undertrained.isEmpty {
-            focus.append("Bring up \(undertrained.map { $0.label.lowercased() }.joined(separator: ", ")): the coach will add sets there.")
+            focus.append(tr("Bring up {0}: the coach will add sets there.", undertrained.map { $0.label.lowercased() }.joined(separator: ", ")))
         }
         if let dip = changes.first(where: { $0.pct < -3 }) {
-            focus.append("\(dip.name) dipped. Check sleep and recovery; if something hurts, rest it and get it checked.")
+            focus.append(tr("{0} dipped. Check sleep and recovery; if something hurts, rest it and get it checked.", dip.name))
         }
-        if focus.isEmpty { focus.append("Solid week. Keep the plan as is.") }
+        if focus.isEmpty { focus.append(tr("Solid week. Keep the plan as is.")) }
 
         return WeeklyReview(
             sessions: weekWorkouts.count,

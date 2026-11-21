@@ -27,9 +27,9 @@ private struct NoActiveWorkout: View {
         VStack(spacing: 16) {
             Spacer()
             Image(systemName: "dumbbell").font(.system(size: 48)).foregroundStyle(Brand.blue)
-            Text("No workout yet today").font(Typo.title).foregroundStyle(Brand.ink)
-            PrimaryButton(title: "See today's plan", action: goToCoach)
-            SecondaryButton(title: "Log my own workout") { model.startEmptyWorkout() }
+            Text(tr("No workout yet today")).font(Typo.title).foregroundStyle(Brand.ink)
+            PrimaryButton(title: tr("See today's plan"), action: goToCoach)
+            SecondaryButton(title: tr("Log my own workout")) { model.startEmptyWorkout() }
             Spacer()
         }
         .padding(24)
@@ -90,7 +90,7 @@ private struct FocusWorkout: View {
                            onCreate: { showPicker = false; showCustom = true })
         }
         .sheet(item: $swapRef) { ref in
-            SwapSheet(title: "Swap \(model.exercise(ref.exerciseId)?.name ?? "exercise")",
+            SwapSheet(title: tr("Swap {0}", model.exercise(ref.exerciseId)?.name ?? tr("exercise")),
                       options: model.swapOptions(inWorkout: ref.exerciseId, refWeight: ref.targetWeightKg ?? (ref.weightKg > 0 ? ref.weightKg : nil))) { choice in
                 model.swapInWorkout(order: ref.order, to: choice.exercise.id)
                 focusId = nil
@@ -105,19 +105,19 @@ private struct FocusWorkout: View {
                 model.addCustomExercise(name: name, muscle: muscle, equip: equip, compound: compound)
             }
         }
-        .alert("Finish workout?", isPresented: $confirmFinish) {
-            Button("Keep going", role: .cancel) {}
-            Button("Finish") { model.finishWorkout() }
+        .alert(tr("Finish workout?"), isPresented: $confirmFinish) {
+            Button(tr("Keep going"), role: .cancel) {}
+            Button(tr("Finish")) { model.finishWorkout() }
         } message: {
             let done = sets.filter(\.completed).count
-            Text(done == 0 ? "No sets are logged yet, so nothing will be saved."
-                 : "\(done) sets will be saved. Sets you didn't log are skipped. Your coach will plan the next session from this.")
+            Text(done == 0 ? tr("No sets are logged yet, so nothing will be saved.")
+                 : tr("{0} sets will be saved. Sets you didn't log are skipped. Your coach will plan the next session from this.", done))
         }
-        .alert("Discard this workout?", isPresented: $confirmDiscard) {
-            Button("Cancel", role: .cancel) {}
-            Button("Discard", role: .destructive) { model.discardWorkout() }
+        .alert(tr("Discard this workout?"), isPresented: $confirmDiscard) {
+            Button(tr("Cancel"), role: .cancel) {}
+            Button(tr("Discard"), role: .destructive) { model.discardWorkout() }
         } message: {
-            Text("Everything logged in this session will be deleted.")
+            Text(tr("Everything logged in this session will be deleted."))
         }
     }
 
@@ -125,7 +125,7 @@ private struct FocusWorkout: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 let done = sets.filter(\.completed).count
-                Text("\(done) of \(sets.count) sets").font(Typo.number(26)).foregroundStyle(Focus.text)
+                Text(tr("{0} of {1} sets", done, sets.count)).font(Typo.number(26)).foregroundStyle(Focus.text)
                 let elapsed = Int(now.timeIntervalSince1970) - Int(workout.startedAt / 1000)
                 Text("\(workout.title) · \(fmtDuration(elapsed))").font(Typo.small).foregroundStyle(Focus.muted)
             }
@@ -135,9 +135,9 @@ private struct FocusWorkout: View {
                     .frame(width: 44, height: 44)
                     .background(Focus.control, in: RoundedRectangle(cornerRadius: 12))
             }
-            .accessibilityLabel("When to stop")
+            .accessibilityLabel(tr("When to stop"))
             UnitSwitch(useLbs: model.useLbs, dark: true) { model.toggleUnits() }
-            Button("Finish") { confirmFinish = true }
+            Button(tr("Finish")) { confirmFinish = true }
                 .font(Typo.label)
                 .foregroundStyle(Focus.onAccent)
                 .padding(.horizontal, 16)
@@ -164,9 +164,9 @@ private struct FocusWorkout: View {
                 partner: partner,
                 note: workout.notes[f.exerciseId],
                 nextLabel: next.map { n in
-                    let name = model.exercise(n.exerciseId)?.name ?? "Next exercise"
+                    let name = model.exercise(n.exerciseId)?.name ?? tr("Next exercise")
                     let load = (n.targetWeightKg ?? 0) > 0 ? " · \(Units.w(n.targetWeightKg!))" : ""
-                    return "Next: \(name)\(load) × \(n.targetReps ?? n.reps)"
+                    return tr("Next: {0}{1} × {2}", name, load, n.targetReps ?? n.reps)
                 },
                 onSwap: { swapRef = f },
                 onLog: { logged in
@@ -181,20 +181,20 @@ private struct FocusWorkout: View {
             .id(f.id)
         } else if !sets.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Text("All sets done").font(Typo.number(34)).foregroundStyle(Focus.done)
-                Text("Tap Finish to save. Your coach will plan the next session from this.").font(Typo.body).foregroundStyle(Focus.muted)
+                Text(tr("All sets done")).font(Typo.number(34)).foregroundStyle(Focus.done)
+                Text(tr("Tap Finish to save. Your coach will plan the next session from this.")).font(Typo.body).foregroundStyle(Focus.muted)
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Focus.card, in: RoundedRectangle(cornerRadius: 22))
         } else {
-            Text("Add an exercise to start. I'll fill in the weights from your history.").font(Typo.body).foregroundStyle(Focus.muted)
+            Text(tr("Add an exercise to start. I'll fill in the weights from your history.")).font(Typo.body).foregroundStyle(Focus.muted)
         }
     }
 
     private var overview: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("YOUR WORKOUT").font(Typo.caps).foregroundStyle(Focus.muted).padding(.top, 4)
+            Text(tr("YOUR WORKOUT")).font(Typo.caps).foregroundStyle(Focus.muted).padding(.top, 4)
             ForEach(blocks) { b in
                 OverviewBlock(
                     sets: b.sets,
@@ -208,14 +208,14 @@ private struct FocusWorkout: View {
             }
             HStack {
                 Button { showPicker = true } label: {
-                    Label("Add exercise", systemImage: "plus").font(Typo.label)
+                    Label(tr("Add exercise"), systemImage: "plus").font(Typo.label)
                         .foregroundStyle(Focus.text)
                         .padding(.horizontal, 14)
                         .frame(minHeight: 44)
                         .background(Focus.control, in: RoundedRectangle(cornerRadius: 12))
                 }
                 Spacer()
-                Button("Discard") { confirmDiscard = true }.font(Typo.label).foregroundStyle(Focus.muted)
+                Button(tr("Discard")) { confirmDiscard = true }.font(Typo.label).foregroundStyle(Focus.muted)
             }
             .padding(.vertical, 8)
         }
@@ -262,7 +262,7 @@ private struct RestRing: View {
             }
             .frame(width: 104, height: 104)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Rest, \(Int(left.rounded(.up))) seconds left")
+            .accessibilityLabel(tr("Rest, {0} seconds left", Int(left.rounded(.up))))
 
             VStack(spacing: 10) {
                 Button(action: onAdd) {
@@ -271,7 +271,7 @@ private struct RestRing: View {
                         .background(Focus.control, in: RoundedRectangle(cornerRadius: 12))
                 }
                 Button(action: onSkip) {
-                    Text("Skip rest").font(Typo.label).foregroundStyle(Focus.muted)
+                    Text(tr("Skip rest")).font(Typo.label).foregroundStyle(Focus.muted)
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Focus.border))
                 }
@@ -340,11 +340,11 @@ private struct FocusCard: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(set.completed ? "EDITING SET \(setNumber) OF \(setCount)" : "SET \(setNumber) OF \(setCount)")
+                    Text(set.completed ? tr("EDITING SET {0} OF {1}", setNumber, setCount) : tr("SET {0} OF {1}", setNumber, setCount))
                         .font(Typo.caps).foregroundStyle(Focus.accent)
-                    Text(exercise?.name ?? "Exercise").font(Typo.jakarta(24, .heavy, relativeTo: .title)).foregroundStyle(Focus.text)
+                    Text(exercise?.name ?? tr("Exercise")).font(Typo.jakarta(24, .heavy, relativeTo: .title)).foregroundStyle(Focus.text)
                     if let partner {
-                        Text("Back to back with \(partner). Rest after both.").font(Typo.small).foregroundStyle(Focus.muted)
+                        Text(tr("Back to back with {0}. Rest after both.", partner)).font(Typo.small).foregroundStyle(Focus.muted)
                     }
                     if let ex = exercise, needsSpotter(ex) {
                         Label(LegalText.spotter, systemImage: "exclamationmark.triangle.fill")
@@ -359,15 +359,15 @@ private struct FocusCard: View {
                         .frame(width: 48, height: 48)
                         .background(Focus.control, in: RoundedRectangle(cornerRadius: 12))
                 }
-                .accessibilityLabel("Swap exercise (machine taken)")
+                .accessibilityLabel(tr("Swap exercise (machine taken)"))
             }
 
             HStack(spacing: 8) {
                 if let ex = exercise, ExerciseHowTo.forName(ex.name) != nil {
-                    DarkChip(label: "How to", icon: "info.circle", action: onHowTo)
+                    DarkChip(label: tr("How to"), icon: "info.circle", action: onHowTo)
                 }
                 if exercise?.equipType == .barbell && weight > 0 {
-                    DarkChip(label: "Plates", icon: "circle.grid.2x1") { onPlates(weight) }
+                    DarkChip(label: tr("Plates"), icon: "circle.grid.2x1") { onPlates(weight) }
                 }
             }
             if !warmups.isEmpty { WarmupStrip(warmups: warmups).id(set.id) }
@@ -379,19 +379,19 @@ private struct FocusCard: View {
                     onMinus: { weight = max(0, weight - step) },
                     onPlus: { weight += step },
                     onTapValue: { typing = .weight },
-                    minusLabel: "Less weight", plusLabel: "More weight"
+                    minusLabel: tr("Less weight"), plusLabel: tr("More weight")
                 )
                 NumberStepper(
                     label: "REPS", value: "\(reps)",
                     onMinus: { reps = max(0, reps - 1) },
                     onPlus: { reps += 1 },
                     onTapValue: { typing = .reps },
-                    minusLabel: "Fewer reps", plusLabel: "More reps"
+                    minusLabel: tr("Fewer reps"), plusLabel: tr("More reps")
                 )
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                Text("How many more reps could you have done?").font(Typo.body).foregroundStyle(Focus.text)
+                Text(tr("How many more reps could you have done?")).font(Typo.body).foregroundStyle(Focus.text)
                 HStack(spacing: 6) {
                     ForEach(0..<4, id: \.self) { v in
                         let label = v == 3 ? "3+" : "\(v)"
@@ -408,7 +408,7 @@ private struct FocusCard: View {
                     }
                 }
                 if let t = set.targetRir {
-                    Text("Coach's target: stop with about \(t) left.").font(Typo.small).foregroundStyle(Focus.muted)
+                    Text(tr("Coach's target: stop with about {0} left.", t)).font(Typo.small).foregroundStyle(Focus.muted)
                 }
             }
 
@@ -420,7 +420,7 @@ private struct FocusCard: View {
                 s.completed = true
                 onLog(s)
             } label: {
-                Label(set.completed ? "SAVE CHANGES" : "LOG SET", systemImage: "checkmark")
+                Label(set.completed ? tr("SAVE CHANGES") : tr("LOG SET"), systemImage: "checkmark")
                     .font(Typo.number(24))
                     .foregroundStyle(Focus.onAccent)
                     .frame(maxWidth: .infinity, minHeight: 58)
@@ -429,17 +429,17 @@ private struct FocusCard: View {
             .sensoryFeedback(.success, trigger: set.completed)
 
             if set.completed {
-                Button("Mark as not done", action: onUndo)
+                Button(tr("Mark as not done"), action: onUndo)
                     .font(Typo.label).foregroundStyle(Focus.muted).frame(maxWidth: .infinity)
             }
             if let nextLabel { Text(nextLabel).font(Typo.small).foregroundStyle(Focus.muted) }
-            if let note { Text("Coach: \(plainLanguage(note))").font(Typo.small).foregroundStyle(Focus.muted) }
+            if let note { Text(tr("Coach: {0}", plainLanguage(note))).font(Typo.small).foregroundStyle(Focus.muted) }
         }
         .padding(16)
         .background(Focus.card, in: RoundedRectangle(cornerRadius: 22))
         .sheet(item: $typing) { field in
             NumberEntry(
-                title: field == .weight ? "Weight (\(Units.label))" : "Reps",
+                title: field == .weight ? tr("Weight ({0})", Units.label) : tr("Reps"),
                 initial: field == .weight ? Units.num(weight) : "\(reps)",
                 decimal: field == .weight
             ) { text in
@@ -472,7 +472,7 @@ private struct NumberStepper: View {
                         .minimumScaleFactor(0.6).lineLimit(1)
                         .frame(maxWidth: .infinity, minHeight: 52)
                 }
-                .accessibilityLabel("\(label) \(value). Tap to type")
+                .accessibilityLabel(tr("{0} {1}. Tap to type", label, value))
                 round("plus", plusLabel, onPlus)
             }
         }
@@ -508,7 +508,7 @@ private struct NumberEntry: View {
                 .font(Typo.number(36))
                 .multilineTextAlignment(.center)
                 .focused($focused)
-            PrimaryButton(title: "Done") { onDone(text) }
+            PrimaryButton(title: tr("Done")) { onDone(text) }
         }
         .padding(24)
         .onAppear { text = initial; focused = true }
@@ -531,19 +531,19 @@ private struct OverviewBlock: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     if let g = sets.first?.supersetGroup {
-                        Text("BACK TO BACK · PAIR \(String(UnicodeScalar(UInt8(64 + g))))").font(Typo.caps).foregroundStyle(Focus.accent)
+                        Text(tr("BACK TO BACK · PAIR {0}", String(UnicodeScalar(UInt8(64 + g))))).font(Typo.caps).foregroundStyle(Focus.accent)
                     }
-                    Text(exercise?.name ?? "Exercise").font(Typo.label).foregroundStyle(Focus.text)
+                    Text(exercise?.name ?? tr("Exercise")).font(Typo.label).foregroundStyle(Focus.text)
                 }
                 Spacer()
                 Menu {
-                    Button("Add a set", action: onAddSet)
-                    if sets.count > 1 { Button("Remove last set", action: onRemoveSet) }
-                    Button("Remove exercise", role: .destructive, action: onRemoveExercise)
+                    Button(tr("Add a set"), action: onAddSet)
+                    if sets.count > 1 { Button(tr("Remove last set"), action: onRemoveSet) }
+                    Button(tr("Remove exercise"), role: .destructive, action: onRemoveExercise)
                 } label: {
                     Image(systemName: "ellipsis").foregroundStyle(Focus.muted).frame(width: 44, height: 44)
                 }
-                .accessibilityLabel("Exercise options")
+                .accessibilityLabel(tr("Exercise options"))
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
@@ -560,7 +560,7 @@ private struct OverviewBlock: View {
                             .overlay(RoundedRectangle(cornerRadius: 10).stroke(s.id == focusedId ? Focus.accent : .clear, lineWidth: 2))
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("Set \(i + 1), \(chip(s))\(s.completed ? ", done" : "")")
+                        .accessibilityLabel(tr("Set {0}, {1}{2}", i + 1, chip(s), s.completed ? tr(", done") : ""))
                     }
                 }
             }
@@ -595,7 +595,7 @@ struct ExercisePicker: View {
     var body: some View {
         NavigationStack {
             List {
-                Button("+ Create your own exercise", action: onCreate).font(Typo.label)
+                Button(tr("+ Create your own exercise"), action: onCreate).font(Typo.label)
                 ForEach(filtered) { ex in
                 Button { onPick(ex) } label: {
                     VStack(alignment: .leading, spacing: 2) {
@@ -605,10 +605,10 @@ struct ExercisePicker: View {
                 }
                 }
             }
-            .searchable(text: $query, prompt: "Bench, squat, chest…")
-            .navigationTitle("Add an exercise")
+            .searchable(text: $query, prompt: tr("Bench, squat, chest…"))
+            .navigationTitle(tr("Add an exercise"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } } }
         }
     }
 }

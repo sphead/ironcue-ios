@@ -3,7 +3,13 @@ import RepWiseCore
 
 @main
 struct RepWiseApp: App {
-    @State private var model = AppModel()
+    @State private var model: AppModel
+
+    init() {
+        // Follow the phone's language (English, French or Spanish) before anything builds text.
+        I18n.setFromSystem()
+        _model = State(initialValue: AppModel())
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -51,7 +57,7 @@ struct SplashView: View {
             Brand.blue.ignoresSafeArea()
             VStack(spacing: 14) {
                 LogoMark(size: 96, inverted: true)
-                Text("RepWise").font(Typo.jakarta(30, .heavy)).foregroundStyle(.white)
+                Text(tr("RepWise")).font(Typo.jakarta(30, .heavy)).foregroundStyle(.white)
             }
         }
         .accessibilityHidden(true)
@@ -79,16 +85,16 @@ struct MainTabs: View {
     var body: some View {
         TabView(selection: $tab) {
             CoachView(goToWorkout: { tab = .workout })
-                .tabItem { Label("Coach", systemImage: "bubble.left.and.text.bubble.right") }
+                .tabItem { Label(tr("Coach"), systemImage: "bubble.left.and.text.bubble.right") }
                 .tag(MainTab.coach)
             WorkoutView(goToCoach: { tab = .coach })
-                .tabItem { Label("Workout", systemImage: "dumbbell") }
+                .tabItem { Label(tr("Workout"), systemImage: "dumbbell") }
                 .tag(MainTab.workout)
             HistoryView()
-                .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
+                .tabItem { Label(tr("History"), systemImage: "clock.arrow.circlepath") }
                 .tag(MainTab.history)
             StatsView()
-                .tabItem { Label("Progress", systemImage: "chart.line.uptrend.xyaxis") }
+                .tabItem { Label(tr("Progress"), systemImage: "chart.line.uptrend.xyaxis") }
                 .tag(MainTab.progress)
         }
     }

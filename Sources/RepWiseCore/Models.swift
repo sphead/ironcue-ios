@@ -9,17 +9,17 @@ public enum Goal: String, CaseIterable, Codable, Sendable {
 
     public var label: String {
         switch self {
-        case .strength: return "Strength"
-        case .hypertrophy: return "Build muscle"
-        case .endurance: return "Endurance"
+        case .strength: return tr("Strength")
+        case .hypertrophy: return tr("Build muscle")
+        case .endurance: return tr("Endurance")
         }
     }
 
     public var blurb: String {
         switch self {
-        case .strength: return "Heavier weights, 3–6 reps on big lifts"
-        case .hypertrophy: return "Moderate weights, 6–15 reps"
-        case .endurance: return "Lighter weights, 12–20 reps"
+        case .strength: return tr("Heavier weights, 3–6 reps on big lifts")
+        case .hypertrophy: return tr("Moderate weights, 6–15 reps")
+        case .endurance: return tr("Lighter weights, 12–20 reps")
         }
     }
 }
@@ -29,17 +29,17 @@ public enum Experience: String, CaseIterable, Codable, Sendable {
 
     public var label: String {
         switch self {
-        case .beginner: return "Beginner"
-        case .intermediate: return "Intermediate"
-        case .advanced: return "Advanced"
+        case .beginner: return tr("Beginner")
+        case .intermediate: return tr("Intermediate")
+        case .advanced: return tr("Advanced")
         }
     }
 
     public var blurb: String {
         switch self {
-        case .beginner: return "Less than 1 year of consistent lifting"
-        case .intermediate: return "1–3 years"
-        case .advanced: return "3+ years"
+        case .beginner: return tr("Less than 1 year of consistent lifting")
+        case .intermediate: return tr("1–3 years")
+        case .advanced: return tr("3+ years")
         }
     }
 }
@@ -49,17 +49,17 @@ public enum Equipment: String, CaseIterable, Codable, Sendable {
 
     public var label: String {
         switch self {
-        case .fullGym: return "Full gym"
-        case .dumbbells: return "Dumbbells only"
-        case .bodyweight: return "Bodyweight only"
+        case .fullGym: return tr("Full gym")
+        case .dumbbells: return tr("Dumbbells only")
+        case .bodyweight: return tr("Bodyweight only")
         }
     }
 
     public var blurb: String {
         switch self {
-        case .fullGym: return "Barbells, dumbbells, machines, cables"
-        case .dumbbells: return "Home setup with adjustable dumbbells"
-        case .bodyweight: return "No equipment (a pull-up bar helps)"
+        case .fullGym: return tr("Barbells, dumbbells, machines, cables")
+        case .dumbbells: return tr("Home setup with adjustable dumbbells")
+        case .bodyweight: return tr("No equipment (a pull-up bar helps)")
         }
     }
 
@@ -75,7 +75,7 @@ public enum Equipment: String, CaseIterable, Codable, Sendable {
 public enum EquipType: String, CaseIterable, Codable, Sendable {
     case barbell = "BARBELL", dumbbell = "DUMBBELL", machine = "MACHINE", cable = "CABLE", bodyweight = "BODYWEIGHT"
 
-    public var label: String { String(rawValue.prefix(1)) + rawValue.dropFirst().lowercased() }
+    public var label: String { tr(String(rawValue.prefix(1)) + rawValue.dropFirst().lowercased()) }
 }
 
 public enum Muscle: String, CaseIterable, Codable, Sendable {
@@ -84,15 +84,15 @@ public enum Muscle: String, CaseIterable, Codable, Sendable {
 
     public var label: String {
         switch self {
-        case .chest: return "Chest"
-        case .back: return "Back"
-        case .quads: return "Quads"
-        case .hamstrings: return "Hamstrings"
-        case .glutes: return "Glutes"
-        case .shoulders: return "Shoulders"
-        case .biceps: return "Biceps"
-        case .triceps: return "Triceps"
-        case .core: return "Core"
+        case .chest: return tr("Chest")
+        case .back: return tr("Back")
+        case .quads: return tr("Quads")
+        case .hamstrings: return tr("Hamstrings")
+        case .glutes: return tr("Glutes")
+        case .shoulders: return tr("Shoulders")
+        case .biceps: return tr("Biceps")
+        case .triceps: return tr("Triceps")
+        case .core: return tr("Core")
         }
     }
 
@@ -109,12 +109,12 @@ public enum Joint: String, CaseIterable, Codable, Sendable {
 
     public var label: String {
         switch self {
-        case .shoulder: return "Shoulder"
-        case .elbow: return "Elbow"
-        case .wrist: return "Wrist"
-        case .lowerBack: return "Lower back"
-        case .hip: return "Hip"
-        case .knee: return "Knee"
+        case .shoulder: return tr("Shoulder")
+        case .elbow: return tr("Elbow")
+        case .wrist: return tr("Wrist")
+        case .lowerBack: return tr("Lower back")
+        case .hip: return tr("Hip")
+        case .knee: return tr("Knee")
         }
     }
 }
@@ -130,24 +130,24 @@ public enum Pattern: String, CaseIterable, Codable, Sendable {
 
     public var label: String {
         switch self {
-        case .horizontalPush: return "Horizontal press"
-        case .verticalPush: return "Overhead press"
-        case .fly: return "Chest fly"
-        case .horizontalPull: return "Row"
-        case .verticalPull: return "Vertical pull"
-        case .squat: return "Squat"
-        case .lunge: return "Lunge"
-        case .hinge: return "Hinge"
-        case .hipThrust: return "Hip thrust"
-        case .gluteIso: return "Glute isolation"
-        case .kneeExtension: return "Knee extension"
-        case .kneeFlexion: return "Leg curl"
-        case .lateralRaise: return "Lateral raise"
-        case .rearDelt: return "Rear delt"
-        case .curl: return "Curl"
-        case .triceps: return "Triceps"
-        case .coreFlexion: return "Core flexion"
-        case .coreStability: return "Core stability"
+        case .horizontalPush: return tr("Horizontal press")
+        case .verticalPush: return tr("Overhead press")
+        case .fly: return tr("Chest fly")
+        case .horizontalPull: return tr("Row")
+        case .verticalPull: return tr("Vertical pull")
+        case .squat: return tr("Squat")
+        case .lunge: return tr("Lunge")
+        case .hinge: return tr("Hinge")
+        case .hipThrust: return tr("Hip thrust")
+        case .gluteIso: return tr("Glute isolation")
+        case .kneeExtension: return tr("Knee extension")
+        case .kneeFlexion: return tr("Leg curl")
+        case .lateralRaise: return tr("Lateral raise")
+        case .rearDelt: return tr("Rear delt")
+        case .curl: return tr("Curl")
+        case .triceps: return tr("Triceps")
+        case .coreFlexion: return tr("Core flexion")
+        case .coreStability: return tr("Core stability")
         }
     }
 }
@@ -329,12 +329,12 @@ public enum DayType: String, CaseIterable, Sendable {
 
     public var label: String {
         switch self {
-        case .fullBody: return "Full body"
-        case .upper: return "Upper"
-        case .lower: return "Lower"
-        case .push: return "Push"
-        case .pull: return "Pull"
-        case .legs: return "Legs"
+        case .fullBody: return tr("Full body")
+        case .upper: return tr("Upper")
+        case .lower: return tr("Lower")
+        case .push: return tr("Push")
+        case .pull: return tr("Pull")
+        case .legs: return tr("Legs")
         }
     }
 

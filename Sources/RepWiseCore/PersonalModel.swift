@@ -41,22 +41,22 @@ public enum PersonalModel {
 
         var summary = ""
         if n == 0 && tooHeavy == 0 && tooLight == 0 {
-            summary = "Still learning how you respond to this lift."
+            summary = tr("Still learning how you respond to this lift.")
         } else {
             if let hitRate {
-                summary += "You hit your targets \(Int((hitRate * 100).rounded()))% of the time here (last \(n) coached sessions)"
-                if let surplus { summary += ", with \(Fmt.signedOneDecimal(surplus)) reps in reserve vs target" }
+                summary += tr("You hit your targets {0}% of the time here (last {1} coached sessions)", Int((hitRate * 100).rounded()), n)
+                if let surplus { summary += tr(", with {0} reps in reserve vs target", Fmt.signedOneDecimal(surplus)) }
                 summary += ". "
             }
             if tooHeavy > 0 || tooLight > 0 {
-                summary += "Feedback (30 days): \(tooHeavy)× too heavy, \(tooLight)× too light. "
+                summary += tr("Feedback (30 days): {0}× too heavy, {1}× too light. ", tooHeavy, tooLight)
             }
             if steps == 2 {
-                summary += "You progress fast on this lift, so weight jumps are doubled."
+                summary += tr("You progress fast on this lift, so weight jumps are doubled.")
             } else if confirm == 2 {
-                summary += "Jumps have been tough, so the coach confirms the top of the range twice before adding weight."
+                summary += tr("Jumps have been tough, so the coach confirms the top of the range twice before adding weight.")
             } else {
-                summary += "Progressing at the standard rate."
+                summary += tr("Progressing at the standard rate.")
             }
             summary = summary.trimmingCharacters(in: .whitespaces)
         }

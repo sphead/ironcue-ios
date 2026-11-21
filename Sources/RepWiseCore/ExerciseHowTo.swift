@@ -59,5 +59,9 @@ public enum ExerciseHowTo {
         "Dead Bug": HowTo(setup: "Lie on your back, arms up, knees bent at 90°.", cues: ["Press your lower back into the floor", "Extend the opposite arm and leg slowly", "Alternate sides"], mistake: "Lower back lifting off the floor."),
     ]
 
-    public static func forName(_ name: String) -> HowTo? { byName[name] }
+    /// Accepts the English or the translated name; returns the how-to in the phone's language.
+    public static func forName(_ name: String) -> HowTo? {
+        guard let h = byName[name] ?? byName[I18n.english(name)] else { return nil }
+        return HowTo(setup: tr(h.setup), cues: h.cues.map { tr($0) }, mistake: tr(h.mistake))
+    }
 }

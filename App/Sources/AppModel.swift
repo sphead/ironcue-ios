@@ -125,11 +125,11 @@ final class AppModel {
     private func preview(_ from: ExerciseInfo, _ to: ExerciseInfo, _ weight: Double?) -> String {
         let converted = SessionPlanner.convertLoad(from, to, weight)
         let load: String
-        if converted == nil { load = "you pick the weight" }
-        else if converted == 0 { load = "bodyweight" }
-        else if to.equipType == .dumbbell { load = "≈ \(Units.w(converted!)) per dumbbell" }
+        if converted == nil { load = tr("you pick the weight") }
+        else if converted == 0 { load = tr("bodyweight") }
+        else if to.equipType == .dumbbell { load = tr("≈ {0} per dumbbell", Units.w(converted!)) }
         else { load = "≈ \(Units.w(converted!))" }
-        return "\(to.equipType.label) · \(to.pattern == from.pattern ? "same movement" : "same muscle") · \(load)"
+        return "\(to.equipType.label) · \(to.pattern == from.pattern ? tr("same movement") : tr("same muscle")) · \(load)"
     }
 
     func swapOptions(forPlanned item: PlannedExercise) -> [SwapChoice] {
@@ -282,8 +282,8 @@ final class AppModel {
         center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
             guard granted else { return }
             let content = UNMutableNotificationContent()
-            content.title = "Rest is over"
-            content.body = "Time for your next set."
+            content.title = tr("Rest is over")
+            content.body = tr("Time for your next set.")
             content.sound = .default
             let interval = max(1, end.timeIntervalSinceNow)
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)

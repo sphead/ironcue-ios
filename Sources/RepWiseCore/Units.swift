@@ -34,7 +34,10 @@ public enum Units {
         let f = NumberFormatter()
         f.numberStyle = .decimal
         f.locale = Locale(identifier: "en_US")
-        return "\(f.string(from: NSNumber(value: v)) ?? String(v)) \(label)"
+        var grouped = f.string(from: NSNumber(value: v)) ?? String(v)
+        if I18n.lang == "fr" { grouped = grouped.replacingOccurrences(of: ",", with: "\u{202F}") }
+        if I18n.lang == "es" { grouped = grouped.replacingOccurrences(of: ",", with: ".") }
+        return "\(grouped) \(label)"
     }
 }
 
@@ -42,12 +45,15 @@ public enum Units {
 public enum Fmt {
     public static func number(_ v: Double) -> String {
         if v.truncatingRemainder(dividingBy: 1) == 0 { return String(Int64(v)) }
-        return String(format: "%.1f", locale: Locale(identifier: "en_US"), v)
+        return comma(String(format: "%.1f", locale: Locale(identifier: "en_US"), v))
     }
 
     public static func oneDecimal(_ v: Double) -> String {
-        String(format: "%.1f", locale: Locale(identifier: "en_US"), v)
+        comma(String(format: "%.1f", locale: Locale(identifier: "en_US"), v))
     }
+
+    /// French and Spanish write 62,5.
+    static func comma(_ s: String) -> String { I18n.decimalComma ? s.replacingOccurrences(of: ".", with: ",") : s }
 
     public static func signedOneDecimal(_ v: Double) -> String {
         String(format: "%+.1f", locale: Locale(identifier: "en_US"), v)

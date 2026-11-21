@@ -29,7 +29,7 @@ struct CoachView: View {
                     }
                     if editable { quickReplies }
                     PrimaryButton(
-                        title: model.active != nil ? "Continue workout" : "Start workout · \(p.estimatedMinutes) min",
+                        title: model.active != nil ? tr("Continue workout") : tr("Start workout · {0} min", p.estimatedMinutes),
                         enabled: model.active != nil || !p.items.isEmpty
                     ) {
                         if model.active == nil { model.startPlannedWorkout() }
@@ -59,7 +59,7 @@ struct CoachView: View {
                 .presentationDetents([.medium, .large])
         }
         .sheet(item: $swapFor) { item in
-            SwapSheet(title: "Swap \(item.exercise.name)", options: model.swapOptions(forPlanned: item)) { choice in
+            SwapSheet(title: tr("Swap {0}", item.exercise.name), options: model.swapOptions(forPlanned: item)) { choice in
                 model.swapPlanned(item.exercise.id, to: choice.exercise.id)
                 swapFor = nil
             }
@@ -73,8 +73,8 @@ struct CoachView: View {
             HStack(spacing: 12) {
                 LogoMark(size: 44)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Your coach").font(Typo.title).foregroundStyle(Brand.ink)
-                    Text("Plans adapt to how you lift").font(Typo.small).foregroundStyle(Brand.muted)
+                    Text(tr("Your coach")).font(Typo.title).foregroundStyle(Brand.ink)
+                    Text(tr("Plans adapt to how you lift")).font(Typo.small).foregroundStyle(Brand.muted)
                 }
                 Spacer()
                 UnitSwitch(useLbs: model.useLbs) { model.toggleUnits() }
@@ -85,7 +85,7 @@ struct CoachView: View {
                         .frame(width: 44, height: 44)
                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.line))
                 }
-                .accessibilityLabel("Your account")
+                .accessibilityLabel(tr("Your account"))
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
@@ -99,18 +99,18 @@ struct CoachView: View {
     @ViewBuilder
     private func messages(_ p: WorkoutPlan) -> some View {
         if model.active != nil {
-            CoachBubble("You have a workout in progress. Tap below to jump back in.")
+            CoachBubble(tr("You have a workout in progress. Tap below to jump back in."))
         }
         if model.legal.clearanceAdvised {
-            CoachBubble("Reminder: your health check suggested talking to a doctor before training hard. Until you have, keep the effort light and stop if you feel unwell.", warning: true)
+            CoachBubble(tr("Reminder: your health check suggested talking to a doctor before training hard. Until you have, keep the effort light and stop if you feel unwell."), warning: true)
         }
         CoachBubble(greeting(p))
 
-        if model.choices.feelingOff { UserBubble(text: "I'm feeling off today") }
+        if model.choices.feelingOff { UserBubble(text: tr("I'm feeling off today")) }
         if !model.choices.avoid.isEmpty {
             UserBubble(
-                text: "Avoiding my \(Joint.allCases.filter { model.choices.avoid.contains($0) }.map { $0.label.lowercased() }.joined(separator: " and ")) today",
-                hint: editable ? "Tap to change" : nil,
+                text: tr("Avoiding my {0} today", Joint.allCases.filter { model.choices.avoid.contains($0) }.map { $0.label.lowercased() }.joined(separator: tr(" and "))),
+                hint: editable ? tr("Tap to change") : nil,
                 onTap: editable ? ({ showAvoid = true } as () -> Void) : nil
             )
         }
@@ -132,45 +132,49 @@ struct CoachView: View {
 
         // Skip the first note: the greeting already says why this day was picked.
         ForEach(Array(p.notes.dropFirst().enumerated()), id: \.offset) { _, note in
-            CoachBubble(plainLanguage(note), warning: note.contains("physiotherapist") || note.contains("health professional"))
+            CoachBubble(plainLanguage(note), warning: note.contains(tr("Pain that is sharp, sudden, spreading or doesn't go away should be checked by a health professional.")))
         }
         if !p.items.isEmpty {
-            CoachBubble("Tap any exercise to see why I picked it, or to tell me it's too heavy or too light.")
+            CoachBubble(tr("Tap any exercise to see why I picked it, or to tell me it's too heavy or too light."))
         }
     }
 
     private func greeting(_ p: WorkoutPlan) -> String {
         let hour = Calendar.current.component(.hour, from: Date())
-        let hello = hour < 12 ? "Morning!" : (hour < 18 ? "Hi!" : "Evening!")
-        let muscles = p.day.muscles.prefix(2).map { $0.label.lowercased() }.joined(separator: " and ")
+        let hello = hour < 12 ? tr("Morning!") : (hour < 18 ? tr("Hi!") : tr("Evening!"))
+        let muscles = p.day.muscles.prefix(2).map { $0.label.lowercased() }.joined(separator: tr(" and "))
         let time: String
         if let m = minutes {
             time = p.estimatedMinutes <= m
-                ? "I've fitted it to your \(m) minutes (about \(p.estimatedMinutes))."
-                : "The shortest safe version takes about \(p.estimatedMinutes) minutes, a bit over your \(m)."
+                ? tr("I've fitted it to your {0} minutes (about {1}).", m, p.estimatedMinutes)
+                : tr("The shortest safe version takes about {0} minutes, a bit over your {1}.", p.estimatedMinutes, m)
         } else {
-            time = "It takes about \(p.estimatedMinutes) minutes."
+            time = tr("It takes about {0} minutes.", p.estimatedMinutes)
         }
         let day = p.day.label.lowercased()
-        if p.notes.first?.hasPrefix("First session") == true {
+        let firstSessionNotes = [
+            tr("First session: weights are estimated from people with your build and experience, set light on purpose. RepWise calibrates from what you log."),
+            tr("First session: choose weights that leave 2–3 reps in the tank. RepWise calibrates from what you log."),
+        ]
+        if let n = p.notes.first, firstSessionNotes.contains(n) {
             if p.items.contains(where: { ($0.sets.first?.weightKg ?? 0) > 0 }) {
-                return "\(hello) Here's your first \(day) day. I've estimated starting weights from people with your build, kept on the light side. If a set feels easy, go up a step. \(time)"
+                return tr("{0} Here's your first {1} day. I've estimated starting weights from people with your build, kept on the light side. If a set feels easy, go up a step. {2}", hello, day, time)
             }
-            return "\(hello) Here's your first \(day) day. Pick weights that feel challenging but leave 2–3 reps in the tank. I'll set the weights for you from next time. \(time)"
+            return tr("{0} Here's your first {1} day. Pick weights that feel challenging but leave 2–3 reps in the tank. I'll set the weights for you from next time. {2}", hello, day, time)
         }
-        return "\(hello) Your \(muscles) are \(p.readinessPct)% recovered, so today is \(day) day. \(time)"
+        return tr("{0} Your {1} are {2}% recovered, so today is {3} day. {4}", hello, muscles, p.readinessPct, day, time)
     }
 
     private var quickReplies: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                QuickReply(label: minutes == nil ? "How much time?" : "Time: \(minutes!) min") { showTime = true }
-                QuickReply(label: model.choices.feelingOff ? "Feeling better" : "Feeling off", selected: model.choices.feelingOff) {
+                QuickReply(label: minutes == nil ? tr("How much time?") : tr("Time: {0} min", minutes!)) { showTime = true }
+                QuickReply(label: model.choices.feelingOff ? tr("Feeling better") : tr("Feeling off"), selected: model.choices.feelingOff) {
                     model.choices.feelingOff.toggle()
                 }
-                QuickReply(label: model.choices.avoid.isEmpty ? "Avoid an area" : "Avoiding \(model.choices.avoid.count)",
+                QuickReply(label: model.choices.avoid.isEmpty ? tr("Avoid an area") : tr("Avoiding {0}", model.choices.avoid.count),
                            selected: !model.choices.avoid.isEmpty) { showAvoid = true }
-                QuickReply(label: "Ask the coach") { if model.pro { showAsk = true } else { showPro = true } }
+                QuickReply(label: tr("Ask the coach")) { if model.pro { showAsk = true } else { showPro = true } }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
@@ -255,7 +259,7 @@ struct PlanRow: View {
     private var setsSummary: String {
         let s = item.sets
         guard let f = s.first else { return "" }
-        return s.allSatisfy({ $0.reps == f.reps }) ? "\(s.count) sets of \(f.reps)" : "\(s.count) sets"
+        return s.allSatisfy({ $0.reps == f.reps }) ? tr("{0} sets of {1}", s.count, f.reps) : "\(s.count) sets"
     }
 
     var body: some View {
@@ -264,7 +268,7 @@ struct PlanRow: View {
                 HStack(alignment: .center) {
                     VStack(alignment: .leading, spacing: 2) {
                         if let g = item.supersetGroup {
-                            Text("BACK TO BACK · PAIR \(String(UnicodeScalar(UInt8(64 + g))))").font(Typo.caps).foregroundStyle(Brand.blue)
+                            Text(tr("BACK TO BACK · PAIR {0}", String(UnicodeScalar(UInt8(64 + g))))).font(Typo.caps).foregroundStyle(Brand.blue)
                         }
                         Text(item.exercise.name).font(Typo.label).foregroundStyle(Brand.ink)
                         Text(setsSummary).font(Typo.small).foregroundStyle(Brand.muted)
@@ -286,23 +290,23 @@ struct PlanRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityHint(open ? "Hide details" : "Show why")
+            .accessibilityHint(open ? tr("Hide details") : tr("Show why"))
 
             if open {
                 VStack(alignment: .leading, spacing: 6) {
-                    (Text("Why: ").bold() + Text(plainLanguage(item.reason))).font(Typo.body).foregroundStyle(Brand.ink)
+                    (Text(tr("Why: ")).bold() + Text(plainLanguage(item.reason))).font(Typo.body).foregroundStyle(Brand.ink)
                     ForEach(item.details, id: \.self) { line in
                         Text("• \(plainLanguage(line))").font(Typo.small).foregroundStyle(Brand.muted)
                     }
                     if editable {
                         HStack(spacing: 8) {
-                            SmallAction(label: "Too heavy") { onFeedback(.tooHeavy) }
-                            SmallAction(label: "Too light") { onFeedback(.tooLight) }
-                            SmallAction(label: "Swap", icon: "arrow.left.arrow.right") { onSwap() }
+                            SmallAction(label: tr("Too heavy")) { onFeedback(.tooHeavy) }
+                            SmallAction(label: tr("Too light")) { onFeedback(.tooLight) }
+                            SmallAction(label: tr("Swap"), icon: "arrow.left.arrow.right") { onSwap() }
                         }
                         .padding(.top, 4)
                         if adjusted != 0 {
-                            Text("Got it: weight \(adjusted < 0 ? "lowered" : "raised") for today. I'll remember this next time.")
+                            Text(tr("Got it: weight {0} for today. I'll remember this next time.", adjusted < 0 ? tr("lowered") : tr("raised")))
                                 .font(Typo.small).foregroundStyle(Brand.up)
                         }
                     }
@@ -348,16 +352,16 @@ struct TimeSheet: View {
                 ForEach(timeOptions, id: \.self) { m in
                     Button { onPick(m) } label: {
                         HStack {
-                            Text(m.map { "\($0) minutes" } ?? "No limit").font(Typo.body).foregroundStyle(Brand.ink)
+                            Text(m.map { "\($0) minutes" } ?? tr("No limit")).font(Typo.body).foregroundStyle(Brand.ink)
                             Spacer()
                             if m == current { Image(systemName: "checkmark").foregroundStyle(Brand.blue) }
                         }
                     }
                 }
             }
-            .navigationTitle("How much time do you have?")
+            .navigationTitle(tr("How much time do you have?"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } } }
         }
     }
 }
@@ -389,14 +393,14 @@ struct AvoidSheet: View {
                         }
                     }
                 } footer: {
-                    Text("For today only: exercises that load these areas are left out. Nothing is saved. RepWise can't assess pain; if it's sharp, sudden, spreading or doesn't go away, see a health professional.")
+                    Text(tr("For today only: exercises that load these areas are left out. Nothing is saved. RepWise can't assess pain; if it's sharp, sudden, spreading or doesn't go away, see a health professional."))
                 }
             }
-            .navigationTitle("Avoid an area today")
+            .navigationTitle(tr("Avoid an area today"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save") { onSave(picked) } }
+                ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button(tr("Save")) { onSave(picked) } }
             }
         }
     }
@@ -412,7 +416,7 @@ struct SwapSheet: View {
         NavigationStack {
             List {
                 if options.isEmpty {
-                    Text("Nothing else fits your equipment and the areas you're avoiding.").font(Typo.body)
+                    Text(tr("Nothing else fits your equipment and the areas you're avoiding.")).font(Typo.body)
                 }
                 ForEach(options) { o in
                     Button { onPick(o) } label: {
@@ -426,7 +430,7 @@ struct SwapSheet: View {
             }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
     }

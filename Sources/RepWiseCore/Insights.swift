@@ -63,9 +63,9 @@ public struct PersonalRecord: Hashable, Sendable {
 
     public var text: String {
         switch kind {
-        case .estimatedMax: return "\(name): new best estimated max \(Units.w(value)) (was \(Units.w(previous)))"
-        case .heaviest: return "\(name): heaviest ever, \(Units.w(value)) (was \(Units.w(previous)))"
-        case .mostReps: return "\(name): most reps ever, \(Int(value)) (was \(Int(previous)))"
+        case .estimatedMax: return tr("{0}: new best estimated max {1} (was {2})", name, Units.w(value), Units.w(previous))
+        case .heaviest: return tr("{0}: heaviest ever, {1} (was {2})", name, Units.w(value), Units.w(previous))
+        case .mostReps: return tr("{0}: most reps ever, {1} (was {2})", name, Int(value), Int(previous))
         }
     }
 }
@@ -80,7 +80,7 @@ public enum Records {
             let sets = workout.filter { $0.exerciseId == id }
             let prior = before.filter { $0.exerciseId == id }
             if prior.isEmpty { continue }
-            let name = names[id] ?? "Exercise"
+            let name = names[id] ?? tr("Exercise")
             if sets.contains(where: { $0.weightKg > 0 }) {
                 let e = sets.map { ProgressionEngine.e1rm($0.weightKg, $0.reps, $0.rir) }.max()!
                 let pe = prior.map { ProgressionEngine.e1rm($0.weightKg, $0.reps, $0.rir) }.max()!
@@ -113,9 +113,9 @@ public struct MonthlyRecap: Sendable {
     public var volumeChangePct: Double? { prevVolumeKg > 0 ? (volumeKg - prevVolumeKg) / prevVolumeKg * 100 : nil }
 
     public func headline() -> String {
-        if workouts == 0 { return "No workouts this month yet." }
-        let change = volumeChangePct.map { " (\($0 >= 0 ? "+" : "")\(roundToInt($0))% vs last month)" } ?? ""
-        return "\(workouts) workouts, \(sets) sets, \(Units.whole(volumeKg)) lifted\(change)."
+        if workouts == 0 { return tr("No workouts this month yet.") }
+        let change = volumeChangePct.map { tr(" ({0}{1}% vs last month)", $0 >= 0 ? "+" : "", roundToInt($0)) } ?? ""
+        return tr("{0} workouts, {1} sets, {2} lifted{3}.", workouts, sets, Units.whole(volumeKg), change)
     }
 }
 
@@ -141,7 +141,7 @@ public enum Recaps {
         let changes: [LiftChange] = exOrder.compactMap { id in
             let b = rows.filter { $0.exerciseId == id && $0.startedAt < start }.map { ProgressionEngine.e1rm($0.weightKg, $0.reps, $0.rir) }.max() ?? 0
             let n = now.filter { $0.exerciseId == id }.map { ProgressionEngine.e1rm($0.weightKg, $0.reps, $0.rir) }.max()!
-            return b > 0 && n > 0 ? LiftChange(exerciseId: id, name: byId[id]?.name ?? "Exercise", before: b, now: n) : nil
+            return b > 0 && n > 0 ? LiftChange(exerciseId: id, name: byId[id]?.name ?? tr("Exercise"), before: b, now: n) : nil
         }
         var bestLift: LiftChange?
         for c in changes where c.now > c.before { if bestLift == nil || c.pct > bestLift!.pct { bestLift = c } }
@@ -215,14 +215,14 @@ public struct CoachAnswer: Sendable {
 }
 
 public enum CoachQA {
-    public static let starters = [
-        "Why did my bench drop?",
-        "Can I train legs two days in a row?",
-        "How long should I rest?",
-        "Am I getting stronger?",
-        "I'm stuck. What now?",
-        "What does reps left mean?",
-    ]
+    public static var starters: [String] { [
+        tr("Why did my bench drop?"),
+        tr("Can I train legs two days in a row?"),
+        tr("How long should I rest?"),
+        tr("Am I getting stronger?"),
+        tr("I'm stuck. What now?"),
+        tr("What does reps left mean?"),
+    ] }
 
     public static func answer(
         _ question: String, exercises: [ExerciseInfo], history: [Int64: [ExerciseSession]], profile: CoachProfile?, now: Int64
@@ -234,91 +234,91 @@ public enum CoachQA {
 
         if has("pain", "hurt", "injur", "sharp", "pop", "tingl", "numb", "chest pain", "dizzy", "faint") {
             return CoachAnswer(
-                "I can't assess pain or injuries. Stop the exercise that causes it. If pain is sharp, sudden, spreading, " +
-                    "comes with numbness, dizziness or chest pain, or doesn't go away, see a health professional. " +
-                    "You can tap \"Avoid an area\" on the Coach screen to leave out exercises that load it today.",
-                ["How long should I rest?", "What happens after a break?"])
+                tr("I can't assess pain or injuries. Stop the exercise that causes it. If pain is sharp, sudden, spreading, ") +
+                    tr("comes with numbness, dizziness or chest pain, or doesn't go away, see a health professional. ") +
+                    tr("You can tap \"Avoid an area\" on the Coach screen to leave out exercises that load it today."),
+                [tr("How long should I rest?"), tr("What happens after a break?")])
         }
         if has("diet", "protein", "calorie", " eat", "food", "supplement", "creatine", "lose weight", "fat loss", "bulking", "cutting") {
             return CoachAnswer(
-                "RepWise coaches your training, not your diet. Steady sleep and eating enough protein help recovery, " +
-                    "but for a personal nutrition plan talk to a registered dietitian or your doctor.")
+                tr("RepWise coaches your training, not your diet. Steady sleep and eating enough protein help recovery, ") +
+                    tr("but for a personal nutrition plan talk to a registered dietitian or your doctor."))
         }
         if has("stuck", "plateau", "stall", "not progress", "no progress") {
             let lift = ex ?? mostTrained(exercises, history)
             let extra = lift.map { trendLine($0, history[$0.id] ?? [], now) } ?? ""
             return CoachAnswer(
-                ("When your estimated max hasn't improved for 3 sessions, I automatically drop the weight ~10% for one session, " +
-                    "then build back up. That usually breaks a plateau. A program block (Progress → Program) adds a planned lighter week too. " +
-                    "Sleep, stress and missed sessions are the most common causes. \(extra)").trimmingCharacters(in: .whitespaces),
-                ["Am I getting stronger?", "What happens after a break?"])
+                (tr("When your estimated max hasn't improved for 3 sessions, I automatically drop the weight ~10% for one session, ") +
+                    tr("then build back up. That usually breaks a plateau. A program block (Progress → Program) adds a planned lighter week too. ") +
+                    tr("Sleep, stress and missed sessions are the most common causes. {0}", extra)).trimmingCharacters(in: .whitespaces),
+                [tr("Am I getting stronger?"), tr("What happens after a break?")])
         }
         if has("drop", "went down", "lower", "lighter", "decrease", "less weight", "why did", "why is", "why was", "deload") {
             if let ex {
                 let sessions = history[ex.id] ?? []
                 if sessions.isEmpty {
-                    return CoachAnswer("You haven't logged \(ex.name) yet, so there's nothing to explain. Log a session and I'll start adjusting it.")
+                    return CoachAnswer(tr("You haven't logged {0} yet, so there's nothing to explain. Log a session and I'll start adjusting it.", ex.name))
                 }
                 let prof = profile ?? CoachProfile(goal: .hypertrophy, experience: .beginner, daysPerWeek: 3, equipment: .fullGym)
                 let sch = ProgressionEngine.scheme(prof.goal, prof.experience, compound: ex.isCompound)
                 let next = ProgressionEngine.prescribe(ex, sch, sessions)
                 return CoachAnswer(
-                    "Here's what I see for \(ex.name): \(next.reason) \(trendLine(ex, sessions, now))".trimmingCharacters(in: .whitespaces) +
-                        " Weights also go down after a break, on a lighter week, when you tap \"Feeling off\" or \"Too heavy\".",
-                    ["I'm stuck. What now?", "Am I getting stronger?"])
+                    tr("Here's what I see for {0}: {1} {2}", ex.name, next.reason, trendLine(ex, sessions, now)).trimmingCharacters(in: .whitespaces) +
+                        tr(" Weights also go down after a break, on a lighter week, when you tap \"Feeling off\" or \"Too heavy\"."),
+                    [tr("I'm stuck. What now?"), tr("Am I getting stronger?")])
             }
             return CoachAnswer(
-                "Weights go down for a few reasons: you missed the bottom of the rep range twice, your estimated max stalled for 3 sessions " +
-                    "(a planned lighter session), you're back after 2+ weeks off, it's a program lighter week, or you tapped \"Feeling off\" or \"Too heavy\". " +
-                    "Tell me the exercise (for example \"why did my squat drop?\") and I'll check your logs.")
+                tr("Weights go down for a few reasons: you missed the bottom of the rep range twice, your estimated max stalled for 3 sessions ") +
+                    tr("(a planned lighter session), you're back after 2+ weeks off, it's a program lighter week, or you tapped \"Feeling off\" or \"Too heavy\". ") +
+                    tr("Tell me the exercise (for example \"why did my squat drop?\") and I'll check your logs."))
         }
-        if has("in a row", "two days", "2 days", "back to back", "every day", "consecutive", "same muscle", "again today") {
+        if has("in a row", "two days", "2 days", "back to back", "every day", "consecutive", tr("same muscle"), "again today") {
             let m = muscle ?? .quads
             let hours = Int(ProgressionEngine.recoveryHours(m))
             var status = ""
             if let last = lastTrained(m, exercises, history) {
                 let h = Int((now - last) / 3_600_000)
                 status = h >= hours
-                    ? " Your \(m.label.lowercased()) were last trained \(h / 24) days ago, so they should be ready."
-                    : " Your \(m.label.lowercased()) were trained \(h) hours ago, so they're about \(h * 100 / hours)% recovered."
+                    ? tr(" Your {0} were last trained {1} days ago, so they should be ready.", m.label.lowercased(), h / 24)
+                    : tr(" Your {0} were trained {1} hours ago, so they're about {2}% recovered.", m.label.lowercased(), h, h * 100 / hours)
             }
             return CoachAnswer(
-                "You can, but it's rarely the best use of your effort. I plan around ~\(hours) hours of recovery for \(m.label.lowercased()) " +
-                    "(72 h for big muscles, 48 h for small ones) and pick the most recovered day for you.\(status) " +
-                    "Light work or a different muscle group on the next day is fine.")
+                tr("You can, but it's rarely the best use of your effort. I plan around ~{0} hours of recovery for {1} ", hours, m.label.lowercased()) +
+                    tr("(72 h for big muscles, 48 h for small ones) and pick the most recovered day for you.{0} ", status) +
+                    tr("Light work or a different muscle group on the next day is fine."))
         }
         if has("rest", "between sets", "how long") {
             return CoachAnswer(
-                "Rest about 2–3 minutes between sets of big lifts (squats, presses, rows) and 60–90 seconds for smaller exercises. " +
-                    "Supersets rest after both exercises. The rest timer sets this for you; tap +30 s if you need more. " +
-                    "Resting longer is fine if it means better reps.")
+                tr("Rest about 2–3 minutes between sets of big lifts (squats, presses, rows) and 60–90 seconds for smaller exercises. ") +
+                    tr("Supersets rest after both exercises. The rest timer sets this for you; tap +30 s if you need more. ") +
+                    tr("Resting longer is fine if it means better reps."))
         }
         if has("rir", "reps left", "reps in reserve", "in the tank", "failure") {
             return CoachAnswer(
-                "\"Reps left\" is how many more clean reps you could have done when you stopped. 2 left means you stopped with 2 in the tank. " +
-                    "I use it to set your next weights: if sets feel easier than planned, the weight goes up faster. " +
-                    "You don't need to go to failure to get stronger.")
+                tr("\"Reps left\" is how many more clean reps you could have done when you stopped. 2 left means you stopped with 2 in the tank. ") +
+                    tr("I use it to set your next weights: if sets feel easier than planned, the weight goes up faster. ") +
+                    tr("You don't need to go to failure to get stronger."))
         }
         if has("sore", "doms", "stiff", "ache") {
             return CoachAnswer(
-                "Muscle soreness a day or two after training is normal, especially after new exercises or a break, and fades as you adapt. " +
-                    "Easy movement helps. Soreness isn't required for progress. Pain in a joint, or pain that is sharp or lasting, is different: see a health professional.")
+                tr("Muscle soreness a day or two after training is normal, especially after new exercises or a break, and fades as you adapt. ") +
+                    tr("Easy movement helps. Soreness isn't required for progress. Pain in a joint, or pain that is sharp or lasting, is different: see a health professional."))
         }
         if has("break", "vacation", "holiday", "missed", "sick", "time off", "came back", "coming back", "skip") {
             return CoachAnswer(
-                "After 2–4 weeks away from a lift I start you about 10% lighter; after 4+ weeks, about 20% lighter. " +
-                    "If that feels easy, you're back to normal weights the next session. Missing a few days changes nothing: just pick up where you left off.")
+                tr("After 2–4 weeks away from a lift I start you about 10% lighter; after 4+ weeks, about 20% lighter. ") +
+                    tr("If that feels easy, you're back to normal weights the next session. Missing a few days changes nothing: just pick up where you left off."))
         }
         if has("warm") {
             return CoachAnswer(
-                "For big lifts I add warm-up sets that ramp up to your working weight (for example empty bar × 10, 50% × 8, 70% × 5, 85% × 3). " +
-                    "They're shown on the workout screen and don't count toward your progress. Small exercises usually don't need them.")
+                tr("For big lifts I add warm-up sets that ramp up to your working weight (for example empty bar × 10, 50% × 8, 70% × 5, 85% × 3). ") +
+                    tr("They're shown on the workout screen and don't count toward your progress. Small exercises usually don't need them."))
         }
         if has("how many sets", "volume", "enough sets", "sets per") {
             let t = ProgressionEngine.weeklyTarget(profile?.goal)
             return CoachAnswer(
-                "I aim for about \(t) hard sets per muscle per week for your goal, and add a set when a muscle falls far behind. " +
-                    "You can see your sets per muscle on the Progress tab.")
+                tr("I aim for about {0} hard sets per muscle per week for your goal, and add a set when a muscle falls far behind. ", t) +
+                    tr("You can see your sets per muscle on the Progress tab."))
         }
         if has("stronger", "progress", "how am i", "improv", "doing") {
             let rows: [(String, Double, Double)] = exercises.compactMap { e in
@@ -329,21 +329,21 @@ public enum CoachQA {
                 return first <= 0 ? nil : (e.name, first, last)
             }
             let lines = Array(stableSorted(rows) { abs($0.2 - $0.1) > abs($1.2 - $1.1) }.prefix(3))
-            if lines.isEmpty { return CoachAnswer("Log each lift at least twice and I'll show you how your strength is changing.") }
+            if lines.isEmpty { return CoachAnswer(tr("Log each lift at least twice and I'll show you how your strength is changing.")) }
             let txt = lines.map { n, a, b in
                 let pct = roundToInt((b - a) / a * 100)
                 return "\(n) \(Units.num(a)) → \(Units.w(b)) (\(pct >= 0 ? "+" : "")\(pct)%)"
             }.joined(separator: "; ")
-            return CoachAnswer("Estimated max since you started: \(txt). More on the Progress tab.", ["I'm stuck. What now?"])
+            return CoachAnswer(tr("Estimated max since you started: {0}. More on the Progress tab.", txt), [tr("I'm stuck. What now?")])
         }
-        return CoachAnswer("I can answer questions about your training from your own logs. Try one of these:", starters)
+        return CoachAnswer(tr("I can answer questions about your training from your own logs. Try one of these:"), starters)
     }
 
     static func trendLine(_ ex: ExerciseInfo, _ sessions: [ExerciseSession], _ now: Int64) -> String {
         let pts = sessions.map { E1rmPoint($0.timestamp, ProgressionEngine.bestE1rm($0)) }.filter { $0.value > 0 }
         guard let f = StatsCalculator.forecast(pts, now: now) else { return "" }
-        return f.flat ? "Your \(ex.name) trend is flat right now."
-            : "Your \(ex.name) trend is \(f.kgPerWeek >= 0 ? "+" : "")\(Units.num(f.kgPerWeek)) \(Units.label)/week."
+        return f.flat ? tr("Your {0} trend is flat right now.", ex.name)
+            : tr("Your {0} trend is {1}{2} {3}/week.", ex.name, f.kgPerWeek >= 0 ? "+" : "", Units.num(f.kgPerWeek), Units.label)
     }
 
     static func lastTrained(_ m: Muscle, _ exercises: [ExerciseInfo], _ history: [Int64: [ExerciseSession]]) -> Int64? {
