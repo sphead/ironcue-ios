@@ -9,14 +9,33 @@ func exerciseClipName(_ englishName: String) -> String {
 }
 
 /// Looping, muted exercise demo if a clip is bundled; nothing otherwise.
+/// Clips are RepWise's own animations (shared/media/anim in the Android repo). Some also ship a front view (…_front).
 struct ExerciseClip: View {
     let name: String
+    @State private var front = false
+
     var body: some View {
-        if let url = Bundle.main.url(forResource: exerciseClipName(I18n.english(name)), withExtension: "mp4") {
-            LoopingVideo(url: url)
-                .aspectRatio(16 / 9, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-                .accessibilityLabel(tr("Demonstration of {0}", name))
+        let base = exerciseClipName(I18n.english(name))
+        let side = Bundle.main.url(forResource: base, withExtension: "mp4")
+        let frontURL = Bundle.main.url(forResource: base + "_front", withExtension: "mp4")
+        if let url = (front ? frontURL : side) ?? side ?? frontURL {
+            VStack(spacing: 8) {
+                LoopingVideo(url: url)
+                    .id(url)
+                    .frame(maxWidth: 260)
+                    .aspectRatio(1, contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                    .accessibilityLabel(tr("Demonstration of {0}", name))
+                if side != nil && frontURL != nil {
+                    Picker("", selection: $front) {
+                        Text(tr("Side view")).tag(false)
+                        Text(tr("Front view")).tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(maxWidth: 260)
+                }
+            }
+            .frame(maxWidth: .infinity)
         }
     }
 }
