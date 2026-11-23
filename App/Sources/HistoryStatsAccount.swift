@@ -84,6 +84,12 @@ struct StatsView: View {
                     }
                     if let r = s.review { review(r) }
                     trend(s)
+                    if model.pro {
+                        AdvancedChartsCard(stats: s)
+                    } else if !s.tracked.isEmpty {
+                        LockedCard(title: tr("Advanced charts"),
+                                   blurb: tr("Heaviest weight, most reps and volume for each lift, rep maxes, weekly sets per muscle and your training calendar.")) { showPro = true }
+                    }
                     muscles(s)
                 }
                 .padding(16)
@@ -208,6 +214,152 @@ struct StatsView: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(tr("{0}: {1} of {2} sets", m.label, count, s.weeklyTarget))
             }
+        }
+    }
+}
+
+// MARK: - Advanced charts (Pro)
+
+struct AdvancedChartsCard: View {
+    @Environment(AppModel.self) private var model
+    let stats: StatsState
+    @State private var exerciseId: Int64?
+    @State private var metric: ChartMetric = .heaviest
+    @State private var range: ChartRange = .quarter
+    @State private var muscle: Muscle = .chest
+
+    private var now: Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
+
+    var body: some View {
+        let id = exerciseId.flatMap { e in stats.tracked.first { $0.id == e }?.id } ?? stats.tracked.first?.id
+        VStack(alignment: .leading, spacing: 14) {
+            if let id {
+                liftChart(id)
+                repMaxes(id)
+            }
+            weeklyMuscle
+            calendar
+        }
+    }
+
+    private func display(_ v: Double) -> Double { metric.isWeight ? Units.toDisplay(v) : v }
+    private func text(_ v: Double, _ m: ChartMetric) -> String {
+        switch m {
+        case .mostReps: return tr("{0} reps", Int(v))
+        case .volume: return Units.whole(v)
+        default: return Units.w(v)
+        }
+    }
+
+    private func liftChart(_ id: Int64) -> some View {
+        let pts = AdvancedCharts.series(model.completedSets, exerciseId: id, metric: metric, range: range, now: now)
+        return Card {
+            HStack {
+                Text(tr("Advanced charts")).font(Typo.headline)
+                ProBadge()
+            }
+            Picker(tr("Exercise"), selection: Binding(get: { id }, set: { exerciseId = $0 })) {
+                ForEach(stats.tracked) { Text($0.name).tag($0.id) }
+            }
+            .pickerStyle(.menu)
+            Picker(tr("Chart"), selection: $metric) {
+                ForEach(ChartMetric.allCases, id: \.self) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            Picker(tr("Range"), selection: $range) {
+                ForEach(ChartRange.allCases, id: \.self) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            if pts.count < 2 {
+                Text(tr("Not enough sessions in this range yet. Try a longer range.")).font(Typo.small).foregroundStyle(Brand.muted)
+            } else {
+                Chart(pts, id: \.timestamp) { p in
+                    let d = Date(timeIntervalSince1970: TimeInterval(p.timestamp) / 1000)
+                    if metric == .volume {
+                        BarMark(x: .value(tr("Date"), d, unit: .day), y: .value(metric.label, display(p.value)))
+                            .foregroundStyle(Brand.blue)
+                    } else {
+                        LineMark(x: .value(tr("Date"), d), y: .value(metric.label, display(p.value))).foregroundStyle(Brand.blue)
+                        PointMark(x: .value(tr("Date"), d), y: .value(metric.label, display(p.value))).foregroundStyle(Brand.blue)
+                    }
+                }
+                .chartYScale(domain: .automatic(includesZero: metric == .volume))
+                .chartYAxisLabel(metric.isWeight ? Units.label : tr("reps"))
+                .frame(height: 190)
+                let first = pts.first!.value, last = pts.last!.value
+                let pct = first > 0 ? Int(((last - first) / first * 100).rounded()) : 0
+                Text(tr("In this range: {0} → {1} ({2}{3}%)", text(first, metric), text(last, metric), pct >= 0 ? "+" : "", pct))
+                    .font(Typo.small).foregroundStyle(pct >= 0 ? Brand.up : Brand.down)
+            }
+        }
+    }
+
+    @ViewBuilder private func repMaxes(_ id: Int64) -> some View {
+        let rm = AdvancedCharts.repMaxes(model.completedSets, exerciseId: id, now: now)
+        if !rm.isEmpty {
+            Card {
+                Text(tr("Your rep maxes")).font(Typo.headline)
+                Text(tr("Estimated from your best set in the last 90 days.")).font(Typo.small).foregroundStyle(Brand.muted)
+                HStack(spacing: 0) {
+                    ForEach(rm, id: \.reps) { r in
+                        VStack(spacing: 2) {
+                            Text(tr("{0} RM", r.reps)).font(Typo.caps).foregroundStyle(Brand.muted)
+                            Text(Units.num(r.kg)).font(Typo.number(24)).foregroundStyle(Brand.ink)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+                Text(Units.label).font(Typo.small).foregroundStyle(Brand.muted).frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
+    }
+
+    private var weeklyMuscle: some View {
+        let pts = AdvancedCharts.weeklySets(model.completedSets, exercises: model.exercises, muscle: muscle, now: now)
+        return Card {
+            Text(tr("Weekly sets per muscle")).font(Typo.headline)
+            Picker(tr("Muscle"), selection: $muscle) {
+                ForEach(Muscle.allCases, id: \.self) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.menu)
+            Chart {
+                ForEach(pts, id: \.timestamp) { p in
+                    BarMark(x: .value(tr("Week"), Date(timeIntervalSince1970: TimeInterval(p.timestamp) / 1000), unit: .weekOfYear),
+                            y: .value(tr("Sets"), p.value))
+                        .foregroundStyle(p.value >= Double(stats.weeklyTarget) ? Brand.up : Brand.blue)
+                }
+                RuleMark(y: .value(tr("Target"), Double(stats.weeklyTarget)))
+                    .foregroundStyle(Brand.muted)
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4]))
+            }
+            .frame(height: 160)
+            Text(tr("Last 12 weeks. Dashed line: your target of about {0} sets a week.", stats.weeklyTarget))
+                .font(Typo.small).foregroundStyle(Brand.muted)
+        }
+    }
+
+    private var calendar: some View {
+        let cal = AdvancedCharts.calendar(model.completedSets, now: now)
+        let weeks = cal.days.count / 7
+        let total = cal.days.filter { $0 > 0 }.count
+        return Card {
+            Text(tr("Training calendar")).font(Typo.headline)
+            Text(tr("{0} training days in the last {1} weeks", total, weeks)).font(Typo.small).foregroundStyle(Brand.muted)
+            HStack(alignment: .top, spacing: 3) {
+                ForEach(0..<weeks, id: \.self) { w in
+                    VStack(spacing: 3) {
+                        ForEach(0..<7, id: \.self) { d in
+                            let v = cal.days[w * 7 + d]
+                            RoundedRectangle(cornerRadius: 3)
+                                .fill(v < 0 ? Color.clear : (v == 0 ? Brand.divider : Brand.blue.opacity(v > 1 ? 1 : 0.75)))
+                                .aspectRatio(1, contentMode: .fit)
+                        }
+                    }
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(tr("{0} training days in the last {1} weeks", total, weeks))
+            Text(tr("Columns are weeks, Monday at the top.")).font(Typo.small).foregroundStyle(Brand.muted)
         }
     }
 }

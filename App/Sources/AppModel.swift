@@ -76,6 +76,7 @@ final class AppModel {
         let d = store.data
         hasSampleWorkouts = store.hasSampleWorkouts
         routines = store.routines
+        completedSets = store.completedSets
         profile = d.profile
         account = d.account
         legal = d.legal
@@ -252,6 +253,8 @@ final class AppModel {
     // MARK: Your own programs (Pro)
 
     private(set) var routines: [Routine] = []
+    /// Every completed set (for Pro advanced charts).
+    private(set) var completedSets: [LoggedSet] = []
     /// nil on success, otherwise a message for the user.
     func saveRoutine(_ r: Routine) -> String? { let e = store.saveRoutine(r); refresh(); return e }
     func deleteRoutine(_ id: Int64) { store.deleteRoutine(id); refresh() }

@@ -339,6 +339,7 @@ struct ProFeature { let title: String; let blurb: String }
 
 var proFeatures: [ProFeature] { [
     ProFeature(title: tr("Your own programs"), blurb: tr("Build routines with your exercises, sets and reps, and start them in one tap.")),
+    ProFeature(title: tr("Advanced charts"), blurb: tr("Heaviest weight, most reps and volume for each lift, rep maxes, weekly sets per muscle and your training calendar.")),
     ProFeature(title: tr("Programs"), blurb: tr("4–8 week blocks with a planned lighter week and a test week.")),
     ProFeature(title: tr("Goals"), blurb: tr("\"Bench 100 kg by June\": know every week if you're on track.")),
     ProFeature(title: tr("Ask the coach"), blurb: tr("Plain-language answers from your own training logs.")),
