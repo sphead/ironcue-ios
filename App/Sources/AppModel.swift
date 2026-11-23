@@ -119,6 +119,8 @@ final class AppModel {
 
     func saveProfile(_ p: Profile) { store.saveProfile(p); refresh() }
     func toggleUnits() { store.toggleUnits(); refresh() }
+    /// After the in-app language changes: rebuild today's plan and clear the coach chat in the new language.
+    func languageChanged() { chat = []; chatSuggestions = CoachQA.starters; refresh() }
     func setSessionMinutes(_ m: Int?) { store.setSessionMinutes(m); refresh() }
 
     func giveFeedback(_ exerciseId: Int64, _ kind: FeedbackKind) {

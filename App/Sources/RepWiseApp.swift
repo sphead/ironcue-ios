@@ -6,8 +6,8 @@ struct RepWiseApp: App {
     @State private var model: AppModel
 
     init() {
-        // Follow the phone's language (English, French or Spanish) before anything builds text.
-        I18n.setFromSystem()
+        // The language setting (default: follow the phone) before anything builds text.
+        AppLanguage.apply(UserDefaults.standard.string(forKey: AppLanguage.key))
         _model = State(initialValue: AppModel())
     }
 
@@ -25,6 +25,9 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
     @State private var splashDone = false
     @AppStorage(AppTheme.key) private var theme = AppTheme.system.rawValue
+    @AppStorage(AppLanguage.key) private var language = AppLanguage.system.rawValue
+    /// Bumped after a language change so every screen is rebuilt with the new text.
+    @State private var textVersion = 0
 
     var body: some View {
         ZStack {
@@ -40,12 +43,19 @@ struct RootView: View {
                 SplashView().transition(.opacity)
             }
         }
+        .id(textVersion)
+        .environment(\.locale, language == AppLanguage.system.rawValue ? .autoupdatingCurrent : Locale(identifier: language))
         .animation(.easeOut(duration: 0.25), value: model.stage)
         .sheet(isPresented: Binding(get: { model.celebration != nil }, set: { if !$0 { model.celebration = nil } })) {
             if let c = model.celebration { CelebrationSheet(celebration: c) }
         }
         .onAppear { (AppTheme(rawValue: theme) ?? .system).apply() }
         .onChange(of: theme) { _, t in (AppTheme(rawValue: t) ?? .system).apply() }
+        .onChange(of: language) { _, l in
+            AppLanguage.apply(l)
+            model.languageChanged()
+            textVersion += 1
+        }
         .task {
             try? await Task.sleep(for: .milliseconds(700))
             withAnimation(.easeOut(duration: 0.3)) { splashDone = true }

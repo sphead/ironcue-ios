@@ -376,6 +376,7 @@ struct AccountView: View {
     @State private var showHealthCheck = false
     @AppStorage(AppTheme.key) private var theme = AppTheme.system.rawValue
     @State private var sampleMessage: String?
+    @AppStorage(AppLanguage.key) private var language = AppLanguage.system.rawValue
 
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
@@ -409,6 +410,10 @@ struct AccountView: View {
                     Text(tr("The live workout screen is always dark.")).font(Typo.small).foregroundStyle(Brand.muted)
                 }
                 .padding(.vertical, 4)
+                Picker(tr("Language"), selection: $language) {
+                    ForEach(AppLanguage.allCases) { Text($0.label).tag($0.rawValue) }
+                }
+                .pickerStyle(.menu)
                 if let p = model.profile {
                     NavigationLink {
                         ProfileForm(isOnboarding: false, initial: p)

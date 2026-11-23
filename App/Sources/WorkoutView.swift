@@ -78,7 +78,7 @@ private struct FocusWorkout: View {
                         }
                     }
                     focusArea
-                    overview
+                    overview.id(model.useLbs)
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
@@ -181,7 +181,8 @@ private struct FocusWorkout: View {
                 onHowTo: { if let n = model.exercise(f.exerciseId)?.name { howTo = HowToName(name: n) } },
                 onPlates: { platesFor = PlateWeight(kg: $0) }
             )
-            .id(f.id)
+            // Weights are stored in kg; a new id redraws the card in kg or lb as soon as the switch changes.
+            .id("\(f.id)-\(model.useLbs)")
         } else if !sets.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 Text(tr("All sets done")).font(Typo.number(34)).foregroundStyle(Focus.done)

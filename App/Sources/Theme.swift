@@ -266,3 +266,27 @@ enum BuildInfo {
         return !(url.lastPathComponent == "receipt" && FileManager.default.fileExists(atPath: url.path))
     }()
 }
+
+/// The language setting in Account: follow the phone, or English / French / Spanish whatever the phone uses.
+enum AppLanguage: String, CaseIterable, Identifiable {
+    case system, en, fr, es
+    static let key = "appLanguage"
+    var id: String { rawValue }
+
+    /// Language names stay in their own language so people can always find theirs.
+    var label: String {
+        switch self {
+        case .system: return tr("Follow phone")
+        case .en: return "English"
+        case .fr: return "Français"
+        case .es: return "Español"
+        }
+    }
+
+    static func apply(_ raw: String?) {
+        let choice = AppLanguage(rawValue: raw ?? "") ?? .system
+        if choice == .system { I18n.setFromSystem() } else { I18n.setLanguage(choice.rawValue) }
+    }
+
+    static var current: AppLanguage { AppLanguage(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .system }
+}
