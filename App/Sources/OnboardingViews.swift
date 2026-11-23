@@ -141,19 +141,31 @@ struct ConsentView: View {
 
 // MARK: - Step 3: Health check
 
+/// Step 3 of onboarding, and (with onSaved) the "Retake health check" screen opened from Account.
 struct HealthCheckView: View {
     @Environment(AppModel.self) private var model
+    /// Set when opened from Account: save in place and close instead of moving through onboarding.
+    var onSaved: (() -> Void)? = nil
     @State private var answers: [Bool?] = Array(repeating: nil, count: LegalText.healthQuestions.count)
     @State private var understood = false
     @State private var message: String?
+    @State private var prefilled = false
 
     private var anyYes: Bool { answers.contains(true) }
+    private var updating: Bool { onSaved != nil }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                StepHeader(step: 3, title: tr("Health check"))
-                Text(tr("Quick health check")).font(Typo.title).foregroundStyle(Brand.ink)
+                if !updating { StepHeader(step: 3, title: tr("Health check")) }
+                Text(updating ? tr("Update your health check") : tr("Quick health check")).font(Typo.title).foregroundStyle(Brand.ink)
+                if updating {
+                    // Answers are never stored, but a last result of "no doctor needed" means every answer was No.
+                    Text(model.legal.clearanceAdvised
+                         ? tr("Last time, RepWise recommended seeing a doctor. Answer again to update that.")
+                         : tr("Your last answers were all No. Change only what's different now."))
+                        .font(Typo.body).foregroundStyle(Brand.ink)
+                }
                 Text(tr("Answer honestly. Your answers aren't saved or sent anywhere; RepWise only remembers whether it recommended seeing a doctor."))
                     .font(Typo.body).foregroundStyle(Brand.muted)
 
@@ -181,15 +193,22 @@ struct HealthCheckView: View {
 
                 if let message { Text(message).font(Typo.small).foregroundStyle(Brand.down) }
 
-                PrimaryButton(title: tr("Continue")) {
+                PrimaryButton(title: updating ? tr("Save") : tr("Continue")) {
                     if answers.contains(where: { $0 == nil }) { message = tr("Please answer every question."); return }
                     if anyYes && !understood { message = tr("Please confirm you'll talk to a doctor."); return }
                     model.completeHealthCheck(clearanceAdvised: anyYes)
+                    onSaved?()
                 }
             }
             .padding(24)
         }
         .background(Brand.page)
+        .onAppear {
+            if updating && !prefilled && !model.legal.clearanceAdvised {
+                answers = Array(repeating: false, count: LegalText.healthQuestions.count)
+            }
+            prefilled = true
+        }
     }
 
     private func answerButton(_ t: String, selected: Bool, action: @escaping () -> Void) -> some View {

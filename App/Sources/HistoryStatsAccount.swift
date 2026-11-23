@@ -215,6 +215,7 @@ struct AccountView: View {
     @State private var confirmDelete = false
     @State private var doc: LegalDoc?
     @State private var showSafety = false
+    @State private var showHealthCheck = false
 
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
@@ -267,7 +268,7 @@ struct AccountView: View {
 
             Section(tr("Safety and legal")) {
                 Button { showSafety = true } label: { row(tr("When to stop"), tr("Warning signs during exercise")) }
-                Button { model.retakeHealthCheck() } label: { row(tr("Retake health check"), tr("Update your answers if your health has changed")) }
+                Button { showHealthCheck = true } label: { row(tr("Retake health check"), tr("Update your answers if your health has changed")) }
                 Button { doc = .terms } label: { row(tr("Terms of Use"), nil) }
                 Button { doc = .privacy } label: { row(tr("Privacy Policy"), nil) }
             }
@@ -290,6 +291,12 @@ struct AccountView: View {
         .navigationTitle(tr("Account"))
         .sheet(item: $doc) { LegalDocSheet(doc: $0) }
         .sheet(isPresented: $showSafety) { SafetySheet() }
+        .sheet(isPresented: $showHealthCheck) {
+            NavigationStack {
+                HealthCheckView(onSaved: { showHealthCheck = false })
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { showHealthCheck = false } } }
+            }
+        }
         .alert(tr("Sign out?"), isPresented: $confirmSignOut) {
             Button(tr("Cancel"), role: .cancel) {}
             Button(tr("Sign out")) { model.signOut() }
