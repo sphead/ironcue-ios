@@ -13,6 +13,7 @@ struct CoachView: View {
     @State private var showAccount = false
     @State private var showAsk = false
     @State private var showPro = false
+    @State private var editingRoutine: Routine?
 
     private var editable: Bool { model.active == nil }
     private var minutes: Int? { model.profile?.sessionMinutes }
@@ -23,7 +24,10 @@ struct CoachView: View {
                 header
                 if let p = model.plan {
                     ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 10) { messages(p) }
+                        LazyVStack(alignment: .leading, spacing: 10) {
+                            messages(p)
+                            if editable { programs }
+                        }
                             .padding(.horizontal, 16)
                             .padding(.vertical, 14)
                     }
@@ -50,6 +54,7 @@ struct CoachView: View {
             .navigationDestination(isPresented: $showPro) { ProView() }
         }
         .sheet(isPresented: $showAsk) { AskCoachSheet() }
+        .sheet(item: $editingRoutine) { RoutineEditor(initial: $0) }
         .sheet(isPresented: $showTime) {
             TimeSheet(current: minutes) { model.setSessionMinutes($0); showTime = false }
                 .presentationDetents([.medium])
@@ -163,6 +168,47 @@ struct CoachView: View {
             return tr("{0} Here's your first {1} day. Pick weights that feel challenging but leave 2–3 reps in the tank. I'll set the weights for you from next time. {2}", hello, day, time)
         }
         return tr("{0} Your {1} are {2}% recovered, so today is {3} day. {4}", hello, muscles, p.readinessPct, day, time)
+    }
+
+    // MARK: your own programs (Pro)
+
+    @ViewBuilder private var programs: some View {
+        if model.pro {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(tr("YOUR PROGRAMS")).font(Typo.caps).foregroundStyle(Brand.muted).padding(.top, 8)
+                ForEach(model.routines) { r in
+                    HStack(spacing: 10) {
+                        Button { editingRoutine = r } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(r.name).font(Typo.label).foregroundStyle(Brand.ink)
+                                Text(tr("{0} exercises · tap to edit", r.items.count)).font(Typo.small).foregroundStyle(Brand.muted)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        Button(tr("Start")) { model.startRoutine(r); goToWorkout() }
+                            .font(Typo.label)
+                            .buttonStyle(.borderedProminent)
+                    }
+                    .padding(14)
+                    .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+                }
+                Button { editingRoutine = Routine() } label: {
+                    Label(tr("New program"), systemImage: "plus").font(Typo.label)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.blueBorder, style: StrokeStyle(lineWidth: 1, dash: [5])))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Brand.blue)
+            }
+        } else {
+            LockedCard(title: tr("Your own programs"),
+                       blurb: tr("Build routines with your exercises, sets and reps, and start them in one tap.")) { showPro = true }
+                .padding(.top, 8)
+        }
     }
 
     private var quickReplies: some View {

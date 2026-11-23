@@ -39,3 +39,24 @@ final class ProTeaserTests: XCTestCase {
         XCTAssertTrue(t!.contains("forecast is ready"))
     }
 }
+
+final class RoutineTests: XCTestCase {
+    func testSaveValidateAndStart() {
+        let store = RepWiseStore(fileURL: nil, clock: { 1_795_000_000_000 })
+        store.saveProfile(Profile())
+        let squat = store.exercises.first { I18n.english($0.name) == "Back Squat" }!.id
+        XCTAssertNotNil(store.saveRoutine(Routine(name: "  ", items: [RoutineItem(exerciseId: squat)])))
+        XCTAssertNotNil(store.saveRoutine(Routine(name: "Legs", items: [])))
+        XCTAssertNil(store.saveRoutine(Routine(name: "Legs", items: [RoutineItem(exerciseId: squat, sets: 99, reps: 5)])))
+        let r = store.routines[0]
+        XCTAssertEqual(r.items[0].sets, 10)                 // clamped
+        let id = store.startRoutine(r)
+        XCTAssertNotNil(id)
+        let w = store.activeWorkout!
+        XCTAssertEqual(w.title, "Legs")
+        XCTAssertEqual(w.sets.count, 10)
+        XCTAssertTrue(w.sets.allSatisfy { $0.targetReps == 5 && $0.exerciseId == squat })
+        store.deleteRoutine(r.id)
+        XCTAssertTrue(store.routines.isEmpty)
+    }
+}

@@ -109,10 +109,12 @@ public struct AppData: Codable, Sendable {
     public var block: ProgramBlock?
     public var goals: [StrengthGoal] = []
     public var pro = false
+    /// Your own programs (Pro).
+    public var routines: [Routine] = []
     public init() {}
 
     enum CodingKeys: String, CodingKey {
-        case profile, workouts, feedback, account, signInSkipped, legal, nextId, customExercises, block, goals, pro
+        case profile, workouts, feedback, account, signInSkipped, legal, nextId, customExercises, block, goals, pro, routines
     }
 
     public init(from decoder: Decoder) throws {
@@ -128,6 +130,7 @@ public struct AppData: Codable, Sendable {
         block = try c.decodeIfPresent(ProgramBlock.self, forKey: .block)
         goals = try c.decodeIfPresent([StrengthGoal].self, forKey: .goals) ?? []
         pro = try c.decodeIfPresent(Bool.self, forKey: .pro) ?? false
+        routines = try c.decodeIfPresent([Routine].self, forKey: .routines) ?? []
     }
 }
 

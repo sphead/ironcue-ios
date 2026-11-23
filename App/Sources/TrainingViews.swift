@@ -857,3 +857,77 @@ struct EditSetSheet: View {
         .presentationDetents([.medium])
     }
 }
+
+// MARK: - Your own programs (Pro)
+
+struct RoutineEditor: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var routine: Routine
+    @State private var picking = false
+    @State private var error: String?
+    @State private var confirmDelete = false
+
+    init(initial: Routine) { _routine = State(initialValue: initial) }
+
+    private func name(_ id: Int64) -> String { model.exercise(id)?.name ?? tr("Exercise") }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section(tr("Name")) {
+                    TextField(tr("e.g. Push day"), text: $routine.name)
+                }
+                Section {
+                    ForEach(routine.items.indices, id: \.self) { i in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(name(routine.items[i].exerciseId)).font(Typo.label)
+                            Stepper(tr("{0} sets", routine.items[i].sets), value: $routine.items[i].sets, in: Routine.setRange)
+                            Stepper(tr("{0} reps", routine.items[i].reps), value: $routine.items[i].reps, in: Routine.repRange)
+                        }
+                        .padding(.vertical, 4)
+                    }
+                    .onDelete { routine.items.remove(atOffsets: $0) }
+                    .onMove { routine.items.move(fromOffsets: $0, toOffset: $1) }
+                    if routine.items.count < Routine.maxItems {
+                        Button { picking = true } label: { Label(tr("Add exercise"), systemImage: "plus") }
+                    }
+                } header: {
+                    Text(tr("Exercises"))
+                } footer: {
+                    Text(tr("The coach fills in the weights from your history when you start."))
+                }
+                if let error {
+                    Text(error).font(Typo.small).foregroundStyle(Brand.down)
+                }
+                if routine.id != 0 {
+                    Section {
+                        Button(tr("Delete program"), role: .destructive) { confirmDelete = true }
+                    }
+                }
+            }
+            .navigationTitle(routine.id == 0 ? tr("New program") : tr("Edit program"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(tr("Save")) {
+                        if let e = model.saveRoutine(routine) { error = e } else { dismiss() }
+                    }
+                }
+            }
+            .sheet(isPresented: $picking) {
+                ExercisePicker(exercises: model.exercises, onPick: { ex in
+                    routine.items.append(RoutineItem(exerciseId: ex.id))
+                    picking = false
+                })
+            }
+            .alert(tr("Delete this program?"), isPresented: $confirmDelete) {
+                Button(tr("Cancel"), role: .cancel) {}
+                Button(tr("Delete"), role: .destructive) { model.deleteRoutine(routine.id); dismiss() }
+            } message: {
+                Text(tr("Workouts you already did with it stay in your history."))
+            }
+        }
+    }
+}

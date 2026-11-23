@@ -75,6 +75,7 @@ final class AppModel {
     private func refresh() {
         let d = store.data
         hasSampleWorkouts = store.hasSampleWorkouts
+        routines = store.routines
         profile = d.profile
         account = d.account
         legal = d.legal
@@ -247,6 +248,14 @@ final class AppModel {
     // MARK: Testing tools (test builds only, see BuildInfo)
 
     private(set) var hasSampleWorkouts = false
+
+    // MARK: Your own programs (Pro)
+
+    private(set) var routines: [Routine] = []
+    /// nil on success, otherwise a message for the user.
+    func saveRoutine(_ r: Routine) -> String? { let e = store.saveRoutine(r); refresh(); return e }
+    func deleteRoutine(_ id: Int64) { store.deleteRoutine(id); refresh() }
+    func startRoutine(_ r: Routine) { store.startRoutine(r); refresh() }
     @discardableResult func addSampleWorkouts() -> Int { let n = store.addSampleWorkouts(); refresh(); return n }
     func removeSampleWorkouts() { store.removeSampleWorkouts(); refresh() }
     func startBlock(weeks: Int) { store.startBlock(weeks: weeks); refresh() }
