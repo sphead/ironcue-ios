@@ -64,28 +64,68 @@ struct RootView: View {
 }
 
 /// Same look as the system launch screen (blue page + logo), then fades into the app.
+/// Matches the system launch screen pixel-for-pixel (LaunchBackground + LaunchLogo, centred on the full
+/// screen), then lifts and fades the logo so the hand-off into the app feels like one motion.
 struct SplashView: View {
+    @State private var lift = false
     var body: some View {
         ZStack {
-            Brand.blue.ignoresSafeArea()
-            VStack(spacing: 14) {
-                LogoMark(size: 96, inverted: true)
-                Text(tr("Ironcue")).font(Typo.jakarta(30, .heavy)).foregroundStyle(.white)
-            }
+            Color("LaunchBackground")
+            Image("LaunchLogo")
+                .scaleEffect(lift ? 1.12 : 1)
+                .offset(y: lift ? -28 : 0)
+                .opacity(lift ? 0 : 1)
         }
+        .ignoresSafeArea()
         .accessibilityHidden(true)
+        .task {
+            try? await Task.sleep(for: .milliseconds(380))
+            withAnimation(.easeOut(duration: 0.32)) { lift = true }
+        }
     }
 }
 
+/// The Ironcue mark: a hex plate with two rising chevrons (the "go up" cue). Same geometry as the
+/// app icon and splash (shared/brand/brand.py in the Android repo, 108-unit grid).
+/// `inverted` draws the bare white hex for use on brand blue; otherwise it's the blue icon tile.
 struct LogoMark: View {
     var size: CGFloat = 44
     var inverted = false
+
+    private static let sky = Color(red: 0x3B/255, green: 0x82/255, blue: 0xF6/255)
+    private static let deep = Color(red: 0x1D/255, green: 0x4E/255, blue: 0xD8/255)
+    private static let blue = Color(red: 0x25/255, green: 0x63/255, blue: 0xEB/255)
+    private static let pale = Color(red: 0x9D/255, green: 0xBB/255, blue: 0xFA/255)
+
     var body: some View {
-        Image(systemName: "dumbbell.fill")
-            .font(.system(size: size * 0.42, weight: .bold))
-            .foregroundStyle(inverted ? Brand.blue : .white)
-            .frame(width: size, height: size)
-            .background(inverted ? Color.white : Brand.blue, in: RoundedRectangle(cornerRadius: size * 0.28))
+        Canvas { ctx, sz in
+            let k = sz.width / 108
+            let s: CGFloat = inverted ? 1.0 : 0.8
+            func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: (54 + (x - 54) * s) * k, y: (54 + (y - 54) * s) * k) }
+            var hex = Path()
+            for i in 0..<6 {
+                let a = CGFloat(i) * .pi / 3
+                let p = pt(54 + 29 * sin(a), 54 - 29 * cos(a))
+                if i == 0 { hex.move(to: p) } else { hex.addLine(to: p) }
+            }
+            hex.closeSubpath()
+            func chevron(_ y: CGFloat) -> Path {
+                var c = Path(); c.move(to: pt(42, y + 12)); c.addLine(to: pt(54, y)); c.addLine(to: pt(66, y + 12)); return c
+            }
+            ctx.fill(hex, with: .color(.white))
+            ctx.stroke(hex, with: .color(.white), style: StrokeStyle(lineWidth: 6 * s * k, lineJoin: .round))
+            let line = StrokeStyle(lineWidth: 7 * s * k, lineCap: .round, lineJoin: .round)
+            ctx.stroke(chevron(40), with: .color(Self.pale), style: line)
+            ctx.stroke(chevron(54), with: .color(inverted ? Self.blue : Self.deep), style: line)
+        }
+        .frame(width: size, height: size)
+        .background {
+            if !inverted {
+                RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
+                    .fill(LinearGradient(colors: [Self.sky, Self.deep], startPoint: .topLeading, endPoint: .bottomTrailing))
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 
