@@ -10,7 +10,7 @@ jobs:
     name: Coach engine tests (Swift package)
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Swift version
         run: swift --version
       - name: Run tests
@@ -21,7 +21,7 @@ jobs:
     runs-on: macos-15
     needs: core-tests
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate Xcode project
@@ -40,7 +40,7 @@ jobs:
         run: |
           APP=build/Build/Products/Debug-iphonesimulator/RepWise.app
           ditto -c -k --keepParent "$APP" RepWise-simulator.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: RepWise-simulator
           path: RepWise-simulator.zip
@@ -50,7 +50,7 @@ jobs:
     runs-on: macos-15
     needs: core-tests
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate Xcode project
@@ -71,7 +71,7 @@ jobs:
           cp -R build/Build/Products/Release-iphoneos/RepWise.app Payload/
           zip -qry RepWise-unsigned.ipa Payload
           ls -lh RepWise-unsigned.ipa
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: RepWise-ipa
           path: RepWise-unsigned.ipa
