@@ -85,7 +85,10 @@ struct NotificationSettingsRows: View {
             toggle(tr("Check in after a break"), tr("If you haven't trained for {0} days", Notifier.comebackDays), \.comeback)
             toggle(tr("Rest timer alert"), tr("When your rest ends and Ironcue is in the background"), \.restDone)
         }
-        .task { permitted = await Notifier.permitted() || !(await isDenied()) }
+        .task {
+            let denied = await isDenied()
+            permitted = !denied
+        }
     }
 
     private func isDenied() async -> Bool {
