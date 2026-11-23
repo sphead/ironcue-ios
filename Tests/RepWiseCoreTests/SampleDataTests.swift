@@ -26,3 +26,16 @@ final class SampleDataTests: XCTestCase {
         XCTAssertLessThan(SampleData.weight(squat, week: 3), SampleData.weight(squat, week: 2))   // lighter week
     }
 }
+
+final class ProTeaserTests: XCTestCase {
+    func testSampleHistoryProducesForecastTeaser() {
+        let now: Int64 = 1_795_000_000_000
+        let store = RepWiseStore(fileURL: nil, clock: { now })
+        store.saveProfile(Profile())
+        XCTAssertNil(ProTeasers.forecast(store.stats()))
+        store.addSampleWorkouts()
+        let t = ProTeasers.forecast(store.stats())
+        XCTAssertNotNil(t)
+        XCTAssertTrue(t!.contains("forecast is ready"))
+    }
+}

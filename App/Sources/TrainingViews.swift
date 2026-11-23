@@ -1,4 +1,5 @@
 import SwiftUI
+import StoreKit
 import AVFoundation
 import RepWiseCore
 
@@ -337,6 +338,7 @@ struct ProBadge: View {
 struct ProFeature { let title: String; let blurb: String }
 
 var proFeatures: [ProFeature] { [
+    ProFeature(title: tr("Your own programs"), blurb: tr("Build routines with your exercises, sets and reps, and start them in one tap.")),
     ProFeature(title: tr("Programs"), blurb: tr("4–8 week blocks with a planned lighter week and a test week.")),
     ProFeature(title: tr("Goals"), blurb: tr("\"Bench 100 kg by June\": know every week if you're on track.")),
     ProFeature(title: tr("Ask the coach"), blurb: tr("Plain-language answers from your own training logs.")),
@@ -344,13 +346,37 @@ var proFeatures: [ProFeature] { [
     ProFeature(title: tr("Monthly recap"), blurb: tr("Your month in numbers: volume, records, biggest gains.")),
 ] }
 
+func monthName(_ date: Date = Date()) -> String { date.formatted(.dateTime.month(.wide)) }
+
 struct ProView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openURL) private var openURL
+    @State private var selectedId = Purchases.yearlyId
+    @State private var doc: LegalDoc?
+    @State private var buying = false
+
+    private var purchases: Purchases { model.purchases }
+    private var selected: Product? {
+        purchases.products.first { $0.id == selectedId } ?? purchases.products.first
+    }
+    private var teaser: String? {
+        ProTeasers.forecast(model.stats) ?? ProTeasers.recap(model.recap, month: monthName())
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text(model.pro ? tr("You have Pro") : tr("Train smarter with Pro")).font(Typo.title)
+                Text(model.pro ? tr("You have Pro") : tr("Train smarter with Pro")).font(Typo.title).foregroundStyle(Brand.ink)
+                if !model.pro, let teaser {
+                    HStack(spacing: 10) {
+                        Image(systemName: "lock.fill").foregroundStyle(Brand.blue)
+                        Text(teaser).font(Typo.body).foregroundStyle(Brand.blueInk)
+                    }
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Brand.blueSoft, in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.blueBorder))
+                }
                 Text(tr("Free always includes logging, your adaptive coach, warm-ups, plate calculator, history, streaks, records and data export."))
                     .font(Typo.body).foregroundStyle(Brand.muted)
                 ForEach(proFeatures, id: \.title) { f in
@@ -359,20 +385,97 @@ struct ProView: View {
                         Text(f.blurb).font(Typo.small).foregroundStyle(Brand.muted)
                     }
                 }
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(tr("Subscriptions aren't connected yet")).font(Typo.label).foregroundStyle(Brand.blueInk)
-                    Text(tr("App Store billing is added before launch. For testing, switch Pro on here. Nothing is charged."))
-                        .font(Typo.small).foregroundStyle(Brand.blueInk)
-                    Toggle(tr("Pro (testing)"), isOn: Binding(get: { model.pro }, set: { model.setPro($0) })).font(Typo.body)
+
+                if model.pro {
+                    Text(tr("Manage or cancel your subscription in your Apple Account settings.")).font(Typo.body).foregroundStyle(Brand.ink)
+                    SecondaryButton(title: tr("Manage subscription")) {
+                        if let url = URL(string: "https://apps.apple.com/account/subscriptions") { openURL(url) }
+                    }
+                } else {
+                    plans
                 }
-                .padding(14)
-                .background(Brand.blueSoft, in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.blueBorder))
+
+                if let m = purchases.message {
+                    Text(m).font(Typo.small).foregroundStyle(Brand.up)
+                        .task { try? await Task.sleep(for: .seconds(5)); purchases.message = nil }
+                }
+                Text(tr("Payment is charged to your Apple Account at confirmation of purchase. The subscription renews automatically unless you cancel at least 24 hours before the end of the current period. You can manage or cancel it any time in your Apple Account settings."))
+                    .font(Typo.small).foregroundStyle(Brand.muted)
+                HStack(spacing: 16) {
+                    Button(tr("Restore purchases")) { Task { await purchases.restore() } }
+                    Button(tr("Terms of Use")) { doc = .terms }
+                    Button(tr("Privacy Policy")) { doc = .privacy }
+                }
+                .font(Typo.label)
             }
             .padding(20)
         }
         .background(Brand.page)
         .navigationTitle(tr("RepWise Pro"))
+        .sheet(item: $doc) { LegalDocSheet(doc: $0) }
+        .task { if purchases.status != .ready { await purchases.load() } }
+    }
+
+    @ViewBuilder private var plans: some View {
+        switch purchases.status {
+        case .loading:
+            HStack(spacing: 8) { ProgressView(); Text(tr("Loading prices…")).font(Typo.body).foregroundStyle(Brand.muted) }
+        case .unavailable:
+            Text(tr("Subscriptions can't be bought right now. Check that you're signed in to the App Store, then try again."))
+                .font(Typo.body).foregroundStyle(Brand.muted)
+        case .ready:
+            let monthly = purchases.products.first { $0.id == Purchases.monthlyId }
+            ForEach(purchases.products, id: \.id) { p in
+                planRow(p, monthly: monthly)
+            }
+            if let p = selected {
+                let yearly = p.id == Purchases.yearlyId
+                let period = yearly ? tr("year") : tr("month")
+                let trial = purchases.trialDays[p.id]
+                PrimaryButton(title: trial.map { tr("Start {0}-day free trial", $0) } ?? tr("Subscribe"), enabled: !buying) {
+                    buying = true
+                    Task { await purchases.buy(p); buying = false }
+                }
+                Text(trial.map { tr("{0} days free, then {1} a {2}. Cancel anytime.", $0, p.displayPrice, period) }
+                     ?? tr("{0} a {1}. Cancel anytime.", p.displayPrice, period))
+                    .font(Typo.small).foregroundStyle(Brand.ink)
+            }
+        }
+    }
+
+    private func planRow(_ p: Product, monthly: Product?) -> some View {
+        let yearly = p.id == Purchases.yearlyId
+        let on = p.id == (selected?.id ?? "")
+        var detail = yearly ? tr("{0} a year", p.displayPrice) : tr("{0} a month", p.displayPrice)
+        var save = 0
+        if yearly {
+            let perMonth = (p.price / 12).formatted(p.priceFormatStyle)
+            detail += " · " + tr("{0} a month", perMonth)
+            if let m = monthly, m.price > 0 {
+                let ratio = NSDecimalNumber(decimal: p.price / (m.price * 12)).doubleValue
+                save = Int((1 - ratio) * 100)
+            }
+        }
+        return Button { selectedId = p.id } label: {
+            HStack(spacing: 12) {
+                Image(systemName: on ? "largecircle.fill.circle" : "circle").foregroundStyle(on ? Brand.blue : Brand.muted)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(yearly ? tr("Yearly") : tr("Monthly")).font(Typo.label).foregroundStyle(Brand.ink)
+                    Text(detail).font(Typo.small).foregroundStyle(Brand.muted)
+                }
+                Spacer()
+                if save >= 10 {
+                    Text(tr("Save {0}%", save)).font(Typo.caps).foregroundStyle(Brand.up)
+                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(Brand.up.opacity(0.15), in: Capsule())
+                }
+            }
+            .padding(14)
+            .background(on ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? Brand.blue : Brand.line, lineWidth: on ? 2 : 1))
+            .contentShape(RoundedRectangle(cornerRadius: 14))
+        }
+        .buttonStyle(.plain)
     }
 }
 

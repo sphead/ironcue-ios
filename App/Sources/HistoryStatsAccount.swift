@@ -74,7 +74,13 @@ struct StatsView: View {
                         GoalsCard()
                         if let r = model.recap { RecapCard(r: r) }
                     } else {
+                        // What Pro would show, using their own numbers where we have them.
+                        if let t = ProTeasers.forecast(s) {
+                            LockedCard(title: tr("Plateau forecast"), blurb: t) { showPro = true }
+                        }
                         LockedCard(title: tr("Programs and goals"), blurb: tr("4–8 week blocks and \"Bench 100 kg by June\" tracking.")) { showPro = true }
+                        LockedCard(title: tr("Monthly recap"),
+                                   blurb: ProTeasers.recap(model.recap, month: monthName()) ?? tr("Your month in numbers: volume, records, biggest gains.")) { showPro = true }
                     }
                     if let r = s.review { review(r) }
                     trend(s)
@@ -299,7 +305,7 @@ struct AccountView: View {
                         }
                     }
                     if let sampleMessage { Text(sampleMessage).font(Typo.small).foregroundStyle(Brand.up) }
-                    Toggle(tr("Pro (testing)"), isOn: Binding(get: { model.pro }, set: { model.setPro($0) })).font(Typo.body)
+                    Toggle(tr("Pro (testing)"), isOn: Binding(get: { model.testPro }, set: { model.setPro($0) })).font(Typo.body)
                 } header: {
                     Text(tr("Testing"))
                 } footer: {

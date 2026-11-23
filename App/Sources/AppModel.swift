@@ -46,7 +46,11 @@ final class AppModel {
     private(set) var stats = StatsState()
     var choices = SessionChoices() { didSet { if choices != oldValue { replan() } } }
 
-    private(set) var pro = false
+    /// Pro test switch (test builds only).
+    private(set) var testPro = false
+    let purchases = Purchases()
+    /// Pro is on with an active App Store subscription, or the test switch in a test build.
+    var pro: Bool { purchases.entitled || (BuildInfo.isTestBuild && testPro) }
     private(set) var blockStatus: BlockStatus?
     private(set) var goals: [GoalView] = []
     private(set) var streak: Streak?
@@ -79,7 +83,7 @@ final class AppModel {
         active = store.activeWorkout
         history = store.historyItems()
         stats = store.stats()
-        pro = d.pro
+        testPro = d.pro
         blockStatus = store.blockStatus
         goals = store.goalViews()
         streak = store.streak()
