@@ -13,23 +13,64 @@ extension Color {
     }
 }
 
-/// Light palette: Coach, History, Progress, Account, onboarding (same values as Android Theme.kt).
+extension Color {
+    /// A colour that follows the current light/dark appearance (the theme setting or the phone).
+    init(light: UInt32, dark: UInt32) {
+        self.init(UIColor { trait in
+            let hex = trait.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
+                           blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+        })
+    }
+}
+
+/// "Coach chat" palette: Coach, History, Progress, Account, onboarding (same values as Android Theme.kt).
 enum Brand {
     static let blue = Color(hex: 0x2563EB)
-    static let blueSoft = Color(hex: 0xEEF2FF)
-    static let blueBorder = Color(hex: 0xC7D2FE)
-    static let blueInk = Color(hex: 0x1E3A8A)
-    static let link = Color(hex: 0x1D4ED8)
-    static let page = Color(hex: 0xF4F6FA)
-    static let card = Color.white
-    static let line = Color(hex: 0xE5E8EF)
-    static let divider = Color(hex: 0xEEF0F4)
-    static let ink = Color(hex: 0x111827)
-    static let muted = Color(hex: 0x4B5563)
-    static let up = Color(hex: 0x15803D)
-    static let down = Color(hex: 0xB91C1C)
-    static let warnBg = Color(hex: 0xFEE2E2)
-    static let warnInk = Color(hex: 0x7F1D1D)
+    static let blueSoft = Color(light: 0xEEF2FF, dark: 0x1C2742)
+    static let blueBorder = Color(light: 0xC7D2FE, dark: 0x2E3D66)
+    static let blueInk = Color(light: 0x1E3A8A, dark: 0xC3D4FF)
+    static let link = Color(light: 0x1D4ED8, dark: 0x8AB4FF)
+    static let page = Color(light: 0xF4F6FA, dark: 0x101216)
+    static let card = Color(light: 0xFFFFFF, dark: 0x1A1D23)
+    static let line = Color(light: 0xE5E8EF, dark: 0x2D3139)
+    static let divider = Color(light: 0xEEF0F4, dark: 0x252830)
+    static let ink = Color(light: 0x111827, dark: 0xF2F3F5)
+    static let muted = Color(light: 0x4B5563, dark: 0xA3A7AF)
+    static let up = Color(light: 0x15803D, dark: 0x4ADE80)
+    static let down = Color(light: 0xB91C1C, dark: 0xF87171)
+    static let warnBg = Color(light: 0xFEE2E2, dark: 0x3A1D1D)
+    static let warnInk = Color(light: 0x7F1D1D, dark: 0xFCA5A5)
+}
+
+/// The appearance setting in Account. The live workout is always dark.
+enum AppTheme: String, CaseIterable, Identifiable {
+    case system, light, dark
+    static let key = "appTheme"
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .system: return tr("Follow phone")
+        case .light: return tr("Light")
+        case .dark: return tr("Dark")
+        }
+    }
+
+    private var style: UIUserInterfaceStyle {
+        switch self {
+        case .system: return .unspecified
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+
+    /// Applied on the window (not preferredColorScheme), so sheets follow and "Follow phone" reliably switches back.
+    func apply() {
+        for scene in UIApplication.shared.connectedScenes {
+            (scene as? UIWindowScene)?.windows.forEach { $0.overrideUserInterfaceStyle = style }
+        }
+    }
 }
 
 /// Dark "instrument panel" palette for the live workout.
@@ -214,4 +255,14 @@ func fmtDuration(_ seconds: Int) -> String {
 
 func dateText(_ ms: Int64, _ style: Date.FormatStyle = .dateTime.weekday(.abbreviated).month(.abbreviated).day()) -> String {
     Date(timeIntervalSince1970: TimeInterval(ms) / 1000).formatted(style)
+}
+
+/// Test builds (sideloaded or TestFlight) show the Testing tools; App Store installs never do.
+enum BuildInfo {
+    static let isTestBuild: Bool = {
+        guard let url = Bundle.main.appStoreReceiptURL else { return true }
+        // App Store installs carry a production receipt named "receipt"; TestFlight has "sandboxReceipt";
+        // a sideloaded app has none.
+        return !(url.lastPathComponent == "receipt" && FileManager.default.fileExists(atPath: url.path))
+    }()
 }

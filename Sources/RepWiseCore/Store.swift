@@ -62,6 +62,8 @@ public struct Workout: Codable, Hashable, Identifiable, Sendable {
     public var sets: [WorkoutSet] = []
     /// exerciseId → coach's note for this workout.
     public var notes: [Int64: String] = [:]
+    /// True for workouts made by "Add sample workouts" (testing); they can be removed in one go.
+    public var sample: Bool?
 
     /// Exercise blocks in order: (order, sets sorted by index).
     public var blocks: [(order: Int, sets: [WorkoutSet])] {
@@ -163,7 +165,7 @@ public struct HistoryItem: Identifiable, Sendable {
 
 /// All app data and every operation on it. Not thread-safe: use from the main actor.
 public final class RepWiseStore {
-    public private(set) var data: AppData
+    public internal(set) var data: AppData
     private let catalog: [ExerciseInfo]
     /// Built-in exercises plus your own.
     /// Built-in names are shown in the phone's language; your own exercises keep the name you gave them.
@@ -175,7 +177,7 @@ public final class RepWiseStore {
         } + data.customExercises
     }
     private let fileURL: URL?
-    private let clock: () -> Int64
+    let clock: () -> Int64
 
     public init(fileURL: URL?, clock: @escaping () -> Int64 = Clock.nowMs) {
         self.fileURL = fileURL
@@ -196,7 +198,7 @@ public final class RepWiseStore {
         return dir.appendingPathComponent("repwise.json")
     }
 
-    private func save() {
+    func save() {
         guard let url = fileURL else { return }
         if let raw = try? JSONEncoder().encode(data) {
             #if os(iOS)
@@ -207,7 +209,7 @@ public final class RepWiseStore {
         }
     }
 
-    private func newId() -> Int64 {
+    func newId() -> Int64 {
         defer { data.nextId += 1 }
         return data.nextId
     }

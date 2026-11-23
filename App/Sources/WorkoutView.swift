@@ -15,7 +15,7 @@ struct WorkoutView: View {
         }
         .toolbarBackground(model.active != nil ? Focus.bg : Brand.card, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
-        .toolbarColorScheme(model.active != nil ? .dark : .light, for: .tabBar)
+        .toolbarColorScheme(model.active != nil ? .dark : nil, for: .tabBar)
     }
 }
 

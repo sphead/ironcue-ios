@@ -16,9 +16,6 @@ struct RepWiseApp: App {
             RootView()
                 .environment(model)
                 .tint(Brand.blue)
-                // RepWise has one light design; only the live workout is dark (set locally there).
-                // Locking the window stops a phone in dark mode from mixing dark system parts into light screens.
-                .preferredColorScheme(.light)
         }
     }
 }
@@ -27,6 +24,7 @@ struct RepWiseApp: App {
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @State private var splashDone = false
+    @AppStorage(AppTheme.key) private var theme = AppTheme.system.rawValue
 
     var body: some View {
         ZStack {
@@ -46,6 +44,8 @@ struct RootView: View {
         .sheet(isPresented: Binding(get: { model.celebration != nil }, set: { if !$0 { model.celebration = nil } })) {
             if let c = model.celebration { CelebrationSheet(celebration: c) }
         }
+        .onAppear { (AppTheme(rawValue: theme) ?? .system).apply() }
+        .onChange(of: theme) { _, t in (AppTheme(rawValue: t) ?? .system).apply() }
         .task {
             try? await Task.sleep(for: .milliseconds(700))
             withAnimation(.easeOut(duration: 0.3)) { splashDone = true }

@@ -70,6 +70,7 @@ final class AppModel {
 
     private func refresh() {
         let d = store.data
+        hasSampleWorkouts = store.hasSampleWorkouts
         profile = d.profile
         account = d.account
         legal = d.legal
@@ -238,6 +239,12 @@ final class AppModel {
     // MARK: Pro, programs, goals
 
     func setPro(_ on: Bool) { store.setPro(on); refresh() }
+
+    // MARK: Testing tools (test builds only, see BuildInfo)
+
+    private(set) var hasSampleWorkouts = false
+    @discardableResult func addSampleWorkouts() -> Int { let n = store.addSampleWorkouts(); refresh(); return n }
+    func removeSampleWorkouts() { store.removeSampleWorkouts(); refresh() }
     func startBlock(weeks: Int) { store.startBlock(weeks: weeks); refresh() }
     func endBlock() { store.endBlock(); refresh() }
     /// target is in the unit the user sees.

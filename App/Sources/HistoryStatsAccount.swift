@@ -216,6 +216,8 @@ struct AccountView: View {
     @State private var doc: LegalDoc?
     @State private var showSafety = false
     @State private var showHealthCheck = false
+    @AppStorage(AppTheme.key) private var theme = AppTheme.system.rawValue
+    @State private var sampleMessage: String?
 
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
@@ -240,6 +242,15 @@ struct AccountView: View {
                     Spacer()
                     UnitSwitch(useLbs: model.useLbs) { model.toggleUnits() }
                 }
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(tr("Appearance"))
+                    Picker(tr("Appearance"), selection: $theme) {
+                        ForEach(AppTheme.allCases) { Text($0.label).tag($0.rawValue) }
+                    }
+                    .pickerStyle(.segmented)
+                    Text(tr("The live workout screen is always dark.")).font(Typo.small).foregroundStyle(Brand.muted)
+                }
+                .padding(.vertical, 4)
                 if let p = model.profile {
                     NavigationLink {
                         ProfileForm(isOnboarding: false, initial: p)
@@ -271,6 +282,29 @@ struct AccountView: View {
                 Button { showHealthCheck = true } label: { row(tr("Retake health check"), tr("Update your answers if your health has changed")) }
                 Button { doc = .terms } label: { row(tr("Terms of Use"), nil) }
                 Button { doc = .privacy } label: { row(tr("Privacy Policy"), nil) }
+            }
+
+            if BuildInfo.isTestBuild {
+                Section {
+                    Button {
+                        let n = model.addSampleWorkouts()
+                        sampleMessage = tr("Added {0} sample workouts over the last 8 weeks. See Progress and History.", n)
+                    } label: {
+                        row(model.hasSampleWorkouts ? tr("Replace sample workouts") : tr("Add sample workouts"),
+                            tr("8 weeks of past sessions to try the charts, records and forecasts"))
+                    }
+                    if model.hasSampleWorkouts {
+                        Button(role: .destructive) { model.removeSampleWorkouts(); sampleMessage = tr("Sample workouts removed.") } label: {
+                            row(tr("Remove sample workouts"), tr("Your own workouts are kept"))
+                        }
+                    }
+                    if let sampleMessage { Text(sampleMessage).font(Typo.small).foregroundStyle(Brand.up) }
+                    Toggle(tr("Pro (testing)"), isOn: Binding(get: { model.pro }, set: { model.setPro($0) })).font(Typo.body)
+                } header: {
+                    Text(tr("Testing"))
+                } footer: {
+                    Text(tr("Only in test builds; hidden in the store version. Logging your own workouts works as usual."))
+                }
             }
 
             Section(tr("Danger zone")) {

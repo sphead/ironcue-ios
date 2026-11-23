@@ -6,6 +6,7 @@ import RepWiseCore
 
 struct SignInView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.colorScheme) private var colorScheme
     @State private var doc: LegalDoc?
     @State private var error: String?
 
@@ -42,7 +43,7 @@ struct SignInView: View {
                         }
                     }
                 }
-                .signInWithAppleButtonStyle(.black)
+                .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
                 .frame(height: 54)
                 .clipShape(RoundedRectangle(cornerRadius: 14))
 
