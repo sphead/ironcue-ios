@@ -10,7 +10,7 @@ func exerciseClipName(_ englishName: String) -> String {
 }
 
 /// Looping, muted exercise demo if a clip is bundled; nothing otherwise.
-/// Clips are RepWise's own animations (shared/media/anim in the Android repo). Some also ship a front view (…_front).
+/// Clips are Ironcue's own animations (shared/media/anim in the Android repo). Some also ship a front view (…_front).
 struct ExerciseClip: View {
     let name: String
     @State private var front = false
@@ -293,7 +293,7 @@ struct ShareCardView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 LogoMark(size: 40, inverted: true)
-                Text(tr("RepWise")).font(Typo.jakarta(22, .heavy)).foregroundStyle(.white)
+                Text(tr("Ironcue")).font(Typo.jakarta(22, .heavy)).foregroundStyle(.white)
             }
             .padding(.bottom, 18)
             Text(summary.title).font(Typo.jakarta(32, .heavy)).foregroundStyle(.white).lineLimit(1)
@@ -313,7 +313,7 @@ struct ShareCardView: View {
                 .padding(.top, 8)
             }
             Spacer(minLength: 20)
-            Text(tr("Planned by my AI coach · RepWise")).font(Typo.jakarta(13)).foregroundStyle(.white.opacity(0.8))
+            Text(tr("Planned by my AI coach · Ironcue")).font(Typo.jakarta(13)).foregroundStyle(.white.opacity(0.8))
         }
         .padding(28)
         .frame(width: 360, height: 450, alignment: .topLeading)
@@ -365,7 +365,7 @@ struct ProView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(model.pro ? tr("You have Pro") : tr("RepWise Pro")).font(Typo.jakarta(30, .heavy)).foregroundStyle(Brand.ink)
+                    Text(model.pro ? tr("You have Pro") : tr("Ironcue Pro")).font(Typo.jakarta(30, .heavy)).foregroundStyle(Brand.ink)
                     Text(tr("Plans, charts and forecasts that grow with you.")).font(Typo.body).foregroundStyle(Brand.muted)
                 }
                 if !model.pro, let teaser {

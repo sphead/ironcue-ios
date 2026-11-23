@@ -15,7 +15,7 @@ struct SessionChoices: Equatable {
     }
 }
 
-private let restNotificationId = "repwise.rest"
+private let restNotificationId = "ironcue.rest"
 
 struct ChatLine: Identifiable, Equatable {
     let id = UUID()
@@ -290,7 +290,7 @@ final class AppModel {
     func exportCsvFile() -> URL? {
         let fmt = DateFormatter()
         fmt.dateFormat = "yyyy-MM-dd"
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("repwise-workouts-\(fmt.string(from: Date())).csv")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("ironcue-workouts-\(fmt.string(from: Date())).csv")
         do {
             try store.csv().write(to: url, atomically: true, encoding: .utf8)
             return url

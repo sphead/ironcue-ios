@@ -70,7 +70,7 @@ struct SplashView: View {
             Brand.blue.ignoresSafeArea()
             VStack(spacing: 14) {
                 LogoMark(size: 96, inverted: true)
-                Text(tr("RepWise")).font(Typo.jakarta(30, .heavy)).foregroundStyle(.white)
+                Text(tr("Ironcue")).font(Typo.jakarta(30, .heavy)).foregroundStyle(.white)
             }
         }
         .accessibilityHidden(true)
@@ -81,8 +81,8 @@ struct LogoMark: View {
     var size: CGFloat = 44
     var inverted = false
     var body: some View {
-        Text("R")
-            .font(Typo.jakarta(size * 0.5, .heavy))
+        Image(systemName: "dumbbell.fill")
+            .font(.system(size: size * 0.42, weight: .bold))
             .foregroundStyle(inverted ? Brand.blue : .white)
             .frame(width: size, height: size)
             .background(inverted ? Color.white : Brand.blue, in: RoundedRectangle(cornerRadius: size * 0.28))

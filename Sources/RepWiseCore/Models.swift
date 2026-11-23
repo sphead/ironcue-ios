@@ -1,4 +1,4 @@
-// RepWise coach engine: shared models.
+// Ironcue coach engine: shared models.
 // Swift port of the Android app's Kotlin engine (com.repwise.app.engine / model).
 // Keep behaviour identical: the same unit tests run on both platforms.
 

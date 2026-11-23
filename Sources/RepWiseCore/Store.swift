@@ -238,7 +238,7 @@ public final class RepWiseStore {
                 termsAccepted: data.legal.termsAccepted, healthDone: data.legal.healthDone, hasProfile: data.profile != nil)
     }
 
-    /// Removes every piece of personal data RepWise stores, including the account and consents.
+    /// Removes every piece of personal data Ironcue stores, including the account and consents.
     public func deleteAllData() {
         data = AppData()
         Units.lbs = false

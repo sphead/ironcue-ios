@@ -1,12 +1,12 @@
-# RepWise for iPhone (Swift / SwiftUI)
+# Ironcue for iPhone (Swift / SwiftUI)
 
-Native iOS version of RepWise. Same coach as the Android app, ported line by line to Swift, with the same
+Native iOS version of Ironcue. Same coach as the Android app, ported line by line to Swift, with the same
 screens: 4-step onboarding, chat-style Coach, dark focus-mode Workout, History, Progress and Account.
 
 ## New in v0.2 (same as Android v0.8)
 Warm-up sets, plate calculator, program blocks and goals (Pro), comeback after a break, ask the coach offline (Pro),
 weekly streaks, personal-record celebration with a share card, monthly recap (Pro), exercise how-tos, custom exercises,
-editing past workouts, CSV export, and a RepWise Pro screen with a testing switch (App Store billing comes before launch).
+editing past workouts, CSV export, and a Ironcue Pro screen with a testing switch (App Store billing comes before launch).
 
 ## What's inside
 
@@ -17,7 +17,7 @@ Sources/RepWiseCore/          ProgressionEngine, SessionPlanner, PersonalModel, 
 Tests/RepWiseCoreTests/       68 tests: the Android engine tests ported, plus model and data-store tests
 App/Sources/                  SwiftUI app (iOS 17+)
 App/Resources/                Fonts, app icon, launch logo, entitlements, privacy manifest
-project.yml                   XcodeGen spec → generates RepWise.xcodeproj
+project.yml                   XcodeGen spec → generates Ironcue.xcodeproj
 .github/workflows/ios.yml     GitHub Actions: tests + simulator build on a cloud Mac
 codemagic.yaml                Codemagic: tests + simulator build, and a TestFlight workflow
 legal/                        Terms, privacy, health & safety drafts (same as Android; need a lawyer)
@@ -44,20 +44,20 @@ legal/                        Terms, privacy, health & safety drafts (same as An
 ### Option A: GitHub Actions (free for public repos; private repos get free monthly macOS minutes)
 1. Create a GitHub repo and push this folder to it.
 2. Open the **Actions** tab → the **iOS** workflow runs on every push.
-3. It runs the 48 tests, then builds the app for the iOS Simulator and uploads `RepWise-simulator.zip`.
+3. It runs the 48 tests, then builds the app for the iOS Simulator and uploads `Ironcue-simulator.zip`.
 
 ### Option B: Codemagic
 1. Sign up at codemagic.io and add the repo.
-2. Run **RepWise iOS – tests + simulator build**.
+2. Run **Ironcue iOS – tests + simulator build**.
 
 ### On your iPhone (TestFlight)
 Needs an **Apple Developer Program** membership (US$99/year). Then:
-1. In App Store Connect, create the app with bundle ID `com.repwise.app` (change it in `project.yml` if taken)
+1. In App Store Connect, create the app with bundle ID `com.ironcue.app` (change it in `project.yml` if taken)
    and enable **Sign in with Apple** for that identifier.
-2. Create an App Store Connect API key and add it to Codemagic as `RepWise ASC Key`.
-3. Run **RepWise iOS – TestFlight**. The build appears in the TestFlight app on your iPhone.
+2. Create an App Store Connect API key and add it to Codemagic as `Ironcue ASC Key`.
+3. Run **Ironcue iOS – TestFlight**. The build appears in the TestFlight app on your iPhone.
 
-If you get a Mac later: `brew install xcodegen && xcodegen generate && open RepWise.xcodeproj`.
+If you get a Mac later: `brew install xcodegen && xcodegen generate && open Ironcue.xcodeproj`.
 
 ## Before the App Store
 

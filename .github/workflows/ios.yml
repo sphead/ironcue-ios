@@ -29,8 +29,8 @@ jobs:
       - name: Build for iOS Simulator
         run: |
           xcodebuild build \
-            -project RepWise.xcodeproj \
-            -scheme RepWise \
+            -project Ironcue.xcodeproj \
+            -scheme Ironcue \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO > build.log 2>&1 \
@@ -38,12 +38,12 @@ jobs:
           grep -E "warning:" build.log | sort -u | head -40 || true
       - name: Package simulator app
         run: |
-          APP=build/Build/Products/Debug-iphonesimulator/RepWise.app
-          ditto -c -k --keepParent "$APP" RepWise-simulator.zip
+          APP=build/Build/Products/Debug-iphonesimulator/Ironcue.app
+          ditto -c -k --keepParent "$APP" Ironcue-simulator.zip
       - uses: actions/upload-artifact@v6
         with:
-          name: RepWise-simulator
-          path: RepWise-simulator.zip
+          name: Ironcue-simulator
+          path: Ironcue-simulator.zip
 
   device-ipa:
     name: Unsigned .ipa for sideloading (Sideloadly / AltStore)
@@ -58,8 +58,8 @@ jobs:
       - name: Build for iPhone (unsigned)
         run: |
           xcodebuild build \
-            -project RepWise.xcodeproj \
-            -scheme RepWise \
+            -project Ironcue.xcodeproj \
+            -scheme Ironcue \
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
@@ -68,10 +68,10 @@ jobs:
       - name: Package .ipa
         run: |
           mkdir -p Payload
-          cp -R build/Build/Products/Release-iphoneos/RepWise.app Payload/
-          zip -qry RepWise-unsigned.ipa Payload
-          ls -lh RepWise-unsigned.ipa
+          cp -R build/Build/Products/Release-iphoneos/Ironcue.app Payload/
+          zip -qry Ironcue-unsigned.ipa Payload
+          ls -lh Ironcue-unsigned.ipa
       - uses: actions/upload-artifact@v6
         with:
-          name: RepWise-ipa
-          path: RepWise-unsigned.ipa
+          name: Ironcue-ipa
+          path: Ironcue-unsigned.ipa

@@ -17,7 +17,7 @@ public enum I18n {
         }
     }
 
-    /// First of the user's preferred languages that RepWise supports, else English.
+    /// First of the user's preferred languages that Ironcue supports, else English.
     public static func setFromSystem() {
         let pick = Locale.preferredLanguages.lazy.map { String($0.prefix(2)).lowercased() }.first { supported.contains($0) }
         setLanguage(pick)

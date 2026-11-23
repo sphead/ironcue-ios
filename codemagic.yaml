@@ -2,7 +2,7 @@
 # Signing + TestFlight need an Apple Developer account ($99/yr) connected in Codemagic → Teams → Integrations.
 workflows:
   ios-test-build:
-    name: RepWise iOS – tests + simulator build
+    name: Ironcue iOS – tests + simulator build
     instance_type: mac_mini_m2
     max_build_duration: 30
     environment:
@@ -14,22 +14,22 @@ workflows:
         script: brew install xcodegen && xcodegen generate
       - name: Build (simulator, unsigned)
         script: |
-          xcodebuild build -project RepWise.xcodeproj -scheme RepWise \
+          xcodebuild build -project Ironcue.xcodeproj -scheme Ironcue \
             -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
     artifacts:
       - build/**/*.app
 
   ios-testflight:
-    name: RepWise iOS – TestFlight (needs Apple Developer account)
+    name: Ironcue iOS – TestFlight (needs Apple Developer account)
     instance_type: mac_mini_m2
     max_build_duration: 45
     integrations:
-      app_store_connect: RepWise ASC Key        # ← name of your App Store Connect API key in Codemagic
+      app_store_connect: Ironcue ASC Key        # ← name of your App Store Connect API key in Codemagic
     environment:
       xcode: latest
       ios_signing:
         distribution_type: app_store
-        bundle_identifier: com.repwise.app
+        bundle_identifier: com.ironcue.app
     scripts:
       - name: Generate project
         script: brew install xcodegen && xcodegen generate
@@ -37,7 +37,7 @@ workflows:
         script: xcode-project use-profiles
       - name: Build IPA
         script: |
-          xcode-project build-ipa --project RepWise.xcodeproj --scheme RepWise \
+          xcode-project build-ipa --project Ironcue.xcodeproj --scheme Ironcue \
             --archive-flags="-destination 'generic/platform=iOS'"
     artifacts:
       - build/ios/ipa/*.ipa

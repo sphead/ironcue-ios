@@ -2,14 +2,14 @@ import Foundation
 import StoreKit
 import RepWiseCore
 
-/// RepWise Pro on the App Store: two auto-renewing subscriptions in one group ("RepWise Pro"),
-/// com.repwise.app.pro.monthly and com.repwise.app.pro.yearly, each with a 7-day free-trial introductory offer.
+/// Ironcue Pro on the App Store: two auto-renewing subscriptions in one group ("Ironcue Pro"),
+/// com.ironcue.app.pro.monthly and com.ironcue.app.pro.yearly, each with a 7-day free-trial introductory offer.
 /// Set them up in App Store Connect > Subscriptions; prices and regional prices come from there.
 @MainActor
 @Observable
 final class Purchases {
-    static let monthlyId = "com.repwise.app.pro.monthly"
-    static let yearlyId = "com.repwise.app.pro.yearly"
+    static let monthlyId = "com.ironcue.app.pro.monthly"
+    static let yearlyId = "com.ironcue.app.pro.yearly"
 
     enum Status { case loading, ready, unavailable }
 
@@ -75,7 +75,7 @@ final class Purchases {
         do {
             try await AppStore.sync()
             await refreshEntitlement()
-            message = entitled ? tr("Pro restored on this iPhone.") : tr("No RepWise Pro subscription found for this Apple Account.")
+            message = entitled ? tr("Pro restored on this iPhone.") : tr("No Ironcue Pro subscription found for this Apple Account.")
         } catch {
             message = tr("Couldn't reach the App Store. Check your connection and try again.")
         }

@@ -421,7 +421,7 @@ struct AccountView: View {
                         row(tr("Training settings"), tr("Goal, experience, days, equipment, about you"))
                     }
                 }
-                NavigationLink { ProView() } label: { row(tr("RepWise Pro"), tr("Programs, goals, ask the coach, forecasts")) }
+                NavigationLink { ProView() } label: { row(tr("Ironcue Pro"), tr("Programs, goals, ask the coach, forecasts")) }
             }
 
             Section(tr("Your data")) {
@@ -474,13 +474,13 @@ struct AccountView: View {
                 Button(role: .destructive) { confirmDelete = true } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(tr("Delete account and all data")).font(Typo.label)
-                        Text(tr("Permanently erases everything RepWise stores and signs you out")).font(Typo.small)
+                        Text(tr("Permanently erases everything Ironcue stores and signs you out")).font(Typo.small)
                     }
                 }
             }
 
             Section {
-                Text(tr("RepWise {0} · Not medical advice", version)).font(Typo.small).foregroundStyle(Brand.muted)
+                Text(tr("Ironcue {0} · Not medical advice", version)).font(Typo.small).foregroundStyle(Brand.muted)
                     .frame(maxWidth: .infinity)
             }
             .listRowBackground(Color.clear)

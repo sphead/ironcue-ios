@@ -158,8 +158,8 @@ struct CoachView: View {
         }
         let day = p.day.label.lowercased()
         let firstSessionNotes = [
-            tr("First session: weights are estimated from people with your build and experience, set light on purpose. RepWise calibrates from what you log."),
-            tr("First session: choose weights that leave 2–3 reps in the tank. RepWise calibrates from what you log."),
+            tr("First session: weights are estimated from people with your build and experience, set light on purpose. Ironcue calibrates from what you log."),
+            tr("First session: choose weights that leave 2–3 reps in the tank. Ironcue calibrates from what you log."),
         ]
         if let n = p.notes.first, firstSessionNotes.contains(n) {
             if p.items.contains(where: { ($0.sets.first?.weightKg ?? 0) > 0 }) {
@@ -439,7 +439,7 @@ struct AvoidSheet: View {
                         }
                     }
                 } footer: {
-                    Text(tr("For today only: exercises that load these areas are left out. Nothing is saved. RepWise can't assess pain; if it's sharp, sudden, spreading or doesn't go away, see a health professional."))
+                    Text(tr("For today only: exercises that load these areas are left out. Nothing is saved. Ironcue can't assess pain; if it's sharp, sudden, spreading or doesn't go away, see a health professional."))
                 }
             }
             .navigationTitle(tr("Avoid an area today"))

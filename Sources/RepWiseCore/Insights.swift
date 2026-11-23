@@ -241,7 +241,7 @@ public enum CoachQA {
         }
         if has("diet", "protein", "calorie", " eat", "food", "supplement", "creatine", "lose weight", "fat loss", "bulking", "cutting", "diète", "protéine", "calorie", "manger", "nutrition", "perdre du poids", "dieta", "proteína", "comer", "adelgazar") {
             return CoachAnswer(
-                tr("RepWise coaches your training, not your diet. Steady sleep and eating enough protein help recovery, ") +
+                tr("Ironcue coaches your training, not your diet. Steady sleep and eating enough protein help recovery, ") +
                     tr("but for a personal nutrition plan talk to a registered dietitian or your doctor."))
         }
         if has("stuck", "plateau", "stall", "not progress", "no progress", "stagne", "bloqué", "plafonne", "estancad", "meseta") {

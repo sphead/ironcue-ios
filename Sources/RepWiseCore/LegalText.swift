@@ -13,28 +13,28 @@ public enum LegalText {
     public static let privacyURL = "[PUBLIC PRIVACY POLICY URL]"
 
     public static var healthSafetySummary: [(title: String, body: String)] { [
-        (tr("RepWise is not medical advice."), tr("It's a training log and workout planner. It doesn't diagnose, treat or prevent any condition, and it doesn't replace a doctor, physiotherapist or qualified coach.")),
+        (tr("Ironcue is not medical advice."), tr("It's a training log and workout planner. It doesn't diagnose, treat or prevent any condition, and it doesn't replace a doctor, physiotherapist or qualified coach.")),
         (tr("Check with a doctor first."), tr("Talk to a doctor before starting or changing an exercise program, especially if you have a heart, lung, joint or other health condition, take medication, are pregnant or recently gave birth, have had surgery or an injury, or haven't exercised in a long time.")),
         (tr("Weights are suggestions, not instructions."), tr("The coach's numbers are estimates from your logs and from general data about other people. They can be wrong. You decide what's safe for you. Start lighter if unsure.")),
         (tr("Lifting has real risks."), tr("Strength training can cause injury, including strains, joint injury, fractures, and in rare cases serious or fatal events. Use good technique, a safe space, proper equipment, and safety arms or a spotter for heavy barbell lifts.")),
         (tr("Stop immediately if something feels wrong."), tr("Stop if you feel chest pain or pressure, dizziness, fainting, unusual shortness of breath, an irregular heartbeat, or sharp or worsening pain. In an emergency, call 911 (or your local emergency number).")),
-        (tr("RepWise can't assess pain or injuries."), tr("\"Avoid an area today\" only leaves exercises out of one session; it is not treatment or a diagnosis. Pain that is sharp, sudden, spreading, or lasts more than a few days should be checked by a health professional.")),
+        (tr("Ironcue can't assess pain or injuries."), tr("\"Avoid an area today\" only leaves exercises out of one session; it is not treatment or a diagnosis. Pain that is sharp, sudden, spreading, or lasts more than a few days should be checked by a health professional.")),
     ] }
 
     static let termsEn = """
-RepWise Terms of Use (version \(version)). DRAFT, pending legal review.
+Ironcue Terms of Use (version \(version)). DRAFT, pending legal review.
 
-1. Who we are. RepWise is provided by \(owner) ("we"). Contact: \(contact).
+1. Who we are. Ironcue is provided by \(owner) ("we"). Contact: \(contact).
 
-2. Eligibility. You must be at least \(minAge) years old to use RepWise.
+2. Eligibility. You must be at least \(minAge) years old to use Ironcue.
 
-3. What RepWise is. RepWise is a workout log and planner that suggests exercises, sets, repetitions and weights based on the information you enter. It is provided for general fitness and informational purposes only. It is not a medical device and does not provide medical, physiotherapy or nutritional advice, diagnosis or treatment.
+3. What Ironcue is. Ironcue is a workout log and planner that suggests exercises, sets, repetitions and weights based on the information you enter. It is provided for general fitness and informational purposes only. It is not a medical device and does not provide medical, physiotherapy or nutritional advice, diagnosis or treatment.
 
 4. Your responsibility. You are responsible for deciding whether, how and how much to exercise. Consult a physician before starting or changing any exercise program. Suggestions in the app are estimates that may be inaccurate for you; use your own judgment, start conservatively, use proper technique and safety equipment, and stop if you feel pain or unwell.
 
-5. Risks. Physical exercise, including strength training, carries inherent risks of injury, illness and, in rare cases, death. By using RepWise, you acknowledge these risks and choose to exercise voluntarily.
+5. Risks. Physical exercise, including strength training, carries inherent risks of injury, illness and, in rare cases, death. By using Ironcue, you acknowledge these risks and choose to exercise voluntarily.
 
-6. Limitation of liability. To the maximum extent permitted by applicable law, RepWise is provided "as is" without warranties of any kind, and we are not liable for indirect, incidental or consequential damages arising from your use of the app. Nothing in these terms excludes or limits liability that cannot be excluded or limited under applicable law (including, in Québec, liability for bodily or moral injury caused to another, and the rights of consumers under the Consumer Protection Act).
+6. Limitation of liability. To the maximum extent permitted by applicable law, Ironcue is provided "as is" without warranties of any kind, and we are not liable for indirect, incidental or consequential damages arising from your use of the app. Nothing in these terms excludes or limits liability that cannot be excluded or limited under applicable law (including, in Québec, liability for bodily or moral injury caused to another, and the rights of consumers under the Consumer Protection Act).
 
 7. Your data. How we handle your information is described in the Privacy Policy.
 
@@ -44,28 +44,28 @@ RepWise Terms of Use (version \(version)). DRAFT, pending legal review.
 """
 
     static let privacyEn = """
-RepWise Privacy Policy (version \(version)). DRAFT, pending legal review.
+Ironcue Privacy Policy (version \(version)). DRAFT, pending legal review.
 
 Who is responsible: \(owner), contact \(contact) (person in charge of the protection of personal information).
 
-What RepWise stores, and where. Everything you enter stays on your phone, in the app's private storage:
+What Ironcue stores, and where. Everything you enter stays on your phone, in the app's private storage:
 - Your training profile (goal, experience, training days, equipment, units, and optionally sex, age and bodyweight).
 - Your workouts, sets, repetitions, weights and effort ratings.
 - Your "too heavy / too light" feedback on suggested weights.
 Body areas you choose to avoid for a session are kept only in memory for that session and are never saved.
 - Whether you completed the health check and accepted these terms (not your individual answers).
 
-We do not run servers for RepWise, do not sell your data, do not show ads, and do not use analytics or tracking SDKs.
+We do not run servers for Ironcue, do not sell your data, do not show ads, and do not use analytics or tracking SDKs.
 
 Sign in with Apple (optional). If you sign in with Apple, Apple shares a user identifier and, if you choose, your name and email address (which may be a private relay address). The app stores them on your phone to show which account is signed in. Apple's own privacy policy applies to your Apple Account.
 
 On-device estimates. Starting-weight suggestions are calculated on your phone by a small model built from public, anonymous powerlifting competition results (OpenPowerlifting). Your data is not sent anywhere to do this.
 
-Your choices and rights. You can view and change your information in Settings. You can delete everything RepWise stores at any time with Settings → Delete all my data, which also signs you out. Uninstalling the app also removes it. You can download a copy of your workouts at any time with Account → Export my workouts (CSV). Workout summary images are created and shared only when you tap Share, and go only to the app you choose. You may contact us at \(contact) to exercise your rights of access, correction or deletion under applicable law (including Québec's Act respecting the protection of personal information in the private sector).
+Your choices and rights. You can view and change your information in Settings. You can delete everything Ironcue stores at any time with Settings → Delete all my data, which also signs you out. Uninstalling the app also removes it. You can download a copy of your workouts at any time with Account → Export my workouts (CSV). Workout summary images are created and shared only when you tap Share, and go only to the app you choose. You may contact us at \(contact) to exercise your rights of access, correction or deletion under applicable law (including Québec's Act respecting the protection of personal information in the private sector).
 
 Security. Data is kept in the app's private storage, which other apps cannot read. iCloud or computer backups you enable may include app data, under Apple's terms.
 
-Children. RepWise is not intended for anyone under \(minAge).
+Children. Ironcue is not intended for anyone under \(minAge).
 
 Changes. We'll update this policy if our practices change (for example, if cloud backup is added) and ask you to review it in the app.
 """

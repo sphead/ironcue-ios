@@ -28,5 +28,5 @@ This is a practical checklist, not legal advice. Items marked ⚖️ need a lawy
 - Account → Delete account and all data (in-app deletion), Terms, Privacy, When to stop, Retake health check.
 
 ## Don't
-- Don't market RepWise as treating, preventing or rehabilitating injuries or conditions (that drifts toward a medical device).
+- Don't market Ironcue as treating, preventing or rehabilitating injuries or conditions (that drifts toward a medical device).
 - Don't add nutrition/medical advice, minors, or Health Connect without revisiting the policies above.

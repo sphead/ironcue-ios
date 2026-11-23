@@ -16,7 +16,7 @@ struct SignInView: View {
                 StepHeader(step: 1, title: tr("Sign in"))
                 HStack(spacing: 12) {
                     LogoMark(size: 56)
-                    Text(tr("RepWise")).font(Typo.jakarta(32, .heavy)).foregroundStyle(Brand.ink)
+                    Text(tr("Ironcue")).font(Typo.jakarta(32, .heavy)).foregroundStyle(Brand.ink)
                 }
                 Text(tr("A coach in your pocket that sets every weight, rep and rest for you, and adapts to how you actually lift."))
                     .font(Typo.jakarta(17, .regular, relativeTo: .title3))
@@ -163,11 +163,11 @@ struct HealthCheckView: View {
                 if updating {
                     // Answers are never stored, but a last result of "no doctor needed" means every answer was No.
                     Text(model.legal.clearanceAdvised
-                         ? tr("Last time, RepWise recommended seeing a doctor. Answer again to update that.")
+                         ? tr("Last time, Ironcue recommended seeing a doctor. Answer again to update that.")
                          : tr("Your last answers were all No. Change only what's different now."))
                         .font(Typo.body).foregroundStyle(Brand.ink)
                 }
-                Text(tr("Answer honestly. Your answers aren't saved or sent anywhere; RepWise only remembers whether it recommended seeing a doctor."))
+                Text(tr("Answer honestly. Your answers aren't saved or sent anywhere; Ironcue only remembers whether it recommended seeing a doctor."))
                     .font(Typo.body).foregroundStyle(Brand.muted)
 
                 ForEach(LegalText.healthQuestions.indices, id: \.self) { i in
@@ -373,7 +373,7 @@ struct ProfileForm: View {
         } else if let a = Int(ageText), (LegalText.minAge...99).contains(a) {
             out.age = a
         } else {
-            error = tr("RepWise is for adults 18 and over. Enter an age from 18 to 99, or leave it blank.")
+            error = tr("Ironcue is for adults 18 and over. Enter an age from 18 to 99, or leave it blank.")
             return
         }
         Units.lbs = out.useLbs
@@ -415,7 +415,7 @@ struct SafetySheet: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 16) {
                 Text(LegalText.stopSigns).font(Typo.body)
-                Text(tr("Use safety arms, pins or a spotter on heavy barbell lifts. Weights in RepWise are suggestions; you decide what's safe. RepWise is not medical advice."))
+                Text(tr("Use safety arms, pins or a spotter on heavy barbell lifts. Weights in Ironcue are suggestions; you decide what's safe. Ironcue is not medical advice."))
                     .font(Typo.body).foregroundStyle(Brand.muted)
                 Spacer()
                 PrimaryButton(title: tr("Got it")) { dismiss() }
