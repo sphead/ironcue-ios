@@ -340,7 +340,7 @@ func monthName(_ date: Date = Date()) -> String { date.formatted(.dateTime.month
 /// Short benefit lines for the Pro screen (same on Android).
 var proBenefits: [String] { [
     tr("Advanced charts and rep maxes"),
-    tr("Your own programs and training blocks"),
+    tr("Training blocks with lighter and test weeks"),
     tr("Goals and plateau forecasts"),
     tr("Monthly recap"),
     tr("Ask the coach about your training"),
@@ -848,7 +848,7 @@ struct EditSetSheet: View {
     }
 }
 
-// MARK: - Your own programs (Pro)
+// MARK: - Your own programs (free)
 
 struct RoutineEditor: View {
     @Environment(AppModel.self) private var model

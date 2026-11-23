@@ -1,7 +1,8 @@
 import Foundation
 
-/// "Your own programs" (Pro): routines you build from any exercises, with your own sets and reps.
-/// Starting one creates a normal workout; the coach still fills in the weights from your history.
+/// "Your own programs" (free): routines you build from any exercises, with your own sets and reps.
+/// Starting one creates a normal workout; the coach fills in the weights from your history and re-fits
+/// them to the reps you chose, so they keep moving as you get stronger.
 /// Same rules as Android Routines.kt.
 public struct RoutineItem: Codable, Hashable, Sendable {
     public var exerciseId: Int64
@@ -27,6 +28,14 @@ public struct Routine: Codable, Hashable, Identifiable, Sendable {
     public static let maxItems = 12
     public static let setRange = 1...10
     public static let repRange = 1...50
+
+    /// The coach's weight is for its own rep target; re-fit it to the reps in the program using the
+    /// same estimated-max rule as the rest of the app (heavier for fewer reps, lighter for more).
+    public static func weightForReps(_ weightKg: Double?, coachReps: Int?, programReps: Int, stepKg: Double) -> Double? {
+        guard let w = weightKg, w > 0, let c = coachReps, c > 0, c != programReps else { return weightKg }
+        let max = w * (1 + Double(c) / 30)
+        return ProgressionEngine.roundTo(max / (1 + Double(programReps) / 30), stepKg)
+    }
 }
 
 extension RepWiseStore {
@@ -66,12 +75,14 @@ extension RepWiseStore {
         guard activeWorkout == nil, !r.items.isEmpty else { return activeWorkout?.id }
         let id = startEmpty()
         if let i = data.workouts.firstIndex(where: { $0.id == id }) { data.workouts[i].title = r.name }
-        for item in r.items where exercise(item.exerciseId) != nil {
+        for item in r.items {
+            guard let ex = exercise(item.exerciseId) else { continue }
             addExercise(item.exerciseId)
             guard let wi = data.workouts.firstIndex(where: { $0.id == id }),
                   let order = data.workouts[wi].sets.map(\.order).max() else { continue }
             let template = data.workouts[wi].sets.filter { $0.order == order }.min { $0.index < $1.index }
-            let weight = template?.targetWeightKg
+            let weight = Routine.weightForReps(template?.targetWeightKg, coachReps: template?.targetReps, programReps: item.reps,
+                                               stepKg: ProgressionEngine.stepOf(ex))
             data.workouts[wi].sets.removeAll { $0.order == order }
             for k in 0..<item.sets {
                 data.workouts[wi].sets.append(WorkoutSet(

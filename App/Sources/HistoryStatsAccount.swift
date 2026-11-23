@@ -78,7 +78,7 @@ struct StatsView: View {
                         if let t = ProTeasers.forecast(s) {
                             LockedCard(title: tr("Plateau forecast"), blurb: t) { showPro = true }
                         }
-                        LockedCard(title: tr("Programs and goals"), blurb: tr("4–8 week blocks and \"Bench 100 kg by June\" tracking.")) { showPro = true }
+                        LockedCard(title: tr("Training blocks and goals"), blurb: tr("4–8 week blocks and \"Bench 100 kg by June\" tracking.")) { showPro = true }
                         LockedCard(title: tr("Monthly recap"),
                                    blurb: ProTeasers.recap(model.recap, month: monthName()) ?? tr("Your month in numbers: volume, records, biggest gains.")) { showPro = true }
                     }
@@ -422,7 +422,7 @@ struct AccountView: View {
                         row(tr("Training settings"), tr("Goal, experience, days, equipment, about you"))
                     }
                 }
-                NavigationLink { ProView() } label: { row(tr("Ironcue Pro"), tr("Programs, goals, ask the coach, forecasts")) }
+                NavigationLink { ProView() } label: { row(tr("Ironcue Pro"), tr("Training blocks, goals, ask the coach, forecasts")) }
             }
 
             Section(tr("Notifications")) { NotificationSettingsRows() }

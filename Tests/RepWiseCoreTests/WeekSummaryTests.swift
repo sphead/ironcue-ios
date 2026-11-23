@@ -40,3 +40,12 @@ final class WeekSummaryTests: XCTestCase {
         XCTAssertEqual(WeekGoal.weekStart(now, timeZone: utc), monday)
     }
 }
+
+final class ProgramWeightTests: XCTestCase {
+    func testProgramWeightsFollowTheirReps() {
+        XCTAssertEqual(Routine.weightForReps(100, coachReps: 8, programReps: 8, stepKg: 2.5), 100)
+        XCTAssertEqual(Routine.weightForReps(100, coachReps: 10, programReps: 5, stepKg: 2.5), 115)
+        XCTAssertEqual(Routine.weightForReps(100, coachReps: 5, programReps: 12, stepKg: 2.5), 82.5)
+        XCTAssertNil(Routine.weightForReps(nil, coachReps: 8, programReps: 5, stepKg: 2.5))
+    }
+}

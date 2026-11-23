@@ -252,7 +252,7 @@ final class AppModel {
 
     private(set) var hasSampleWorkouts = false
 
-    // MARK: Your own programs (Pro)
+    // MARK: Your own programs (free)
 
     private(set) var routines: [Routine] = []
     /// Every completed set (for Pro advanced charts).

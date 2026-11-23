@@ -166,44 +166,42 @@ struct CoachView: View {
         return tr("{0} Your {1} are {2}% recovered, so today is {3} day. {4}", hello, muscles, p.readinessPct, day, time)
     }
 
-    // MARK: your own programs (Pro)
+    // MARK: your own programs (free; the coach fills in and adjusts the weights)
 
     @ViewBuilder private var programs: some View {
-        if model.pro {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(tr("YOUR PROGRAMS")).font(Typo.caps).foregroundStyle(Brand.muted).padding(.top, 8)
-                ForEach(model.routines) { r in
-                    HStack(spacing: 10) {
-                        Button { editingRoutine = r } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(r.name).font(Typo.label).foregroundStyle(Brand.ink)
-                                Text(tr("{0} exercises · tap to edit", r.items.count)).font(Typo.small).foregroundStyle(Brand.muted)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        Button(tr("Start")) { model.startRoutine(r); goToWorkout() }
-                            .font(Typo.label)
-                            .buttonStyle(.borderedProminent)
-                    }
-                    .padding(14)
-                    .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
-                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
-                }
-                Button { editingRoutine = Routine() } label: {
-                    Label(tr("New program"), systemImage: "plus").font(Typo.label)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.blueBorder, style: StrokeStyle(lineWidth: 1, dash: [5])))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(Brand.blue)
+        VStack(alignment: .leading, spacing: 8) {
+            Text(tr("YOUR PROGRAMS")).font(Typo.caps).foregroundStyle(Brand.muted).padding(.top, 8)
+            if model.routines.isEmpty {
+                Text(tr("Build your own routine. The coach fills in the weights from your history and adjusts them as you get stronger."))
+                    .font(Typo.small).foregroundStyle(Brand.muted)
             }
-        } else {
-            LockedCard(title: tr("Your own programs"),
-                       blurb: tr("Build routines with your exercises, sets and reps, and start them in one tap.")) { showPro = true }
-                .padding(.top, 8)
+            ForEach(model.routines) { r in
+                HStack(spacing: 10) {
+                    Button { editingRoutine = r } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(r.name).font(Typo.label).foregroundStyle(Brand.ink)
+                            Text(tr("{0} exercises · tap to edit", r.items.count)).font(Typo.small).foregroundStyle(Brand.muted)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    Button(tr("Start")) { model.startRoutine(r); goToWorkout() }
+                        .font(Typo.label)
+                        .buttonStyle(.borderedProminent)
+                }
+                .padding(14)
+                .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+            }
+            Button { editingRoutine = Routine() } label: {
+                Label(tr("New program"), systemImage: "plus").font(Typo.label)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.blueBorder, style: StrokeStyle(lineWidth: 1, dash: [5])))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Brand.blue)
         }
     }
 
