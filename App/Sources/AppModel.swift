@@ -299,10 +299,23 @@ final class AppModel {
         }
     }
 
+    // MARK: weekly goal + reminders
+
+    /// Coach hero ring: workouts this week against the days per week the user picked.
+    var weekGoal: WeekGoal? {
+        guard let days = profile?.daysPerWeek else { return nil }
+        return WeekGoal.compute(completedSets, daysPerWeek: days, now: Int64(Date().timeIntervalSince1970 * 1000))
+    }
+
+    /// Re-plans reminders, the weekly recap and the comeback nudge from the latest workouts.
+    func refreshNotifications() {
+        Notifier.refresh(sets: completedSets, daysPerWeek: profile?.daysPerWeek)
+    }
+
     // MARK: rest-timer notification (so the phone can stay in your pocket)
 
     private func scheduleRestNotification() {
-        guard let end = restEndsAt else { return }
+        guard let end = restEndsAt, Notifier.settings.restDone else { return }
         let center = UNUserNotificationCenter.current()
         center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
             guard granted else { return }

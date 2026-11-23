@@ -28,6 +28,7 @@ struct RootView: View {
     @AppStorage(AppLanguage.key) private var language = AppLanguage.system.rawValue
     /// Bumped after a language change so every screen is rebuilt with the new text.
     @State private var textVersion = 0
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack {
@@ -50,6 +51,9 @@ struct RootView: View {
             if let c = model.celebration { CelebrationSheet(celebration: c) }
         }
         .onAppear { (AppTheme(rawValue: theme) ?? .system).apply() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { model.refreshNotifications() }
+        }
         .onChange(of: theme) { _, t in (AppTheme(rawValue: t) ?? .system).apply() }
         .onChange(of: language) { _, l in
             AppLanguage.apply(l)

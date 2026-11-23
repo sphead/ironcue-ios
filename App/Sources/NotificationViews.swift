@@ -1,0 +1,145 @@
+import SwiftUI
+import RepWiseCore
+import UserNotifications
+
+/// One-time Coach card: "Want a nudge on training days?"
+struct ReminderInviteCard: View {
+    @Environment(AppModel.self) private var model
+    let daysPerWeek: Int?
+    let onDone: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(tr("Want a nudge on training days?")).font(Typo.headline).foregroundStyle(Brand.blueInk)
+            Text(tr("I'll remind you at 6 pm on your training days, send a short recap on Sunday, and check in if you skip a few days. Change it any time in Account."))
+                .font(Typo.small).foregroundStyle(Brand.blueInk)
+            HStack(spacing: 8) {
+                Button(tr("Turn on")) {
+                    Task {
+                        let granted = await Notifier.requestPermission()
+                        var s = Notifier.settings
+                        s.reminders = granted; s.weeklyRecap = granted; s.comeback = granted
+                        s.days = Notifier.defaultDays(daysPerWeek); s.asked = true
+                        Notifier.settings = s
+                        model.refreshNotifications()
+                        onDone()
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                Button(tr("Not now")) {
+                    var s = Notifier.settings
+                    s.asked = true
+                    Notifier.settings = s
+                    onDone()
+                }
+                .buttonStyle(.borderless)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Brand.blueSoft, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.blueBorder))
+    }
+}
+
+/// Account → Notifications rows (inside a List section).
+struct NotificationSettingsRows: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openURL) private var openURL
+    @State private var s = Notifier.settings
+    @State private var permitted = true
+
+    var body: some View {
+        Group {
+            if !permitted && (s.reminders || s.weeklyRecap || s.comeback || s.restDone) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(tr("Notifications are turned off for Ironcue on this phone.")).font(Typo.small).foregroundStyle(Brand.down)
+                    Button(tr("Open phone settings")) {
+                        if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+                    }
+                }
+            }
+            toggle(tr("Training-day reminders"), tr("A nudge on the days you train"), \.reminders)
+            if s.reminders {
+                HStack(spacing: 6) {
+                    ForEach(1...7, id: \.self) { d in
+                        let on = s.days.contains(d)
+                        Button {
+                            if on { s.days.remove(d) } else { s.days.insert(d) }
+                            save()
+                        } label: {
+                            Text(dayLetter(d))
+                                .font(Typo.label)
+                                .foregroundStyle(on ? .white : Brand.blueInk)
+                                .frame(maxWidth: .infinity, minHeight: 36)
+                                .background(on ? Brand.blue : Brand.blueSoft, in: RoundedRectangle(cornerRadius: 10))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(dayName(d))
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                }
+                DatePicker(tr("Time"), selection: timeBinding, displayedComponents: .hourAndMinute)
+            }
+            toggle(tr("Weekly recap"), tr("Sunday evening: workouts, sets and how your week went"), \.weeklyRecap)
+            toggle(tr("Check in after a break"), tr("If you haven't trained for {0} days", Notifier.comebackDays), \.comeback)
+            toggle(tr("Rest timer alert"), tr("When your rest ends and Ironcue is in the background"), \.restDone)
+        }
+        .task { permitted = await Notifier.permitted() || !(await isDenied()) }
+    }
+
+    private func isDenied() async -> Bool {
+        await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
+    }
+
+    private func toggle(_ title: String, _ subtitle: String, _ key: WritableKeyPath<NotifySettings, Bool>) -> some View {
+        Toggle(isOn: Binding(
+            get: { s[keyPath: key] },
+            set: { on in
+                s[keyPath: key] = on
+                s.asked = true
+                save()
+                if on {
+                    Task {
+                        permitted = await Notifier.requestPermission()
+                        model.refreshNotifications()
+                    }
+                }
+            }
+        )) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(Typo.body).foregroundStyle(Brand.ink)
+                Text(subtitle).font(Typo.small).foregroundStyle(Brand.muted)
+            }
+        }
+    }
+
+    private var timeBinding: Binding<Date> {
+        Binding(
+            get: { Calendar.current.date(bySettingHour: s.hour, minute: s.minute, second: 0, of: Date()) ?? Date() },
+            set: { d in
+                let c = Calendar.current.dateComponents([.hour, .minute], from: d)
+                s.hour = c.hour ?? 18; s.minute = c.minute ?? 0
+                save()
+            }
+        )
+    }
+
+    private func save() {
+        Notifier.settings = s
+        model.refreshNotifications()
+    }
+
+    /// ISO day number (Monday = 1) → the phone's short weekday symbol.
+    private func dayLetter(_ d: Int) -> String {
+        let f = DateFormatter()
+        f.locale = Locale.current
+        return f.veryShortWeekdaySymbols[d % 7]
+    }
+
+    private func dayName(_ d: Int) -> String {
+        let f = DateFormatter()
+        f.locale = Locale.current
+        return f.weekdaySymbols[d % 7]
+    }
+}

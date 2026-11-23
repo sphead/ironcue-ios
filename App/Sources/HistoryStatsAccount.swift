@@ -83,6 +83,7 @@ struct StatsView: View {
                                    blurb: ProTeasers.recap(model.recap, month: monthName()) ?? tr("Your month in numbers: volume, records, biggest gains.")) { showPro = true }
                     }
                     if let r = s.review { review(r) }
+                    MuscleBalanceCard { showPro = true }
                     trend(s)
                     if model.pro {
                         AdvancedChartsCard(stats: s)
@@ -423,6 +424,8 @@ struct AccountView: View {
                 }
                 NavigationLink { ProView() } label: { row(tr("Ironcue Pro"), tr("Programs, goals, ask the coach, forecasts")) }
             }
+
+            Section(tr("Notifications")) { NotificationSettingsRows() }
 
             Section(tr("Your data")) {
                 if let url = csvURL {

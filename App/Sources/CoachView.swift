@@ -18,6 +18,8 @@ struct CoachView: View {
     private var editable: Bool { model.active == nil }
     private var minutes: Int? { model.profile?.sessionMinutes }
 
+    @State private var askReminders = !Notifier.settings.asked
+
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
@@ -31,17 +33,7 @@ struct CoachView: View {
                             .padding(.horizontal, 16)
                             .padding(.vertical, 14)
                     }
-                    if editable { quickReplies }
-                    PrimaryButton(
-                        title: model.active != nil ? tr("Continue workout") : tr("Start workout · {0} min", p.estimatedMinutes),
-                        enabled: model.active != nil || !p.items.isEmpty
-                    ) {
-                        if model.active == nil { model.startPlannedWorkout() }
-                        goToWorkout()
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 12)
-                    .padding(.top, 2)
+                    if editable { quickReplies.padding(.bottom, 4) }
                 } else {
                     Spacer()
                     ProgressView()
@@ -103,8 +95,12 @@ struct CoachView: View {
 
     @ViewBuilder
     private func messages(_ p: WorkoutPlan) -> some View {
-        if model.active != nil {
-            CoachBubble(tr("You have a workout in progress. Tap below to jump back in."))
+        TodayHero(plan: p, inProgress: model.active != nil, goal: model.weekGoal) {
+            if model.active == nil { model.startPlannedWorkout() }
+            goToWorkout()
+        }
+        if askReminders && model.active == nil {
+            ReminderInviteCard(daysPerWeek: model.profile?.daysPerWeek) { askReminders = false }
         }
         if model.legal.clearanceAdvised {
             CoachBubble(tr("Reminder: your health check suggested talking to a doctor before training hard. Until you have, keep the effort light and stop if you feel unwell."), warning: true)
