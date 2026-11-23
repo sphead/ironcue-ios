@@ -66,25 +66,28 @@ private struct FocusWorkout: View {
     }
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            VStack(spacing: 0) {
-                header(now: context.date)
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
+        // Only the clock and the rest timer tick every second; the set buttons are not redrawn under your finger.
+        VStack(spacing: 0) {
+            TimelineView(.periodic(from: .now, by: 1)) { context in header(now: context.date) }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
                         if let end = model.restEndsAt, end > context.date {
                             RestRing(left: end.timeIntervalSince(context.date), total: model.restTotal,
                                      onAdd: { model.extendRest(30) }, onSkip: { model.skipRest() })
                         }
-                        focusArea
-                        overview
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
+                    focusArea
+                    overview
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
             }
         }
         .background(Focus.bg.ignoresSafeArea())
-        .preferredColorScheme(.dark)
+        // Dark only inside this screen. (preferredColorScheme would switch the whole window, so sheets,
+        // the tab bar and other tabs turned dark while their own colours stayed light.)
+        .environment(\.colorScheme, .dark)
         .sheet(isPresented: $showPicker) {
             ExercisePicker(exercises: model.exercises, onPick: { model.addExercise($0.id); showPicker = false },
                            onCreate: { showPicker = false; showCustom = true })
@@ -402,6 +405,8 @@ private struct FocusCard: View {
                                 .frame(maxWidth: .infinity, minHeight: 48)
                                 .background(selected ? Focus.text : .clear, in: RoundedRectangle(cornerRadius: 10))
                                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(selected ? .clear : Focus.border))
+                                // The whole button takes the tap, not just the digit (a clear fill is not hit-testable).
+                                .contentShape(RoundedRectangle(cornerRadius: 10))
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(selected ? .isSelected : [])

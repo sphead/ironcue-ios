@@ -16,6 +16,9 @@ struct RepWiseApp: App {
             RootView()
                 .environment(model)
                 .tint(Brand.blue)
+                // RepWise has one light design; only the live workout is dark (set locally there).
+                // Locking the window stops a phone in dark mode from mixing dark system parts into light screens.
+                .preferredColorScheme(.light)
         }
     }
 }
