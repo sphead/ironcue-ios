@@ -258,7 +258,12 @@ final class AppModel {
     /// Every completed set (for Pro advanced charts).
     private(set) var completedSets: [LoggedSet] = []
     /// nil on success, otherwise a message for the user.
-    func saveRoutine(_ r: Routine) -> String? { let e = store.saveRoutine(r); refresh(); return e }
+    func saveRoutine(_ r: Routine) -> String? {
+        if r.id == 0 && !Routine.canCreate(count: routines.count, pro: pro) {
+            return tr("Free accounts can keep {0} programs. Ironcue Pro makes it unlimited.", Routine.freeLimit)
+        }
+        let e = store.saveRoutine(r); refresh(); return e
+    }
     func deleteRoutine(_ id: Int64) { store.deleteRoutine(id); refresh() }
     func startRoutine(_ r: Routine) { store.startRoutine(r); refresh() }
     @discardableResult func addSampleWorkouts() -> Int { let n = store.addSampleWorkouts(); refresh(); return n }

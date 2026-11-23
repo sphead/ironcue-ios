@@ -28,6 +28,11 @@ public struct Routine: Codable, Hashable, Identifiable, Sendable {
     public static let maxItems = 12
     public static let setRange = 1...10
     public static let repRange = 1...50
+    /// Free users can keep this many programs; Pro is unlimited.
+    public static let freeLimit = 3
+
+    /// Whether a new program can be created. Existing ones always stay usable.
+    public static func canCreate(count: Int, pro: Bool) -> Bool { pro || count < freeLimit }
 
     /// The coach's weight is for its own rep target; re-fit it to the reps in the program using the
     /// same estimated-max rule as the rest of the app (heavier for fewer reps, lighter for more).

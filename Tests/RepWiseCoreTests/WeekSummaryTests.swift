@@ -48,4 +48,10 @@ final class ProgramWeightTests: XCTestCase {
         XCTAssertEqual(Routine.weightForReps(100, coachReps: 5, programReps: 12, stepKg: 2.5), 82.5)
         XCTAssertNil(Routine.weightForReps(nil, coachReps: 8, programReps: 5, stepKg: 2.5))
     }
+
+    func testFreeAccountsKeepThreePrograms() {
+        XCTAssertTrue(Routine.canCreate(count: 2, pro: false))
+        XCTAssertFalse(Routine.canCreate(count: 3, pro: false))
+        XCTAssertTrue(Routine.canCreate(count: 10, pro: true))
+    }
 }

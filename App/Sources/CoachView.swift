@@ -194,14 +194,19 @@ struct CoachView: View {
                 .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
                 .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
             }
-            Button { editingRoutine = Routine() } label: {
-                Label(tr("New program"), systemImage: "plus").font(Typo.label)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.blueBorder, style: StrokeStyle(lineWidth: 1, dash: [5])))
-                    .contentShape(Rectangle())
+            if Routine.canCreate(count: model.routines.count, pro: model.pro) {
+                Button { editingRoutine = Routine() } label: {
+                    Label(model.pro ? tr("New program") : tr("New program ({0} of {1} used)", model.routines.count, Routine.freeLimit), systemImage: "plus").font(Typo.label)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.blueBorder, style: StrokeStyle(lineWidth: 1, dash: [5])))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Brand.blue)
+            } else {
+                LockedCard(title: tr("Unlimited programs"),
+                           blurb: tr("Free accounts can keep {0} programs. Go Pro to build as many as you like.", Routine.freeLimit)) { showPro = true }
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(Brand.blue)
         }
     }
 
