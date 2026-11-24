@@ -6,7 +6,7 @@ import Foundation
 /// review it before public release. Placeholders in [BRACKETS] must be filled in.
 /// Bump `version` whenever the text materially changes: users are asked to accept again.
 public enum LegalText {
-    public static let version = "2026-11-24"
+    public static let version = "2026-11-25"
     public static let minAge = 18
     public static let owner = "Seemant Kumar Chandel"
     public static let contact = "support@ironcue.app"
@@ -50,6 +50,7 @@ Who is responsible: \(owner), contact \(contact) (person in charge of the protec
 
 What Ironcue stores, and where. Everything you enter stays on your phone, in the app's private storage:
 - Your training profile (goal, experience, training days, equipment, units, and optionally sex, age and bodyweight).
+- The bodyweight, body fat and measurements you log on the Body screen.
 - Your workouts, sets, repetitions, weights and effort ratings.
 - Your "too heavy / too light" feedback on suggested weights.
 Body areas you choose to avoid for a session are kept only in memory for that session and are never saved.
@@ -57,7 +58,9 @@ Body areas you choose to avoid for a session are kept only in memory for that se
 
 We do not run servers for Ironcue, do not sell your data, do not show ads, and do not use analytics or tracking SDKs.
 
-Purchases and notifications. Ironcue Pro is sold through the App Store, which processes the payment; the app only receives whether your subscription is active. Reminders, the weekly recap and the rest-timer alert are scheduled on your phone and can be turned off in Account → Notifications.
+Purchases and notifications. Ironcue Pro is sold through the App Store, which processes the payment; the app only receives whether your subscription is active. Reminders, the weekly recap and the rest-timer alert are scheduled on your phone and can be turned off in Account → Notifications. The home-screen widget shows today's workout and your weekly goal.
+
+Apple Health (optional). If you turn it on in Account, Ironcue saves your finished workouts and bodyweight to Apple Health. Ironcue doesn't read any data from it. What's saved there is governed by Apple Health's own settings and terms, and you can remove access at any time.
 
 Sign in with Apple (optional). If you sign in with Apple, Apple shares a user identifier and, if you choose, your name and email address (which may be a private relay address). The app stores them on your phone to show which account is signed in. Apple's own privacy policy applies to your Apple Account.
 
