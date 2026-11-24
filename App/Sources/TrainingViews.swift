@@ -143,37 +143,15 @@ struct PlatesSheet: View {
 
     var body: some View {
         let load = Plates.load(weightKg)
-        let unit = Units.label
         NavigationStack {
             VStack(alignment: .leading, spacing: 14) {
-                Text(tr("Bar {0} {1} + on EACH side:", Fmt.number(load.bar), unit)).font(Typo.body)
-                if load.perSide.isEmpty {
-                    Text(tr("No plates: just the bar.")).font(Typo.headline)
-                } else {
-                    HStack(alignment: .center, spacing: 6) {
-                        ForEach(Array(load.perSide.enumerated()), id: \.offset) { _, p in
-                            Text(Fmt.number(p))
-                                .font(Typo.caps)
-                                .foregroundStyle(.white)
-                                .frame(width: 32, height: 40 + p / (Units.lbs ? 45 : 25) * 60)
-                                .background(Brand.blue, in: RoundedRectangle(cornerRadius: 6))
-                        }
-                    }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(tr("Each side: ") + load.perSide.map { Fmt.number($0) }.joined(separator: ", ") + " \(unit)")
-                    Text(load.perSide.map { Fmt.number($0) }.joined(separator: " + ") + " \(unit)").font(Typo.headline)
-                }
-                if !load.exact {
-                    Text(tr("Can't make exactly {0} {1} with standard plates; {2} {3} short. Use the closest you can.", Fmt.number(load.total), unit, Fmt.number(load.remainder), unit))
-                        .font(Typo.small).foregroundStyle(Brand.down)
-                }
-                Text(Units.lbs ? tr("Assumes a 45 lb bar and 45/35/25/10/5/2.5 lb plates.") : tr("Assumes a 20 kg bar and 25/20/15/10/5/2.5/1.25 kg plates."))
-                    .font(Typo.small).foregroundStyle(Brand.muted)
+                PlateLoadView(load: load)
+                Text(tr("Uses your bar and plates from Account → Plate calculator.")).font(Typo.small).foregroundStyle(Brand.muted)
                 Spacer()
             }
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .navigationTitle(tr("Load {0} {1}", Fmt.number(load.total), unit))
+            .navigationTitle(tr("Load {0} {1}", Fmt.number(load.total), Units.label))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("Done")) { dismiss() } } }
         }
@@ -232,15 +210,35 @@ struct CustomExerciseSheet: View {
 struct CelebrationSheet: View {
     let celebration: Celebration
     @Environment(\.dismiss) private var dismiss
+    @State private var open: EarnedBadge?
+
+    private var title: String {
+        let c = celebration
+        if !c.badges.isEmpty && !c.records.isEmpty { return tr("🎉 New records and badges!") }
+        if !c.badges.isEmpty { return c.badges.count == 1 ? tr("🎉 New badge!") : tr("🎉 New badges!") }
+        if !c.records.isEmpty { return tr("🎉 New personal {0}!", c.records.count == 1 ? tr("record") : tr("records")) }
+        return tr("Workout saved")
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    if celebration.records.isEmpty {
+                    if celebration.records.isEmpty && celebration.badges.isEmpty {
                         Text("\(celebration.share.title) · \(celebration.share.subtitle)").font(Typo.body)
                         Text(tr("Nice work. Your coach has updated the next session.")).font(Typo.small).foregroundStyle(Brand.muted)
                     } else {
+                        ForEach(celebration.badges, id: \.def.id) { b in
+                            HStack(spacing: 12) {
+                                HexMedal(text: b.def.medal(), tier: b.def.tier, size: 52)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(b.def.title()).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                                    Text(b.def.description()).font(Typo.small).foregroundStyle(Brand.muted)
+                                }
+                                Spacer(minLength: 0)
+                                ShareImageButton(title: b.def.title(), compact: true) { StoryCard(kind: .badge(b)) }
+                            }
+                        }
                         ForEach(celebration.records, id: \.self) { r in
                             Text("★ \(r.text)").font(Typo.bodyBold)
                         }
@@ -251,7 +249,7 @@ struct CelebrationSheet: View {
                 .padding(20)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .navigationTitle(celebration.records.isEmpty ? tr("Workout saved") : tr("🎉 New personal {0}!", celebration.records.count == 1 ? tr("record") : tr("records")))
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("Done")) { dismiss() } } }
         }

@@ -77,6 +77,7 @@ final class AppModel {
         hasSampleWorkouts = store.hasSampleWorkouts
         routines = store.routines
         completedSets = store.completedSets
+        bodyLog = store.bodyLog
         profile = d.profile
         account = d.account
         legal = d.legal
@@ -109,6 +110,7 @@ final class AppModel {
     func deleteAllData() {
         cancelRestNotification()
         Notifier.clear()
+        PlatePrefs.clear()
         restEndsAt = nil
         choices = SessionChoices()
         chat = []
@@ -303,6 +305,38 @@ final class AppModel {
         } catch {
             return nil
         }
+    }
+
+    // MARK: records, badges, body log
+
+    /// Every badge earned so far, plus progress toward the next one of each kind.
+    var trophies: Trophies {
+        Achievements.compute(completedSets, infos: Dictionary(exercises.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }),
+                             weeklyGoal: profile?.daysPerWeek ?? 3)
+    }
+
+    /// Your best set on every exercise.
+    var bestLifts: [BestLift] {
+        BestLifts.compute(completedSets, names: Dictionary(exercises.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a }))
+    }
+
+    private(set) var bodyLog: [BodyEntry] = []
+
+    /// `shown` is in the unit on screen. Returns an error message, or nil when saved.
+    func addBody(_ metric: BodyMetric, shown: Double?, takenAt: Date) -> String? {
+        guard let shown else { return tr("Enter a number.") }
+        let stored = metric.fromDisplay(shown)
+        guard metric.validStored.contains(stored) else { return tr("That number looks off. Check it and try again.") }
+        let e = store.addBody(metric, value: stored, takenAt: Int64(takenAt.timeIntervalSince1970 * 1000))
+        bodyLog = store.bodyLog
+        profile = store.data.profile
+        HealthSync.saveBody(e)
+        return nil
+    }
+
+    func deleteBody(_ id: Int64) {
+        store.deleteBody(id)
+        bodyLog = store.bodyLog
     }
 
     // MARK: weekly goal + reminders

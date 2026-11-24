@@ -1,0 +1,184 @@
+import Foundation
+
+// MARK: - Badges: earned from what you've logged; nothing extra is stored. Same rules as Android Achievements.kt.
+
+public enum BadgeKind: String, CaseIterable, Sendable { case workouts, streak, volume, records, plateClub = "plate_club" }
+
+/// One badge. `threshold` is workouts, streak weeks, kg lifted, PR count, or plates per side.
+public struct BadgeDef: Hashable, Sendable {
+    public let kind: BadgeKind
+    public let threshold: Int64
+    public let tier: Int
+
+    public var id: String { "\(kind.rawValue)-\(threshold)" }
+
+    private func pounds() -> String {
+        let n = Int64((Double(threshold) * Units.lbPerKg / 1000).rounded()) * 1000
+        // Thousands separators by hand (same on every platform).
+        var digits = Array(String(n)), out = ""
+        while digits.count > 3 { out = "," + String(digits.suffix(3)) + out; digits.removeLast(3) }
+        return String(digits) + out
+    }
+
+    /// Big text inside the hex medal.
+    public func medal(lbs: Bool = Units.lbs) -> String {
+        switch kind {
+        case .workouts, .records, .plateClub: return "\(threshold)"
+        case .streak: return tr("{0} wk", threshold)
+        case .volume: return lbs ? "\(Int64((Double(threshold) * Units.lbPerKg / 1000).rounded()))k" : "\(threshold / 1000)t"
+        }
+    }
+
+    public func title(lbs: Bool = Units.lbs) -> String {
+        switch kind {
+        case .workouts: return threshold == 1 ? tr("First workout") : tr("{0} workouts", threshold)
+        case .streak: return tr("{0}-week streak", threshold)
+        case .volume: return lbs ? tr("{0} lb lifted", pounds()) : tr("{0} tonnes lifted", threshold / 1000)
+        case .records: return threshold == 1 ? tr("First personal record") : tr("{0} personal records", threshold)
+        case .plateClub: return tr("{0}-plate club", threshold)
+        }
+    }
+
+    public func description(lbs: Bool = Units.lbs) -> String {
+        switch kind {
+        case .workouts: return threshold == 1 ? tr("You logged your first workout.") : tr("You've finished {0} workouts.", threshold)
+        case .streak: return tr("You hit your weekly goal {0} weeks in a row.", threshold)
+        case .volume: return lbs ? tr("Every set you've logged adds up to {0} lb.", pounds())
+                                 : tr("Every set you've logged adds up to {0} tonnes.", threshold / 1000)
+        case .records: return threshold == 1 ? tr("You beat one of your own bests.") : tr("You've beaten your own bests {0} times.", threshold)
+        case .plateClub: return tr("You lifted {0} on a barbell: {1} big plates on each side.",
+                                   Units.w(Achievements.plateClubKg(Int(threshold), lbs: lbs)), threshold)
+        }
+    }
+}
+
+public struct EarnedBadge: Hashable, Sendable {
+    public let def: BadgeDef
+    public let earnedAt: Int64
+}
+
+/// Where you stand on a badge you haven't earned yet (`current` and `target` in the badge's own unit).
+public struct BadgeProgress: Hashable, Sendable {
+    public let def: BadgeDef
+    public let current: Double
+    public let target: Double
+    public var fraction: Double { target <= 0 ? 0 : min(1, max(0, current / target)) }
+}
+
+public struct Trophies: Sendable {
+    public let earned: [EarnedBadge]
+    public let next: [BadgeProgress]
+}
+
+public enum Achievements {
+    public static let all: [BadgeDef] = {
+        var a: [BadgeDef] = []
+        for (i, n) in [1, 10, 25, 50, 100, 250, 500].enumerated() { a.append(BadgeDef(kind: .workouts, threshold: Int64(n), tier: i)) }
+        for (i, n) in [2, 4, 8, 12, 26, 52].enumerated() { a.append(BadgeDef(kind: .streak, threshold: Int64(n), tier: i)) }
+        for (i, n) in [10_000, 50_000, 100_000, 250_000, 500_000, 1_000_000].enumerated() { a.append(BadgeDef(kind: .volume, threshold: Int64(n), tier: i)) }
+        for (i, n) in [1, 10, 25, 50, 100].enumerated() { a.append(BadgeDef(kind: .records, threshold: Int64(n), tier: i)) }
+        for (i, n) in [1, 2, 3, 4].enumerated() { a.append(BadgeDef(kind: .plateClub, threshold: Int64(n), tier: i + 1)) }
+        return a
+    }()
+
+    /// Bar + n big plates per side: 20 kg bar with 20 kg plates, or 45 lb bar with 45 lb plates.
+    public static func plateClubKg(_ plates: Int, lbs: Bool) -> Double {
+        lbs ? (45 + 90 * Double(plates)) * Units.kgPerLb : 20 + 40 * Double(plates)
+    }
+
+    /// Replays your history workout by workout and records when each badge was first earned.
+    public static func compute(_ sets: [LoggedSet], infos: [Int64: ExerciseInfo], weeklyGoal: Int, lbs: Bool = Units.lbs,
+                               offsetMs: (Int64) -> Int64 = Streaks.localOffset) -> Trophies {
+        let goal = max(1, weeklyGoal)
+        var earned: [String: EarnedBadge] = [:]
+        let workouts = Dictionary(grouping: sets, by: \.workoutId).values
+            .map { w in (w.map(\.startedAt).min() ?? 0, w) }
+            .sorted { $0.0 < $1.0 }
+
+        var count = 0.0, volume = 0.0, records = 0.0, heaviestBarbell = 0.0, bestStreak = 0.0
+        var perWeek: [Int64: Int] = [:]
+        var before: [LoggedSet] = []
+
+        func award(_ kind: BadgeKind, _ value: Double, _ at: Int64) {
+            for d in all where d.kind == kind && earned[d.id] == nil {
+                let reached = kind == .plateClub ? value + 0.01 >= plateClubKg(Int(d.threshold), lbs: lbs) : value >= Double(d.threshold)
+                if reached { earned[d.id] = EarnedBadge(def: d, earnedAt: at) }
+            }
+        }
+
+        for (at, w) in workouts {
+            count += 1
+            volume += w.reduce(0) { $0 + $1.weightKg * Double($1.reps) }
+            records += Double(Records.detect(w, before: before, names: [:]).filter { $0.kind != .heaviest }.count)
+            if let top = w.filter({ infos[$0.exerciseId]?.equipType == .barbell }).map(\.weightKg).max() {
+                heaviestBarbell = max(heaviestBarbell, top)
+            }
+            let wk = Streaks.weekIndex(at, offsetMs: offsetMs)
+            perWeek[wk, default: 0] += 1
+            if perWeek[wk, default: 0] >= goal {
+                var run = 0.0, k = wk
+                while perWeek[k, default: 0] >= goal { run += 1; k -= 1 }
+                bestStreak = max(bestStreak, run)
+            }
+            award(.workouts, count, at)
+            award(.volume, volume, at)
+            award(.records, records, at)
+            award(.streak, bestStreak, at)
+            award(.plateClub, heaviestBarbell, at)
+            before += w
+        }
+
+        let next: [BadgeProgress] = BadgeKind.allCases.compactMap { kind in
+            guard let d = all.first(where: { $0.kind == kind && earned[$0.id] == nil }) else { return nil }
+            switch kind {
+            case .workouts: return BadgeProgress(def: d, current: count, target: Double(d.threshold))
+            case .volume: return BadgeProgress(def: d, current: volume, target: Double(d.threshold))
+            case .records: return BadgeProgress(def: d, current: records, target: Double(d.threshold))
+            case .streak: return BadgeProgress(def: d, current: bestStreak, target: Double(d.threshold))
+            case .plateClub: return BadgeProgress(def: d, current: heaviestBarbell, target: plateClubKg(Int(d.threshold), lbs: lbs))
+            }
+        }
+        return Trophies(earned: earned.values.sorted { $0.earnedAt > $1.earnedAt }, next: next)
+    }
+
+    /// Badges earned by the workout that was just finished.
+    public static func newlyEarned(before: Trophies, after: Trophies) -> [EarnedBadge] {
+        let had = Set(before.earned.map(\.def.id))
+        return after.earned.filter { !had.contains($0.def.id) }
+            .sorted { (all.firstIndex(of: $0.def) ?? 0) < (all.firstIndex(of: $1.def) ?? 0) }
+    }
+}
+
+// MARK: - All-time bests per exercise (the Records list)
+
+public struct BestLift: Hashable, Sendable {
+    public let exerciseId: Int64
+    public let name: String
+    /// Best estimated one-rep max, kg (0 for bodyweight-only exercises).
+    public let bestMaxKg: Double
+    public let weightKg: Double
+    public let reps: Int
+    public let at: Int64
+    public let bodyweightOnly: Bool
+}
+
+public enum BestLifts {
+    public static func compute(_ sets: [LoggedSet], names: [Int64: String]) -> [BestLift] {
+        Dictionary(grouping: sets, by: \.exerciseId).compactMap { id, s -> BestLift? in
+            guard let name = names[id] else { return nil }
+            if s.allSatisfy({ $0.weightKg <= 0 }) {
+                let top = s.max { $0.reps < $1.reps }!
+                return BestLift(exerciseId: id, name: name, bestMaxKg: 0, weightKg: 0, reps: top.reps, at: top.startedAt, bodyweightOnly: true)
+            }
+            let top = s.filter { $0.weightKg > 0 }.max {
+                ProgressionEngine.e1rm($0.weightKg, $0.reps, $0.rir) < ProgressionEngine.e1rm($1.weightKg, $1.reps, $1.rir)
+            }!
+            return BestLift(exerciseId: id, name: name, bestMaxKg: ProgressionEngine.e1rm(top.weightKg, top.reps, top.rir),
+                            weightKg: top.weightKg, reps: top.reps, at: top.startedAt, bodyweightOnly: false)
+        }.sorted {
+            if $0.bodyweightOnly != $1.bodyweightOnly { return !$0.bodyweightOnly }
+            if $0.bestMaxKg != $1.bestMaxKg { return $0.bestMaxKg > $1.bestMaxKg }
+            return $0.reps > $1.reps
+        }
+    }
+}

@@ -14,7 +14,7 @@ public struct WarmupSet: Hashable, Sendable {
 /// Ramp-up sets before a compound lift, sized from today's working weight.
 public enum Warmups {
     /// Empty Olympic bar, in kg (45 lb when the user lifts in pounds).
-    public static func barKg() -> Double { Units.lbs ? 45 * Units.kgPerLb : 20 }
+    public static func barKg() -> Double { Units.lbs ? Plates.setup.barLb * Units.kgPerLb : Plates.setup.barKg }
 
     public static func forExercise(_ ex: ExerciseInfo, _ workingKg: Double?) -> [WarmupSet] {
         guard let w = workingKg, ex.isCompound, w > 0, ex.equipType != .bodyweight else { return [] }
@@ -52,17 +52,34 @@ public struct PlateLoad: Hashable, Sendable {
     public var exact: Bool { remainder < 0.01 }
 }
 
+/// The user's own bar and plates (in their unit). Defaults: Olympic bar and the usual gym plates.
+public struct PlateSetup: Codable, Hashable, Sendable {
+    public var barKg: Double = 20
+    public var barLb: Double = 45
+    public var plateKg: Set<Double> = Set(Plates.kg)
+    public var plateLb: Set<Double> = Set(Plates.lb)
+    public init(barKg: Double = 20, barLb: Double = 45, plateKg: Set<Double> = Set(Plates.kg), plateLb: Set<Double> = Set(Plates.lb)) {
+        self.barKg = barKg; self.barLb = barLb; self.plateKg = plateKg; self.plateLb = plateLb
+    }
+    public func bar(_ lbs: Bool) -> Double { lbs ? barLb : barKg }
+    public func plates(_ lbs: Bool) -> [Double] { (lbs ? plateLb : plateKg).sorted(by: >) }
+}
+
 public enum Plates {
     public static let kg: [Double] = [25, 20, 15, 10, 5, 2.5, 1.25]
     public static let lb: [Double] = [45, 35, 25, 10, 5, 2.5]
+    public static let barsKg: [Double] = [20, 15, 10, 7]
+    public static let barsLb: [Double] = [45, 35, 25, 15]
+    /// Set by the app from the user's saved choice.
+    nonisolated(unsafe) public static var setup = PlateSetup()
 
-    public static func load(_ totalKg: Double, lbs: Bool = Units.lbs, bar: Double? = nil) -> PlateLoad {
-        let bar = bar ?? (lbs ? 45 : 20)
+    public static func load(_ totalKg: Double, lbs: Bool = Units.lbs, bar: Double? = nil, available: [Double]? = nil) -> PlateLoad {
+        let bar = bar ?? setup.bar(lbs)
         let total = lbs ? (totalKg * Units.lbPerKg * 10).rounded(.toNearestOrEven) / 10 : (totalKg * 100).rounded(.toNearestOrEven) / 100
         var side = (total - bar) / 2
         var plates: [Double] = []
         if side > 0 {
-            for p in lbs ? Self.lb : Self.kg {
+            for p in (available ?? setup.plates(lbs)).sorted(by: >) {
                 while side >= p - 1e-6 {
                     plates.append(p)
                     side -= p

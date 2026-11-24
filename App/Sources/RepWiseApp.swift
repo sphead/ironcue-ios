@@ -8,6 +8,7 @@ struct RepWiseApp: App {
     init() {
         // The language setting (default: follow the phone) before anything builds text.
         AppLanguage.apply(UserDefaults.standard.string(forKey: AppLanguage.key))
+        Plates.setup = PlatePrefs.load()
         _model = State(initialValue: AppModel())
     }
 

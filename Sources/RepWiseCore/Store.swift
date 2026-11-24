@@ -111,10 +111,12 @@ public struct AppData: Codable, Sendable {
     public var pro = false
     /// Your own programs (Pro).
     public var routines: [Routine] = []
+    /// Body weight and measurements log.
+    public var body: [BodyEntry] = []
     public init() {}
 
     enum CodingKeys: String, CodingKey {
-        case profile, workouts, feedback, account, signInSkipped, legal, nextId, customExercises, block, goals, pro, routines
+        case profile, workouts, feedback, account, signInSkipped, legal, nextId, customExercises, block, goals, pro, routines, body
     }
 
     public init(from decoder: Decoder) throws {
@@ -131,6 +133,7 @@ public struct AppData: Codable, Sendable {
         goals = try c.decodeIfPresent([StrengthGoal].self, forKey: .goals) ?? []
         pro = try c.decodeIfPresent(Bool.self, forKey: .pro) ?? false
         routines = try c.decodeIfPresent([Routine].self, forKey: .routines) ?? []
+        body = try c.decodeIfPresent([BodyEntry].self, forKey: .body) ?? []
     }
 }
 
@@ -145,6 +148,7 @@ public struct ShareSummary: Hashable, Sendable {
 public struct Celebration: Sendable {
     public var records: [PersonalRecord]
     public var share: ShareSummary
+    public var badges: [EarnedBadge] = []
 }
 
 public struct GoalView: Identifiable, Sendable {
@@ -243,6 +247,27 @@ public final class RepWiseStore {
         data = AppData()
         Units.lbs = false
         if let url = fileURL { try? FileManager.default.removeItem(at: url) }
+    }
+
+    // MARK: body log
+
+    public var bodyLog: [BodyEntry] { data.body }
+
+    /// Logs a value; a newer bodyweight also updates the profile so starting-weight estimates stay current.
+    @discardableResult
+    public func addBody(_ metric: BodyMetric, value: Double, takenAt: Int64) -> BodyEntry {
+        let e = BodyEntry(id: newId(), metric: metric, value: value, takenAt: takenAt)
+        data.body.append(e)
+        if metric == .weight, BodyLog.latest(data.body, .weight)?.id == e.id, data.profile != nil {
+            data.profile?.bodyweightKg = value
+        }
+        save()
+        return e
+    }
+
+    public func deleteBody(_ id: Int64) {
+        data.body.removeAll { $0.id == id }
+        save()
     }
 
     // MARK: profile
@@ -501,7 +526,11 @@ public final class RepWiseStore {
         let volume = w.sets.reduce(0) { $0 + $1.weightKg * Double($1.reps) }
         let summary = ShareSummary(title: w.title, subtitle: tr("{0} min · {1} sets · {2}", (now - w.startedAt) / 60_000, w.sets.count, Units.whole(volume)),
                                    lines: Array(lines.prefix(6)), records: records.map(\.text))
-        return Celebration(records: records, share: summary)
+        let infos = Dictionary(exercises.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let goal = data.profile?.daysPerWeek ?? 3
+        let badges = Achievements.newlyEarned(before: Achievements.compute(before, infos: infos, weeklyGoal: goal),
+                                              after: Achievements.compute(before + logged, infos: infos, weeklyGoal: goal))
+        return Celebration(records: records, share: summary, badges: badges)
     }
 
     // MARK: past workouts (edit after the fact)

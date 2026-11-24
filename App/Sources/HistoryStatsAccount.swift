@@ -69,6 +69,8 @@ struct StatsView: View {
                         tile(tr("Week volume"), Units.whole(s.volumeThisWeekKg))
                     }
                     if let st = model.streak { StreakCard(s: st) }
+                    TrophiesCard()
+                    BodyCard()
                     if model.pro {
                         ProgramCard()
                         GoalsCard()
@@ -422,6 +424,7 @@ struct AccountView: View {
                         row(tr("Training settings"), tr("Goal, experience, days, equipment, about you"))
                     }
                 }
+                NavigationLink { PlateCalculatorView() } label: { row(tr("Plate calculator"), tr("Your bar and plates")) }
                 NavigationLink { ProView() } label: { row(tr("Ironcue Pro"), tr("Training blocks, goals, ask the coach, forecasts")) }
             }
 
