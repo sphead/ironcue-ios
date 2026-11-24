@@ -53,7 +53,10 @@ struct RootView: View {
         }
         .onAppear { (AppTheme(rawValue: theme) ?? .system).apply() }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background { model.refreshNotifications() }
+            if phase == .background {
+                model.refreshNotifications()
+                WidgetBridge.save(plan: model.plan, goal: model.weekGoal, inProgress: model.active != nil)
+            }
         }
         .onChange(of: theme) { _, t in (AppTheme(rawValue: t) ?? .system).apply() }
         .onChange(of: language) { _, l in

@@ -111,6 +111,8 @@ final class AppModel {
         cancelRestNotification()
         Notifier.clear()
         PlatePrefs.clear()
+        WidgetBridge.clear()
+        HealthSync.enabled = false
         restEndsAt = nil
         choices = SessionChoices()
         chat = []
@@ -214,7 +216,9 @@ final class AppModel {
     }
 
     func finishWorkout() {
+        let started = active.map { Date(timeIntervalSince1970: Double($0.startedAt) / 1000) }
         celebration = store.finishWorkout()
+        if celebration != nil, let started { HealthSync.saveWorkout(start: started, end: Date()) }
         restEndsAt = nil
         cancelRestNotification()
         choices = SessionChoices()

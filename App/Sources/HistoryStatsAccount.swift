@@ -430,6 +430,8 @@ struct AccountView: View {
 
             Section(tr("Notifications")) { NotificationSettingsRows() }
 
+            Section(tr("Apple Health")) { AppleHealthRows() }
+
             Section(tr("Your data")) {
                 if let url = csvURL {
                     ShareLink(item: url) { row(tr("Export my workouts (CSV)"), tr("Every set you've logged, for Sheets, Excel or Numbers")) }
