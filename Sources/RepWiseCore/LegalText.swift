@@ -6,11 +6,11 @@ import Foundation
 /// review it before public release. Placeholders in [BRACKETS] must be filled in.
 /// Bump `version` whenever the text materially changes: users are asked to accept again.
 public enum LegalText {
-    public static let version = "2026-11-17.2"
+    public static let version = "2026-11-24"
     public static let minAge = 18
-    public static let owner = "[YOUR LEGAL NAME OR COMPANY NAME]"
-    public static let contact = "[CONTACT EMAIL]"
-    public static let privacyURL = "[PUBLIC PRIVACY POLICY URL]"
+    public static let owner = "Seemant Kumar Chandel"
+    public static let contact = "support@ironcue.app"
+    public static let privacyURL = "https://ironcue.app/privacy/"
 
     public static var healthSafetySummary: [(title: String, body: String)] { [
         (tr("Ironcue is not medical advice."), tr("It's a training log and workout planner. It doesn't diagnose, treat or prevent any condition, and it doesn't replace a doctor, physiotherapist or qualified coach.")),
@@ -57,11 +57,13 @@ Body areas you choose to avoid for a session are kept only in memory for that se
 
 We do not run servers for Ironcue, do not sell your data, do not show ads, and do not use analytics or tracking SDKs.
 
+Purchases and notifications. Ironcue Pro is sold through the App Store, which processes the payment; the app only receives whether your subscription is active. Reminders, the weekly recap and the rest-timer alert are scheduled on your phone and can be turned off in Account → Notifications.
+
 Sign in with Apple (optional). If you sign in with Apple, Apple shares a user identifier and, if you choose, your name and email address (which may be a private relay address). The app stores them on your phone to show which account is signed in. Apple's own privacy policy applies to your Apple Account.
 
 On-device estimates. Starting-weight suggestions are calculated on your phone by a small model built from public, anonymous powerlifting competition results (OpenPowerlifting). Your data is not sent anywhere to do this.
 
-Your choices and rights. You can view and change your information in Settings. You can delete everything Ironcue stores at any time with Settings → Delete all my data, which also signs you out. Uninstalling the app also removes it. You can download a copy of your workouts at any time with Account → Export my workouts (CSV). Workout summary images are created and shared only when you tap Share, and go only to the app you choose. You may contact us at \(contact) to exercise your rights of access, correction or deletion under applicable law (including Québec's Act respecting the protection of personal information in the private sector).
+Your choices and rights. You can view and change your information in the Account tab. You can delete everything Ironcue stores at any time with Account → Your data → Delete account and all data, which also signs you out. Uninstalling the app also removes it. You can download a copy of your workouts at any time with Account → Export my workouts (CSV). Workout summary images are created and shared only when you tap Share, and go only to the app you choose. You may contact us at \(contact) to exercise your rights of access, correction or deletion under applicable law (including Québec's Act respecting the protection of personal information in the private sector).
 
 Security. Data is kept in the app's private storage, which other apps cannot read. iCloud or computer backups you enable may include app data, under Apple's terms.
 

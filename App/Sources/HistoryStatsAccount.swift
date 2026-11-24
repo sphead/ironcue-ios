@@ -443,6 +443,11 @@ struct AccountView: View {
                 }
             }
 
+            Section(tr("Help")) {
+                Link(destination: URL(string: "https://ironcue.app/support/")!) { row(tr("Help and FAQ"), "ironcue.app/support") }
+                Link(destination: URL(string: "mailto:\(LegalText.contact)?subject=Ironcue")!) { row(tr("Email support"), LegalText.contact) }
+            }
+
             Section(tr("Safety and legal")) {
                 Button { showSafety = true } label: { row(tr("When to stop"), tr("Warning signs during exercise")) }
                 Button { showHealthCheck = true } label: { row(tr("Retake health check"), tr("Update your answers if your health has changed")) }

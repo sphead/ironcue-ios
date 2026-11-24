@@ -44,6 +44,14 @@ enum Notifier {
         }
     }
 
+    /// Account → Delete account and all data: forget settings, unschedule everything, clear shown notifications.
+    static func clear() {
+        UserDefaults.standard.removeObject(forKey: key)
+        let c = UNUserNotificationCenter.current()
+        c.removeAllPendingNotificationRequests()
+        c.removeAllDeliveredNotifications()
+    }
+
     /// Asks iOS for permission (only shows the system prompt the first time).
     static func requestPermission() async -> Bool {
         (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false

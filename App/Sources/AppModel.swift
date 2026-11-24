@@ -108,6 +108,7 @@ final class AppModel {
 
     func deleteAllData() {
         cancelRestNotification()
+        Notifier.clear()
         restEndsAt = nil
         choices = SessionChoices()
         chat = []
