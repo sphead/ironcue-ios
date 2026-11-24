@@ -257,14 +257,15 @@ func dateText(_ ms: Int64, _ style: Date.FormatStyle = .dateTime.weekday(.abbrev
     Date(timeIntervalSince1970: TimeInterval(ms) / 1000).formatted(style)
 }
 
-/// Test builds (sideloaded or TestFlight) show the Testing tools; App Store installs never do.
+/// Testing tools (sample workouts, Pro test switch) exist only in builds compiled with the TEST_TOOLS flag
+/// (the CI test builds) or in Xcode debug builds. App Store archives never set it, so a store install can't
+/// show them, even on a restored phone with no receipt yet.
 enum BuildInfo {
-    static let isTestBuild: Bool = {
-        guard let url = Bundle.main.appStoreReceiptURL else { return true }
-        // App Store installs carry a production receipt named "receipt"; TestFlight has "sandboxReceipt";
-        // a sideloaded app has none.
-        return !(url.lastPathComponent == "receipt" && FileManager.default.fileExists(atPath: url.path))
-    }()
+    #if TEST_TOOLS || DEBUG
+    static let isTestBuild = true
+    #else
+    static let isTestBuild = false
+    #endif
 }
 
 /// The language setting in Account: follow the phone, or English / French / Spanish whatever the phone uses.

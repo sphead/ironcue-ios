@@ -54,4 +54,11 @@ final class ProgramWeightTests: XCTestCase {
         XCTAssertFalse(Routine.canCreate(count: 3, pro: false))
         XCTAssertTrue(Routine.canCreate(count: 10, pro: true))
     }
+
+    func testCsvDefusesSpreadsheetFormulas() {
+        XCTAssertEqual(CsvExport.esc("=HYPERLINK(1)"), "'=HYPERLINK(1)")
+        XCTAssertEqual(CsvExport.esc("+1,2"), "\"'+1,2\"")
+        XCTAssertEqual(CsvExport.esc("a\r\nb"), "\"a\r\nb\"")
+        XCTAssertEqual(CsvExport.esc("Bench press"), "Bench press")
+    }
 }

@@ -201,8 +201,12 @@ public enum CsvExport {
         return r == r.rounded(.towardZero) ? String(Int64(r)) : String(r)
     }
 
-    static func esc(_ s: String) -> String {
-        s.contains(where: { $0 == "," || $0 == "\"" || $0 == "\n" }) ? "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : s
+    /// Quotes fields with commas, quotes or line breaks, and defuses names starting with = + - @ (or a tab),
+    /// which spreadsheet apps would otherwise run as formulas when the file is opened.
+    static func esc(_ raw: String) -> String {
+        let s = raw.unicodeScalars.first.map { "=+-@\t\r".unicodeScalars.contains($0) } == true ? "'" + raw : raw
+        let needsQuotes = s.unicodeScalars.contains { $0 == "," || $0 == "\"" || $0 == "\n" || $0 == "\r" }
+        return needsQuotes ? "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : s
     }
 }
 
