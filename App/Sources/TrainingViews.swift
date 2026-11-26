@@ -724,6 +724,8 @@ struct WorkoutDetailView: View {
     @State private var renaming = false
     @State private var newTitle = ""
     @State private var confirmDelete = false
+    @State private var moving: WorkoutSet?
+    @State private var movingToNew: WorkoutSet?
 
     var body: some View {
         Group {
@@ -749,6 +751,19 @@ struct WorkoutDetailView: View {
                                     }
                                     .frame(minHeight: 44)
                                 }
+                                .contextMenu {
+                                    Button { editing = s } label: { Label(tr("Edit weight and reps"), systemImage: "pencil") }
+                                    Button { moving = s } label: { Label(tr("Move to another exercise"), systemImage: "arrow.right.arrow.left") }
+                                    if w.sets.count > 1 {
+                                        Button(role: .destructive) { model.deleteSet(workoutId: workoutId, setId: s.id) } label: { Label(tr("Delete set"), systemImage: "trash") }
+                                    }
+                                }
+                                .swipeActions(edge: .trailing) {
+                                    if w.sets.count > 1 {
+                                        Button(role: .destructive) { model.deleteSet(workoutId: workoutId, setId: s.id) } label: { Label(tr("Delete set"), systemImage: "trash") }
+                                    }
+                                    Button { moving = s } label: { Label(tr("Move"), systemImage: "arrow.right.arrow.left") }.tint(Brand.blue)
+                                }
                             }
                         }
                     }
@@ -771,6 +786,24 @@ struct WorkoutDetailView: View {
             EditSetSheet(set: s, canDelete: (model.workout(workoutId)?.sets.count ?? 0) > 1,
                          onSave: { model.editSet(workoutId: workoutId, $0) },
                          onDelete: { model.deleteSet(workoutId: workoutId, setId: s.id) })
+        }
+        .confirmationDialog(tr("Move to which exercise?"), isPresented: Binding(get: { moving != nil }, set: { if !$0 { moving = nil } }), titleVisibility: .visible) {
+            if let s = moving, let w = model.workout(workoutId) {
+                ForEach(w.blocks.map(\.order).filter { $0 != s.order }, id: \.self) { o in
+                    let first = w.sets.first { $0.order == o }
+                    Button(first.flatMap { model.exercise($0.exerciseId)?.name } ?? tr("Exercise")) {
+                        model.moveSet(workoutId: workoutId, s, toOrder: o)
+                    }
+                }
+                Button(tr("Another exercise…")) { movingToNew = s }
+                Button(tr("Cancel"), role: .cancel) {}
+            }
+        }
+        .sheet(item: $movingToNew) { s in
+            ExercisePicker(exercises: model.exercises, onPick: { ex in
+                model.moveSetToNewExercise(workoutId: workoutId, s, exerciseId: ex.id)
+                movingToNew = nil
+            }, onCreate: { movingToNew = nil })
         }
         .alert(tr("Rename workout"), isPresented: $renaming) {
             TextField(tr("Name"), text: $newTitle)

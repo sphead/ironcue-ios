@@ -240,6 +240,24 @@ final class AppModel {
     func editSet(workoutId: Int64, _ s: WorkoutSet) { store.editSet(workoutId: workoutId, s); refresh() }
     func deleteSet(workoutId: Int64, setId: Int64) { store.deleteSet(workoutId: workoutId, setId: setId); refresh() }
     func renameWorkout(_ id: Int64, _ title: String) { store.renameWorkout(id, title); refresh() }
+
+    // MARK: checklist editing (live and past workouts)
+
+    /// Deletes a set from the live workout; returns the Undo action.
+    func deleteActiveSet(_ set: WorkoutSet) -> () -> Void {
+        guard let wid = active?.id else { return {} }
+        store.deleteActiveSet(set.id); refresh()
+        return { [weak self] in self?.store.restoreSet(workoutId: wid, set); self?.refresh() }
+    }
+
+    func moveSet(workoutId: Int64, _ set: WorkoutSet, toOrder: Int) { store.moveSet(workoutId: workoutId, setId: set.id, toOrder: toOrder); refresh() }
+
+    func moveSetToNewExercise(workoutId: Int64, _ set: WorkoutSet, exerciseId: Int64) {
+        store.moveSetToNewExercise(workoutId: workoutId, setId: set.id, exerciseId: exerciseId); refresh()
+    }
+
+    /// Puts a set back exactly as it was (Undo after a move or edit).
+    func restoreExactly(workoutId: Int64, _ set: WorkoutSet) { store.editSet(workoutId: workoutId, set); refresh() }
     func shareSummary(_ item: HistoryItem) -> ShareSummary { store.shareSummary(item) }
 
     // MARK: custom exercises

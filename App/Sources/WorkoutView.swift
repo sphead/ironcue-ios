@@ -57,12 +57,19 @@ private struct FocusWorkout: View {
     @State private var howTo: HowToName?
     @State private var platesFor: PlateWeight?
     @State private var showCustom = false
+    /// false = checklist (default), true = one big set at a time.
+    @AppStorage("workoutFocus") private var focusMode = false
+    @State private var bar: UndoBar?
+    /// Focus mode: the exercise just finished. We wait here until you tap "Next" — nothing jumps on its own.
+    @State private var finishedOrder: Int?
 
     /// All sets in display order (block, then set index).
     private var sets: [WorkoutSet] { workout.blocks.flatMap(\.sets) }
     private var blocks: [Block] { workout.blocks.map { Block(order: $0.order, sets: $0.sets) } }
     private var focused: WorkoutSet? {
-        sets.first { $0.id == focusId } ?? sets.first { !$0.completed }
+        if let s = sets.first(where: { $0.id == focusId }) { return s }
+        if finishedOrder != nil { return nil }
+        return sets.first { !$0.completed }
     }
 
     var body: some View {
@@ -73,15 +80,49 @@ private struct FocusWorkout: View {
                 VStack(alignment: .leading, spacing: 14) {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         if let end = model.restEndsAt, end > context.date {
-                            RestRing(left: end.timeIntervalSince(context.date), total: model.restTotal,
-                                     onAdd: { model.extendRest(30) }, onSkip: { model.skipRest() })
+                            if focusMode {
+                                RestRing(left: end.timeIntervalSince(context.date), total: model.restTotal,
+                                         onAdd: { model.extendRest(30) }, onSkip: { model.skipRest() })
+                            } else {
+                                CompactRest(left: end.timeIntervalSince(context.date),
+                                            onAdd: { model.extendRest(30) }, onSkip: { model.skipRest() })
+                            }
                         }
                     }
-                    focusArea
-                    overview.id(model.useLbs)
+                    if focusMode {
+                        focusArea
+                        overview.id(model.useLbs)
+                    } else {
+                        if sets.isEmpty {
+                            Text(tr("Add an exercise to start. I'll fill in the weights from your history.")).font(Typo.body).foregroundStyle(Focus.muted)
+                        }
+                        ChecklistBody(
+                            workout: workout,
+                            onSwap: { swapRef = $0 },
+                            onHowTo: { howTo = HowToName(name: $0) },
+                            onPlates: { platesFor = PlateWeight(kg: $0) },
+                            onBar: { bar = $0 }
+                        )
+                        .id(model.useLbs)
+                        footer
+                    }
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
+            }
+            if let b = bar {
+                HStack {
+                    Text(b.message).font(Typo.label).foregroundStyle(Focus.text).lineLimit(2)
+                    Spacer()
+                    Button(tr("Undo")) { b.undo(); bar = nil }
+                        .font(Typo.label).foregroundStyle(Focus.accent).frame(minHeight: 44)
+                }
+                .padding(.horizontal, 16)
+                .background(Focus.control)
+                .task(id: b.id) {
+                    try? await Task.sleep(nanoseconds: 5_000_000_000)
+                    if bar?.id == b.id { bar = nil }
+                }
             }
         }
         .background(Focus.bg.ignoresSafeArea())
@@ -133,6 +174,13 @@ private struct FocusWorkout: View {
                 Text("\(workout.title) · \(fmtDuration(elapsed))").font(Typo.small).foregroundStyle(Focus.muted)
             }
             Spacer()
+            Button { focusMode.toggle(); finishedOrder = nil; focusId = nil } label: {
+                Image(systemName: focusMode ? "list.bullet" : "rectangle.portrait")
+                    .foregroundStyle(Focus.text)
+                    .frame(width: 44, height: 44)
+                    .background(Focus.control, in: RoundedRectangle(cornerRadius: 12))
+            }
+            .accessibilityLabel(focusMode ? tr("Show as checklist") : tr("Show one set at a time"))
             Button { showSafety = true } label: {
                 Image(systemName: "cross.case").foregroundStyle(Focus.text)
                     .frame(width: 44, height: 44)
@@ -173,8 +221,22 @@ private struct FocusWorkout: View {
                 },
                 onSwap: { swapRef = f },
                 onLog: { logged in
-                    if f.completed { model.updateSet(logged) } else { model.logSet(logged) }
-                    focusId = next?.id
+                    let wasDone = f.completed
+                    if wasDone { model.updateSet(logged) } else { model.logSet(logged) }
+                    if !wasDone {
+                        let n = (block.firstIndex { $0.id == f.id } ?? 0) + 1
+                        let name = model.exercise(f.exerciseId)?.name ?? ""
+                        bar = UndoBar(message: tr("{0}: set {1} logged", name, n), undo: { model.undoSet(f); focusId = f.id; finishedOrder = nil })
+                    }
+                    // Stay on this exercise (or its superset partner). Never jump to a different exercise.
+                    let stay = sets.filter { !$0.completed && $0.id != f.id }.first { s in
+                        s.order == f.order || (f.supersetGroup != nil && s.supersetGroup == f.supersetGroup)
+                    }
+                    if let st = (next.flatMap { n in n.order == f.order || (f.supersetGroup != nil && n.supersetGroup == f.supersetGroup) ? n : nil } ?? stay) {
+                        focusId = st.id; finishedOrder = nil
+                    } else {
+                        focusId = nil; finishedOrder = f.order
+                    }
                 },
                 onUndo: { model.undoSet(f) },
                 warmups: warmupsFor(f, block: block),
@@ -183,6 +245,27 @@ private struct FocusWorkout: View {
             )
             // Weights are stored in kg; a new id redraws the card in kg or lb as soon as the switch changes.
             .id("\(f.id)-\(model.useLbs)")
+        } else if let fo = finishedOrder, let doneSets = workout.blocks.first(where: { $0.order == fo })?.sets {
+            let name = model.exercise(doneSets[0].exerciseId)?.name ?? ""
+            let upcoming = sets.first { !$0.completed }
+            VStack(alignment: .leading, spacing: 10) {
+                Text(tr("{0} done", name)).font(Typo.number(30)).foregroundStyle(Focus.done)
+                Text(tr("All sets logged. Tap a set below to change it, or move on when you're ready.")).font(Typo.body).foregroundStyle(Focus.muted)
+                if let u = upcoming {
+                    PrimaryButton(title: tr("Next: {0}", model.exercise(u.exerciseId)?.name ?? "")) {
+                        focusId = u.id; finishedOrder = nil
+                    }
+                }
+                Button(tr("+ Add another set")) {
+                    model.addSet(order: fo)
+                    finishedOrder = nil
+                    focusId = workout.blocks.first(where: { $0.order == fo })?.sets.last?.id
+                }
+                .font(Typo.label).foregroundStyle(Focus.accent).frame(minHeight: 44)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Focus.card, in: RoundedRectangle(cornerRadius: 22))
         } else if !sets.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 Text(tr("All sets done")).font(Typo.number(34)).foregroundStyle(Focus.done)
@@ -204,25 +287,29 @@ private struct FocusWorkout: View {
                     sets: b.sets,
                     exercise: model.exercise(b.sets[0].exerciseId),
                     focusedId: focused?.id,
-                    onTapSet: { focusId = $0.id },
+                    onTapSet: { focusId = $0.id; finishedOrder = nil },
                     onAddSet: { model.addSet(order: b.order) },
                     onRemoveSet: { model.removeLastSet(order: b.order) },
                     onRemoveExercise: { model.removeExercise(order: b.order) }
                 )
             }
-            HStack {
-                Button { showPicker = true } label: {
-                    Label(tr("Add exercise"), systemImage: "plus").font(Typo.label)
-                        .foregroundStyle(Focus.text)
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 44)
-                        .background(Focus.control, in: RoundedRectangle(cornerRadius: 12))
-                }
-                Spacer()
-                Button(tr("Discard")) { confirmDiscard = true }.font(Typo.label).foregroundStyle(Focus.muted)
-            }
-            .padding(.vertical, 8)
+            footer
         }
+    }
+
+    private var footer: some View {
+        HStack {
+            Button { showPicker = true } label: {
+                Label(tr("Add exercise"), systemImage: "plus").font(Typo.label)
+                    .foregroundStyle(Focus.text)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 44)
+                    .background(Focus.control, in: RoundedRectangle(cornerRadius: 12))
+            }
+            Spacer()
+            Button(tr("Discard")) { confirmDiscard = true }.font(Typo.label).foregroundStyle(Focus.muted)
+        }
+        .padding(.vertical, 8)
     }
 
     /// Ramp-up sets before the first set of a compound lift.
@@ -244,6 +331,29 @@ private struct FocusWorkout: View {
 }
 
 // MARK: - Rest ring
+
+/// A one-line rest timer for the checklist, so the sets stay on screen.
+private struct CompactRest: View {
+    let left: TimeInterval
+    let onAdd: () -> Void
+    let onSkip: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(tr("Rest")).font(Typo.caps).foregroundStyle(Focus.muted)
+            Text(fmtDuration(Int(left.rounded(.up)))).font(Typo.number(26)).foregroundStyle(Focus.text)
+            Spacer()
+            Button("+30 s", action: onAdd).font(Typo.label).foregroundStyle(Focus.text)
+                .padding(.horizontal, 12).frame(minHeight: 40)
+                .background(Focus.control, in: RoundedRectangle(cornerRadius: 10))
+            Button(tr("Skip"), action: onSkip).font(Typo.label).foregroundStyle(Focus.muted)
+                .padding(.horizontal, 8).frame(minHeight: 40)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .background(Focus.card, in: RoundedRectangle(cornerRadius: 16))
+        .accessibilityElement(children: .combine)
+    }
+}
 
 private struct RestRing: View {
     let left: TimeInterval
@@ -289,7 +399,7 @@ private struct RestRing: View {
 // MARK: - Focus card
 
 /// Barbell presses and squats: the lifts where getting stuck under the bar is the main risk.
-private func needsSpotter(_ ex: ExerciseInfo) -> Bool {
+func needsSpotter(_ ex: ExerciseInfo) -> Bool {
     ex.equipType == .barbell && ex.isCompound && [Pattern.horizontalPush, .squat, .triceps, .verticalPush].contains(ex.pattern)
 }
 
@@ -459,7 +569,7 @@ private struct FocusCard: View {
     }
 }
 
-private struct NumberStepper: View {
+struct NumberStepper: View {
     let label: String
     let value: String
     let onMinus: () -> Void
@@ -498,7 +608,7 @@ private struct NumberStepper: View {
     }
 }
 
-private struct NumberEntry: View {
+struct NumberEntry: View {
     let title: String
     let initial: String
     let decimal: Bool
@@ -622,7 +732,7 @@ struct ExercisePicker: View {
 struct HowToName: Identifiable { let name: String; var id: String { name } }
 struct PlateWeight: Identifiable { let kg: Double; var id: Double { kg } }
 
-private struct DarkChip: View {
+struct DarkChip: View {
     let label: String
     let icon: String
     let action: () -> Void

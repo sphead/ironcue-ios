@@ -551,6 +551,48 @@ public final class RepWiseStore {
         save()
     }
 
+    /// Puts a deleted set back (Undo). Works for the live workout and past ones.
+    public func restoreSet(workoutId: Int64, _ set: WorkoutSet) {
+        guard let wi = data.workouts.firstIndex(where: { $0.id == workoutId }),
+              !data.workouts[wi].sets.contains(where: { $0.id == set.id }) else { return }
+        data.workouts[wi].sets.append(set)
+        save()
+    }
+
+    /// Deletes a set from the live workout, even the last one of an exercise (the checklist can undo it).
+    public func deleteActiveSet(_ setId: Int64) { mutateActive { $0.sets.removeAll { $0.id == setId } } }
+
+    /// Moves a set to another exercise already in the workout ("logged it under the wrong exercise").
+    /// Weight, reps, effort and done state are kept; it becomes the last set of that exercise.
+    public func moveSet(workoutId: Int64, setId: Int64, toOrder: Int) {
+        guard let wi = data.workouts.firstIndex(where: { $0.id == workoutId }),
+              let si = data.workouts[wi].sets.firstIndex(where: { $0.id == setId }) else { return }
+        let w = data.workouts[wi]
+        guard w.sets[si].order != toOrder, let first = w.sets.filter({ $0.order == toOrder }).min(by: { $0.index < $1.index }) else { return }
+        var moved = w.sets[si]
+        moved.exerciseId = first.exerciseId
+        moved.order = toOrder
+        moved.index = (w.sets.filter { $0.order == toOrder }.map(\.index).max() ?? -1) + 1
+        moved.supersetGroup = first.supersetGroup
+        moved.targetWeightKg = nil; moved.targetReps = nil; moved.targetRir = nil
+        data.workouts[wi].sets[si] = moved
+        save()
+    }
+
+    /// Moves a set to an exercise that isn't in the workout yet (added at the end).
+    public func moveSetToNewExercise(workoutId: Int64, setId: Int64, exerciseId: Int64) {
+        guard exercise(exerciseId) != nil, let wi = data.workouts.firstIndex(where: { $0.id == workoutId }),
+              let si = data.workouts[wi].sets.firstIndex(where: { $0.id == setId }) else { return }
+        var moved = data.workouts[wi].sets[si]
+        moved.exerciseId = exerciseId
+        moved.order = (data.workouts[wi].sets.map(\.order).max() ?? -1) + 1
+        moved.index = 0
+        moved.supersetGroup = nil
+        moved.targetWeightKg = nil; moved.targetReps = nil; moved.targetRir = nil
+        data.workouts[wi].sets[si] = moved
+        save()
+    }
+
     public func renameWorkout(_ id: Int64, _ title: String) {
         guard let wi = data.workouts.firstIndex(where: { $0.id == id }) else { return }
         let t = title.trimmingCharacters(in: .whitespacesAndNewlines)

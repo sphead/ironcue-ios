@@ -1,0 +1,336 @@
+import SwiftUI
+import RepWiseCore
+
+/// A short message with an Undo button at the bottom of the workout screen.
+struct UndoBar: Identifiable {
+    let message: String
+    let undo: () -> Void
+    let id = UUID()
+}
+
+private func effortLabel(_ rir: Int?) -> String {
+    guard let r = rir else { return "" }
+    return r == 0 ? tr("0 left") : (r >= 3 ? tr("3+ left") : tr("{0} left", r))
+}
+
+private func repsOf(_ s: WorkoutSet) -> Int { s.completed || s.reps > 0 ? s.reps : (s.targetReps ?? 8) }
+
+private func weightText(_ s: WorkoutSet, _ ex: ExerciseInfo?) -> String {
+    let w = s.completed || s.weightKg > 0 ? s.weightKg : (s.targetWeightKg ?? 0)
+    return ex?.equipType == .bodyweight && w == 0 ? "BW" : Units.num(w)
+}
+
+/// The set as it would be logged if ticked now (the coach's numbers unless you changed them).
+private func asLogged(_ s: WorkoutSet) -> WorkoutSet {
+    var t = s
+    if t.weightKg <= 0 { t.weightKg = t.targetWeightKg ?? 0 }
+    t.reps = repsOf(s)
+    t.rir = s.rir ?? s.targetRir
+    t.completed = true
+    return t
+}
+
+/// The checklist: every exercise and set on one page. Tick a set when you've done it; nothing moves
+/// on by itself. Tap a set to change it, swipe left to delete, press and hold for more.
+struct ChecklistBody: View {
+    @Environment(AppModel.self) private var model
+    let workout: Workout
+    let onSwap: (WorkoutSet) -> Void
+    let onHowTo: (String) -> Void
+    let onPlates: (Double) -> Void
+    let onBar: (UndoBar) -> Void
+
+    @State private var editing: WorkoutSet?
+    @State private var moving: WorkoutSet?
+    @State private var movingToNew: WorkoutSet?
+    @State private var justLogged: Int64?
+
+    var body: some View {
+        VStack(spacing: 12) {
+            ForEach(workout.blocks.map(\.order), id: \.self) { o in
+                card(setsOf(o))
+            }
+        }
+        .sheet(item: $editing) { s in
+            SetEditorSheet(set: s, exercise: model.exercise(s.exerciseId)) { updated in
+                model.updateSet(updated)
+                editing = nil
+            }
+        }
+        .confirmationDialog(tr("Move to which exercise?"), isPresented: Binding(get: { moving != nil }, set: { if !$0 { moving = nil } }), titleVisibility: .visible) {
+            if let s = moving {
+                ForEach(workout.blocks.map(\.order).filter { $0 != s.order }, id: \.self) { o in
+                    let target = model.exercise(setsOf(o)[0].exerciseId)?.name ?? tr("Exercise")
+                    Button(target) {
+                        let original = s
+                        model.moveSet(workoutId: workout.id, s, toOrder: o)
+                        onBar(UndoBar(message: tr("Set moved to {0}", target),
+                                      undo: { model.restoreExactly(workoutId: workout.id, original) }))
+                    }
+                }
+                Button(tr("Another exercise…")) { movingToNew = s }
+                Button(tr("Cancel"), role: .cancel) {}
+            }
+        }
+        .sheet(item: $movingToNew) { s in
+            ExercisePicker(exercises: model.exercises, onPick: { ex in
+                model.moveSetToNewExercise(workoutId: workout.id, s, exerciseId: ex.id)
+                onBar(UndoBar(message: tr("Set moved to {0}", ex.name), undo: { model.restoreExactly(workoutId: workout.id, s) }))
+                movingToNew = nil
+            }, onCreate: { movingToNew = nil })
+        }
+    }
+
+    private func setsOf(_ order: Int) -> [WorkoutSet] {
+        workout.sets.filter { $0.order == order }.sorted { $0.index < $1.index }
+    }
+
+    @ViewBuilder
+    private func card(_ sets: [WorkoutSet]) -> some View {
+        let first = sets[0]
+        let ex = model.exercise(first.exerciseId)
+        let name = ex?.name ?? tr("Exercise")
+        let done = sets.filter(\.completed).count
+        let partner: String? = first.supersetGroup.flatMap { g in
+            workout.sets.first { $0.supersetGroup == g && $0.exerciseId != first.exerciseId }.flatMap { model.exercise($0.exerciseId)?.name }
+        }
+        let target: Double? = first.targetWeightKg ?? (first.weightKg > 0 ? first.weightKg : nil)
+        let warmups = (ex != nil && done == 0) ? Warmups.forExercise(ex!, target) : []
+
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).font(Typo.headline).foregroundStyle(Focus.text)
+                    Text([tr("{0} of {1} sets", done, sets.count),
+                          partner.map { tr("Superset with {0}", $0) },
+                          ex?.equipType == .dumbbell ? tr("{0} per hand", Units.label) : nil].compactMap { $0 }.joined(separator: " · "))
+                        .font(Typo.small).foregroundStyle(done == sets.count ? Focus.done : Focus.muted)
+                }
+                Spacer()
+                Menu {
+                    Button(tr("How to do it")) { onHowTo(name) }
+                    Button(tr("Swap exercise")) { onSwap(sets.first { !$0.completed } ?? first) }
+                    if ex?.equipType == .barbell, let t = target, t > 0 { Button(tr("Plates")) { onPlates(t) } }
+                    Button(tr("Remove exercise"), role: .destructive) { model.removeExercise(order: first.order) }
+                } label: {
+                    Image(systemName: "ellipsis").foregroundStyle(Focus.muted).frame(width: 44, height: 44)
+                }
+                .accessibilityLabel(tr("More for {0}", name))
+            }
+            if let note = workout.notes[first.exerciseId] {
+                Text(tr("Coach: {0}", plainLanguage(note))).font(Typo.small).foregroundStyle(Focus.muted)
+            }
+            if !warmups.isEmpty {
+                Text(tr("Warm-up: {0}", warmups.map { "\(Units.num($0.weightKg))×\($0.reps)" }.joined(separator: ", ")))
+                    .font(Typo.small).foregroundStyle(Focus.muted)
+            }
+            HStack {
+                Text(tr("SET")).frame(width: 36, alignment: .leading)
+                Text(Units.label.uppercased()).frame(maxWidth: .infinity, alignment: .leading)
+                Text(tr("REPS")).frame(maxWidth: .infinity, alignment: .leading)
+                Color.clear.frame(width: 56)
+            }
+            .font(Typo.caps).foregroundStyle(Focus.muted).padding(.top, 4)
+            ForEach(Array(sets.enumerated()), id: \.element.id) { i, s in
+                SetRow(
+                    number: i + 1, set: s, exercise: ex,
+                    showEffort: justLogged == s.id && s.completed,
+                    onTick: {
+                        if s.completed {
+                            model.undoSet(s)
+                            if justLogged == s.id { justLogged = nil }
+                        } else {
+                            model.logSet(asLogged(s))
+                            justLogged = s.id
+                            onBar(UndoBar(message: tr("{0}: set {1} logged", name, i + 1), undo: { model.undoSet(s); justLogged = nil }))
+                        }
+                    },
+                    onEdit: { editing = s },
+                    onMove: { moving = s },
+                    onEffort: { r in
+                        var t = s; t.rir = r; t.completed = true
+                        model.updateSet(t)
+                    },
+                    onDelete: {
+                        let undo = model.deleteActiveSet(s)
+                        onBar(UndoBar(message: tr("Set deleted"), undo: undo))
+                    }
+                )
+            }
+            Button(tr("+ Add set")) { model.addSet(order: first.order) }
+                .font(Typo.label).foregroundStyle(Focus.accent).frame(minHeight: 44)
+        }
+        .padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 10)
+        .background(Focus.card, in: RoundedRectangle(cornerRadius: 18))
+    }
+}
+
+private struct SetRow: View {
+    let number: Int
+    let set: WorkoutSet
+    let exercise: ExerciseInfo?
+    let showEffort: Bool
+    let onTick: () -> Void
+    let onEdit: () -> Void
+    let onMove: () -> Void
+    let onEffort: (Int) -> Void
+    let onDelete: () -> Void
+
+    @State private var dragX: CGFloat = 0
+
+    var body: some View {
+        ZStack(alignment: .trailing) {
+            // Revealed behind the row while swiping left.
+            RoundedRectangle(cornerRadius: 10).fill(Color(hex: 0x7F1D1D))
+                .overlay(alignment: .trailing) { Image(systemName: "trash").foregroundStyle(.white).padding(.trailing, 16) }
+                .opacity(dragX < 0 ? 1 : 0)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 0) {
+                    Button(action: onEdit) {
+                        HStack(spacing: 0) {
+                            Text("\(number)").font(Typo.label).foregroundStyle(Focus.muted).frame(width: 36, alignment: .leading).padding(.leading, 4)
+                            Text(weightText(set, exercise)).font(Typo.number(22)).foregroundStyle(Focus.text.opacity(set.completed ? 1 : 0.8))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Text("\(repsOf(set))" + (set.completed && set.rir != nil ? "  ·  \(effortLabel(set.rir))" : ""))
+                                .font(Typo.number(22)).foregroundStyle(Focus.text.opacity(set.completed ? 1 : 0.8))
+                                .lineLimit(1).minimumScaleFactor(0.7)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .frame(minHeight: 52)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(tr("Edit"))
+                    Button(action: onTick) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 12).fill(set.completed ? Focus.done : Focus.control)
+                            if !set.completed { RoundedRectangle(cornerRadius: 12).stroke(Focus.border) }
+                            if set.completed { Image(systemName: "checkmark").font(.headline.weight(.bold)).foregroundStyle(Focus.onAccent) }
+                        }
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 6)
+                    .accessibilityLabel(tr("Set {0}", number))
+                    .accessibilityValue(set.completed ? tr("Logged") : tr("Not logged"))
+                }
+                if showEffort {
+                    Text(tr("How many more reps could you have done?")).font(Typo.small).foregroundStyle(Focus.muted)
+                    HStack(spacing: 6) {
+                        ForEach(0..<4, id: \.self) { r in
+                            let selected = set.rir == r
+                            Button { onEffort(r) } label: {
+                                Text(r == 3 ? "3+" : "\(r)").font(Typo.label)
+                                    .foregroundStyle(selected ? Focus.onAccent : Focus.text)
+                                    .frame(maxWidth: .infinity, minHeight: 40)
+                                    .background(selected ? Focus.accent : Focus.control, in: RoundedRectangle(cornerRadius: 10))
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 8).padding(.bottom, 8)
+                }
+            }
+            .background(set.completed ? Color(hex: 0x14261A) : Focus.card, in: RoundedRectangle(cornerRadius: 10))
+            .offset(x: dragX)
+        }
+        .contextMenu {
+            Button { onEdit() } label: { Label(tr("Edit weight and reps"), systemImage: "pencil") }
+            Button { onMove() } label: { Label(tr("Move to another exercise"), systemImage: "arrow.right.arrow.left") }
+            Button(role: .destructive) { onDelete() } label: { Label(tr("Delete set"), systemImage: "trash") }
+        }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 24)
+                .onChanged { v in
+                    if abs(v.translation.width) > abs(v.translation.height) { dragX = min(0, v.translation.width) }
+                }
+                .onEnded { v in
+                    if v.translation.width < -110 && abs(v.translation.width) > abs(v.translation.height) { onDelete() }
+                    withAnimation(.easeOut(duration: 0.2)) { dragX = 0 }
+                }
+        )
+        .accessibilityAction(named: tr("Delete set"), onDelete)
+        .accessibilityAction(named: tr("Move to another exercise"), onMove)
+    }
+}
+
+/// Edit one set: weight and reps with − / + (tap the number to type), plus effort for logged sets.
+struct SetEditorSheet: View {
+    let set: WorkoutSet
+    let exercise: ExerciseInfo?
+    let onSave: (WorkoutSet) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var weight: Double
+    @State private var reps: Int
+    @State private var rir: Int?
+    @State private var typing: String?
+
+    init(set: WorkoutSet, exercise: ExerciseInfo?, onSave: @escaping (WorkoutSet) -> Void) {
+        self.set = set; self.exercise = exercise; self.onSave = onSave
+        _weight = State(initialValue: set.completed || set.weightKg > 0 ? set.weightKg : (set.targetWeightKg ?? 0))
+        _reps = State(initialValue: repsOf(set))
+        _rir = State(initialValue: set.rir ?? set.targetRir)
+    }
+
+    private var step: Double { exercise.map(ProgressionEngine.stepOf) ?? 2.5 }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 14) {
+                HStack(spacing: 8) {
+                    let bw = exercise?.equipType == .bodyweight && weight == 0
+                    NumberStepper(label: bw ? tr("ADDED {0}", Units.label.uppercased()) : Units.label.uppercased(),
+                                  value: bw ? "BW" : Units.num(weight),
+                                  onMinus: { weight = max(0, weight - step) }, onPlus: { weight += step },
+                                  onTapValue: { typing = "kg" }, minusLabel: tr("Less weight"), plusLabel: tr("More weight"))
+                    NumberStepper(label: tr("REPS"), value: "\(reps)",
+                                  onMinus: { reps = max(0, reps - 1) }, onPlus: { reps += 1 },
+                                  onTapValue: { typing = "reps" }, minusLabel: tr("Fewer reps"), plusLabel: tr("More reps"))
+                }
+                if set.completed {
+                    Text(tr("How many more reps could you have done?")).font(Typo.small).foregroundStyle(Focus.muted)
+                    HStack(spacing: 6) {
+                        ForEach(0..<4, id: \.self) { r in
+                            Button { rir = r } label: {
+                                Text(r == 3 ? "3+" : "\(r)").font(Typo.label)
+                                    .foregroundStyle(rir == r ? Focus.onAccent : Focus.text)
+                                    .frame(maxWidth: .infinity, minHeight: 40)
+                                    .background(rir == r ? Focus.accent : Focus.control, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                Spacer()
+            }
+            .padding(20)
+            .background(Focus.card.ignoresSafeArea())
+            .navigationTitle(exercise?.name ?? tr("Edit set"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(tr("Save")) {
+                        var t = set
+                        t.weightKg = weight; t.reps = reps
+                        if set.completed { t.rir = rir }
+                        onSave(t)
+                    }
+                }
+            }
+            .sheet(item: Binding(get: { typing.map { HowToName(name: $0) } }, set: { typing = $0?.name })) { f in
+                NumberEntry(title: f.name == "kg" ? tr("Weight ({0})", Units.label) : tr("Reps"),
+                            initial: f.name == "kg" ? Units.num(weight) : "\(reps)", decimal: f.name == "kg") { text in
+                    if f.name == "kg" { weight = Units.fromDisplay(Double(text.replacingOccurrences(of: ",", with: ".")) ?? Units.toDisplay(weight)) }
+                    else { reps = Int(text) ?? reps }
+                    typing = nil
+                }
+                .presentationDetents([.height(260)])
+            }
+        }
+        .environment(\.colorScheme, .dark)
+        .presentationDetents([.medium])
+    }
+}
