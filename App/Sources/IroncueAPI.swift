@@ -42,6 +42,13 @@ enum IroncueAPI {
     static func signOut(_ t: String) async -> Result<Void> { await call("POST", "/v1/auth/signout", t, [:]) { _ in () } }
     static func deleteAccount(_ t: String) async -> Result<Void> { await call("DELETE", "/v1/account", t, nil) { _ in () } }
 
+    struct ProStatus { let pro: Bool; let expiresAt: Int64? }
+
+    /// Pro on the account, checked by the server with the store it was bought in.
+    static func proStatus(_ t: String) async -> Result<ProStatus> {
+        await call("GET", "/v1/pro", t, nil) { o in ProStatus(pro: o["pro"] as? Bool ?? false, expiresAt: (o["expiresAt"] as? NSNumber)?.int64Value) }
+    }
+
     // MARK: partners
 
     private static func partner(_ o: [String: Any]) -> Partner? {

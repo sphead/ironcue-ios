@@ -62,6 +62,7 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 Task { await partner.refresh() }
+                model.refreshServerPro()
                 partner.startPolling()
             }
             if phase == .background {

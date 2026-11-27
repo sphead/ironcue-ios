@@ -6,7 +6,7 @@ import Foundation
 /// review it before public release. Placeholders in [BRACKETS] must be filled in.
 /// Bump `version` whenever the text materially changes: users are asked to accept again.
 public enum LegalText {
-    public static let version = "2026-11-29"
+    public static let version = "2026-11-30"
     public static let minAge = 18
     public static let owner = "Seemant Kumar Chandel"
     public static let contact = "support@ironcue.app"
@@ -58,7 +58,7 @@ Body areas you choose to avoid for a session are kept only in memory for that se
 
 Our server never receives your workouts, training profile, body measurements or health information. We do not sell your data, do not show ads, and do not use analytics or tracking SDKs.
 
-Purchases and notifications. Ironcue Pro is sold through the App Store, which processes the payment; the app only receives whether your subscription is active. Reminders, the weekly recap and the rest-timer alert are scheduled on your phone and can be turned off in Account → Notifications. The home-screen widget shows today's workout and your weekly goal.
+Purchases and notifications. Ironcue Pro is sold through the App Store, which processes the payment; we never see your card details. If you're signed in, the app also asks our server whether your Ironcue account has Pro (for example, bought on Android). Reminders, the weekly recap and the rest-timer alert are scheduled on your phone and can be turned off in Account → Notifications. The home-screen widget shows today's workout and your weekly goal.
 
 Apple Health (optional). If you turn it on in Account, Ironcue saves your finished workouts and bodyweight to Apple Health. Ironcue doesn't read any data from it. What's saved there is governed by Apple Health's own settings and terms, and you can remove access at any time.
 

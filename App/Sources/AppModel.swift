@@ -50,7 +50,26 @@ final class AppModel {
     private(set) var testPro = false
     let purchases = Purchases()
     /// Pro is on with an active App Store subscription, or the test switch in a test build.
-    var pro: Bool { purchases.entitled || (BuildInfo.isTestBuild && testPro) }
+    var pro: Bool { purchases.entitled || serverPro || (BuildInfo.isTestBuild && testPro) }
+
+    /// Pro on your Ironcue account (for example bought on Android), checked by the server. Cached for offline use.
+    private(set) var serverPro: Bool = UserDefaults.standard.double(forKey: "serverProUntil") > Date().timeIntervalSince1970
+
+    func refreshServerPro() {
+        guard let t = SessionKeychain.token else { return }
+        Task {
+            switch await IroncueAPI.proStatus(t) {
+            case .ok(let s):
+                let until = s.pro ? Double(s.expiresAt ?? 0) / 1000 : 0
+                UserDefaults.standard.set(until, forKey: "serverProUntil")
+                await MainActor.run { serverPro = until > Date().timeIntervalSince1970 }
+            case .rejected(401):
+                UserDefaults.standard.removeObject(forKey: "serverProUntil")
+                await MainActor.run { serverPro = false }
+            default: break
+            }
+        }
+    }
     private(set) var blockStatus: BlockStatus?
     private(set) var goals: [GoalView] = []
     private(set) var streak: Streak?
@@ -113,6 +132,7 @@ final class AppModel {
         Task {
             if case .ok(let s) = await IroncueAPI.signInWithApple(idToken: identityToken, name: name, device: await PartnerModel.deviceName) {
                 await partner.didSignIn(token: s.token, userId: s.userId)
+                self.refreshServerPro()
             }
         }
     }
@@ -127,7 +147,8 @@ final class AppModel {
             }
         }
         await partner?.reset()
-        await MainActor.run { deleteAllData() }
+        UserDefaults.standard.removeObject(forKey: "serverProUntil")
+        await MainActor.run { serverPro = false; deleteAllData() }
         return nil
     }
 
@@ -163,6 +184,8 @@ final class AppModel {
             if let t = SessionKeychain.token { _ = await IroncueAPI.signOut(t) }
             await partner.reset()
         }
+        UserDefaults.standard.removeObject(forKey: "serverProUntil")
+        serverPro = false
     }
     func acceptTerms() { store.acceptTerms(); refresh() }
     func completeHealthCheck(clearanceAdvised: Bool) { store.completeHealthCheck(clearanceAdvised: clearanceAdvised); refresh() }
