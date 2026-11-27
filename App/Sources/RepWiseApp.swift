@@ -4,18 +4,24 @@ import RepWiseCore
 @main
 struct RepWiseApp: App {
     @State private var model: AppModel
+    @State private var partner: PartnerModel
 
     init() {
         // The language setting (default: follow the phone) before anything builds text.
         AppLanguage.apply(UserDefaults.standard.string(forKey: AppLanguage.key))
         Plates.setup = PlatePrefs.load()
-        _model = State(initialValue: AppModel())
+        let m = AppModel()
+        let p = PartnerModel()
+        m.partner = p
+        _model = State(initialValue: m)
+        _partner = State(initialValue: p)
     }
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(model)
+                .environment(partner)
                 .tint(Brand.blue)
         }
     }
@@ -30,6 +36,7 @@ struct RootView: View {
     /// Bumped after a language change so every screen is rebuilt with the new text.
     @State private var textVersion = 0
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(PartnerModel.self) private var partner
 
     var body: some View {
         ZStack {
@@ -53,7 +60,12 @@ struct RootView: View {
         }
         .onAppear { (AppTheme(rawValue: theme) ?? .system).apply() }
         .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task { await partner.refresh() }
+                partner.startPolling()
+            }
             if phase == .background {
+                partner.stopPolling()
                 model.refreshNotifications()
                 WidgetBridge.save(plan: model.plan, goal: model.weekGoal, inProgress: model.active != nil)
             }

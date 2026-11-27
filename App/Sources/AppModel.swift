@@ -101,8 +101,69 @@ final class AppModel {
     // MARK: onboarding & account
 
     func signedIn(_ a: Account) { store.signedIn(a); refresh() }
+
+    /// Partner mode and the server session (set by the app at launch).
+    var partner: PartnerModel?
+
+    /// Sign in with Apple: saves the account on this iPhone and links it to an Ironcue account on the server.
+    func signedInWithApple(_ a: Account, identityToken: String?) {
+        signedIn(a)
+        guard let identityToken, let partner else { return }
+        let name = a.name
+        Task {
+            if case .ok(let s) = await IroncueAPI.signInWithApple(idToken: identityToken, name: name, device: await PartnerModel.deviceName) {
+                await partner.didSignIn(token: s.token, userId: s.userId)
+            }
+        }
+    }
+
+    /// Account → Delete account and all data. Deletes the server account first; returns a message if that failed.
+    func deleteAccountAndData() async -> String? {
+        if let t = SessionKeychain.token {
+            switch await IroncueAPI.deleteAccount(t) {
+            case .ok, .rejected(401): break
+            case .rejected: return tr("Couldn't delete your Ironcue account. Please try again.")
+            case .offline: return tr("Connect to the internet to delete your Ironcue account, then try again. Nothing was deleted.")
+            }
+        }
+        await partner?.reset()
+        await MainActor.run { deleteAllData() }
+        return nil
+    }
+
+    private func canonicalName(_ exerciseId: Int64) -> String? { exercise(exerciseId).map { I18n.english($0.name) } }
+
+    /// Starts today's workout if none is running, then opens a live session for both of you.
+    func startTrainTogether(then: @escaping () -> Void) {
+        if active == nil {
+            if let p = plan, !p.items.isEmpty { startPlannedWorkout() } else { startEmptyWorkout() }
+        }
+        let items = (active?.blocks ?? []).compactMap { b in canonicalName(b.sets[0].exerciseId).map { IroncueAPI.PlanItem(exercise: $0, sets: b.sets.count) } }
+        let title = active?.title ?? tr("Train together")
+        guard let partner else { return }
+        Task { @MainActor in partner.startLive(title: title, plan: items, then: then) }
+    }
+
+    /// Joins your partner's session: same exercises in the same order; your coach sets your own weights.
+    func joinTrainTogether(_ s: IroncueAPI.LiveSession, then: @escaping () -> Void) {
+        if active == nil {
+            startEmptyWorkout()
+            let byName = Dictionary(exercises.map { (I18n.english($0.name).lowercased(), $0.id) }, uniquingKeysWith: { a, _ in a })
+            for item in s.plan { if let id = byName[item.exercise.lowercased()] { addExercise(id) } }
+        }
+        guard let partner else { return }
+        Task { @MainActor in partner.join(s); then() }
+    }
     func skipSignIn() { store.skipSignIn(); refresh() }
-    func signOut() { store.signOut(); refresh() }
+    func signOut() {
+        store.signOut()
+        refresh()
+        guard let partner else { return }
+        Task {
+            if let t = SessionKeychain.token { _ = await IroncueAPI.signOut(t) }
+            await partner.reset()
+        }
+    }
     func acceptTerms() { store.acceptTerms(); refresh() }
     func completeHealthCheck(clearanceAdvised: Bool) { store.completeHealthCheck(clearanceAdvised: clearanceAdvised); refresh() }
     func retakeHealthCheck() { store.resetHealthCheck(); refresh() }
@@ -195,12 +256,24 @@ final class AppModel {
         restEndsAt = Date().addingTimeInterval(rest)
         scheduleRestNotification()
         refresh()
+        if let partner, let name = canonicalName(s.exerciseId) {
+            let set = s.index + 1, kg = t.weightKg, reps = t.reps
+            Task { @MainActor in
+                guard partner.live != nil else { return }
+                partner.sendSet(exercise: name, set: set, weightKg: kg, reps: reps)
+                partner.sendRest(seconds: Int(rest))
+            }
+        }
     }
 
     func undoSet(_ s: WorkoutSet) {
         var t = s
         t.completed = false
         updateSet(t)
+        if let partner, let name = canonicalName(s.exerciseId) {
+            let set = s.index + 1
+            Task { @MainActor in if partner.live != nil { partner.sendUnset(exercise: name, set: set) } }
+        }
     }
 
     func extendRest(_ seconds: TimeInterval) {
@@ -216,6 +289,7 @@ final class AppModel {
     }
 
     func finishWorkout() {
+        let summary = active.flatMap(partnerSummary)
         let started = active.map { Date(timeIntervalSince1970: Double($0.startedAt) / 1000) }
         celebration = store.finishWorkout()
         if celebration != nil, let started { HealthSync.saveWorkout(start: started, end: Date()) }
@@ -223,6 +297,31 @@ final class AppModel {
         cancelRestNotification()
         choices = SessionChoices()
         refresh()
+        if let partner, let summary {
+            let sets = summary["sets"] as? Int ?? 0, volume = summary["volumeKg"] as? Double ?? 0
+            Task { @MainActor in
+                if partner.live != nil { partner.sendFinish(sets: sets, volumeKg: volume); partner.leave(end: false) }
+                partner.postSummary(summary)
+            }
+        }
+    }
+
+    /// What your partner sees of a finished workout: title, time, sets, volume, best set per exercise, records.
+    private func partnerSummary(_ w: Workout) -> [String: Any]? {
+        let done = w.sets.filter(\.completed)
+        guard !done.isEmpty else { return nil }
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let volume = done.reduce(0.0) { $0 + $1.weightKg * Double($1.reps) }
+        let exercises: [[String: Any]] = w.blocks.prefix(20).compactMap { b in
+            let d = b.sets.filter(\.completed)
+            guard let best = d.max(by: { ($0.weightKg, $0.reps) < ($1.weightKg, $1.reps) }) else { return nil }
+            let kg = (best.weightKg * 10).rounded() / 10
+            let kgText = kg == kg.rounded() ? String(Int(kg)) : String(kg)
+            return ["name": canonicalName(b.sets[0].exerciseId) ?? "", "sets": d.count,
+                    "best": best.weightKg > 0 ? "\(kgText) kg × \(best.reps)" : "\(best.reps) reps"]
+        }
+        return ["startedAt": w.startedAt, "finishedAt": now, "title": w.title, "minutes": Int((now - w.startedAt) / 60_000),
+                "sets": done.count, "volumeKg": volume, "exercises": exercises, "records": [String]()]
     }
 
     func discardWorkout() {
@@ -232,7 +331,12 @@ final class AppModel {
         refresh()
     }
 
-    func deleteWorkout(_ id: Int64) { store.deleteWorkout(id); refresh() }
+    func deleteWorkout(_ id: Int64) {
+        let startedAt = store.workout(id)?.startedAt
+        store.deleteWorkout(id)
+        refresh()
+        if let partner, let startedAt { Task { @MainActor in partner.deleteSummary(startedAt: startedAt) } }
+    }
 
     // MARK: past workouts
 

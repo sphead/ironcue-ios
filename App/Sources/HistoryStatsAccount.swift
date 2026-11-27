@@ -374,6 +374,7 @@ struct AccountView: View {
     @State private var csvURL: URL?
     @State private var confirmSignOut = false
     @State private var confirmDelete = false
+    @State private var deleteError: String?
     @State private var doc: LegalDoc?
     @State private var showSafety = false
     @State private var showHealthCheck = false
@@ -425,6 +426,7 @@ struct AccountView: View {
                     }
                 }
                 NavigationLink { PlateCalculatorView() } label: { row(tr("Plate calculator"), tr("Your bar and plates")) }
+                NavigationLink { PartnerView() } label: { row(tr("Training partner"), tr("Link up, share a weekly goal, train together live")) }
                 NavigationLink { ProView() } label: { row(tr("Ironcue Pro"), tr("Training blocks, goals, ask the coach, forecasts")) }
             }
 
@@ -513,9 +515,14 @@ struct AccountView: View {
         } message: {
             Text(tr("Your workouts stay on this iPhone. You'll go back to the sign-in screen."))
         }
+        .alert(deleteError ?? "", isPresented: Binding(get: { deleteError != nil }, set: { if !$0 { deleteError = nil } })) {
+            Button(tr("OK"), role: .cancel) {}
+        }
         .alert(tr("Delete your account and all data?"), isPresented: $confirmDelete) {
             Button(tr("Cancel"), role: .cancel) {}
-            Button(tr("Delete everything"), role: .destructive) { model.deleteAllData() }
+            Button(tr("Delete everything"), role: .destructive) {
+                Task { deleteError = await model.deleteAccountAndData() }
+            }
         } message: {
             Text(tr("This permanently deletes your profile, workouts and feedback from this iPhone, removes your consents and signs you out. It can't be undone."))
         }

@@ -36,7 +36,8 @@ struct SignInView: View {
                         guard let cred = auth.credential as? ASAuthorizationAppleIDCredential else { return }
                         let name = [cred.fullName?.givenName, cred.fullName?.familyName]
                             .compactMap { $0 }.joined(separator: " ")
-                        model.signedIn(Account(userId: cred.user, name: name.isEmpty ? nil : name, email: cred.email))
+                        let token = cred.identityToken.flatMap { String(data: $0, encoding: .utf8) }
+                        model.signedInWithApple(Account(userId: cred.user, name: name.isEmpty ? nil : name, email: cred.email), identityToken: token)
                     case .failure(let e):
                         if (e as? ASAuthorizationError)?.code != .canceled {
                             error = tr("Sign in with Apple didn't work. You can continue without an account and sign in later.")

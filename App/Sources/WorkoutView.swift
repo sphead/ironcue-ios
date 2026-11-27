@@ -27,6 +27,7 @@ private struct NoActiveWorkout: View {
         VStack(spacing: 16) {
             Spacer()
             Image(systemName: "dumbbell").font(.system(size: 48)).foregroundStyle(Brand.blue)
+            JoinLiveCard()
             Text(tr("No workout yet today")).font(Typo.title).foregroundStyle(Brand.ink)
             PrimaryButton(title: tr("See today's plan"), action: goToCoach)
             SecondaryButton(title: tr("Log my own workout")) { model.startEmptyWorkout() }
@@ -89,6 +90,7 @@ private struct FocusWorkout: View {
                             }
                         }
                     }
+                    LiveStripView()
                     if focusMode {
                         focusArea
                         overview.id(model.useLbs)
