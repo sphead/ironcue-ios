@@ -6,7 +6,7 @@ import Foundation
 /// review it before public release. Placeholders in [BRACKETS] must be filled in.
 /// Bump `version` whenever the text materially changes: users are asked to accept again.
 public enum LegalText {
-    public static let version = "2026-11-25"
+    public static let version = "2026-11-27"
     public static let minAge = 18
     public static let owner = "Seemant Kumar Chandel"
     public static let contact = "support@ironcue.app"
@@ -56,7 +56,7 @@ What Ironcue stores, and where. Everything you enter stays on your phone, in the
 Body areas you choose to avoid for a session are kept only in memory for that session and are never saved.
 - Whether you completed the health check and accepted these terms (not your individual answers).
 
-We do not run servers for Ironcue, do not sell your data, do not show ads, and do not use analytics or tracking SDKs.
+Our server never receives your workouts, training profile, body measurements or health information. We do not sell your data, do not show ads, and do not use analytics or tracking SDKs.
 
 Purchases and notifications. Ironcue Pro is sold through the App Store, which processes the payment; the app only receives whether your subscription is active. Reminders, the weekly recap and the rest-timer alert are scheduled on your phone and can be turned off in Account → Notifications. The home-screen widget shows today's workout and your weekly goal.
 
