@@ -57,6 +57,9 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIRequiresFullScreen: true
         ITSAppUsesNonExemptEncryption: false
+        CFBundleURLTypes:
+          - CFBundleURLName: com.ironcue.app.join
+            CFBundleURLSchemes: [ironcue]
         LSApplicationCategoryType: public.app-category.healthcare-fitness
         NSHealthUpdateUsageDescription: "When you turn this on in Account, Ironcue saves your finished workouts and bodyweight entries to Apple Health."
         NSHealthShareUsageDescription: "Ironcue doesn't read your health data. It only saves workouts and bodyweight when you turn that on."

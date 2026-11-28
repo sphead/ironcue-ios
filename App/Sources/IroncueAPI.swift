@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import RepWiseCore
 
 /// The Ironcue server (api.ironcue.app). Only used once you sign in; the app works fully offline.
 enum IroncueAPI {
@@ -14,10 +15,29 @@ enum IroncueAPI {
     }
 
     struct Session { let token: String; let userId: String; let name: String? }
-    struct PairSync: Hashable { let split: String; let days: [Int]; let anchor: String; let by: String? }
-    struct Partner: Hashable, Identifiable { let id: String; let name: String; let since: Int64; var weeklyGoal: Int; var sync: PairSync? = nil }
+    struct CrewSync: Hashable { let split: String; let days: [Int]; let anchor: String; let by: String? }
+    struct Member: Hashable, Identifiable { let id: String; let name: String; let since: Int64 }
+    /// A training partner is a crew of two; with a Pro owner a crew can have up to 6.
+    struct Crew: Hashable, Identifiable {
+        let id: String; let ownerId: String; let createdAt: Int64
+        var weeklyGoal: Int; var sync: CrewSync?
+        /// Everyone, you included, oldest member first.
+        let members: [Member]; let maxMembers: Int
+
+        func others(_ me: String?) -> [Member] { members.filter { $0.id != me } }
+        /// "Priya" for a pair, "Priya, Alex and Sam" for a crew.
+        func othersLabel(_ me: String?) -> String {
+            let names = others(me).map(\.name)
+            switch names.count {
+            case 0: return ""
+            case 1: return names[0]
+            default: return tr("{0} and {1}", names.dropLast().joined(separator: ", "), names.last!)
+            }
+        }
+    }
     struct Score: Hashable { let userId: String; let period: String; let pct: Double?; let lifts: Int; let sessions: Int }
-    struct Invite: Hashable { let code: String; let expiresAt: Int64 }
+    struct Invite: Hashable { let code: String; let expiresAt: Int64; let url: String; let maxMembers: Int; let members: Int }
+    enum JoinOutcome { case joined(Crew), invalidCode, ownCrew, alreadyInCrew, crewFull, offline, failed }
     struct FeedExercise: Hashable { let name: String; let sets: Int; let best: String }
     struct FeedItem: Hashable, Identifiable {
         let userId: String, startedAt: Int64, title: String, minutes: Int, sets: Int, volumeKg: Double
@@ -51,39 +71,56 @@ enum IroncueAPI {
         await call("GET", "/v1/pro", t, nil) { o in ProStatus(pro: o["pro"] as? Bool ?? false, expiresAt: (o["expiresAt"] as? NSNumber)?.int64Value) }
     }
 
-    // MARK: partners
+    // MARK: crew
 
-    private static func partner(_ o: [String: Any]) -> Partner? {
-        guard let id = o["id"] as? String else { return nil }
-        var sync: PairSync?
+    private static func crew(_ o: [String: Any]) -> Crew? {
+        guard let id = o["id"] as? String, let owner = o["ownerId"] as? String else { return nil }
+        var sync: CrewSync?
         if let s = o["sync"] as? [String: Any], let split = s["split"] as? String, let anchor = s["anchor"] as? String {
-            sync = PairSync(split: split, days: (s["days"] as? [NSNumber] ?? []).map(\.intValue), anchor: anchor, by: s["by"] as? String)
+            sync = CrewSync(split: split, days: (s["days"] as? [NSNumber] ?? []).map(\.intValue), anchor: anchor, by: s["by"] as? String)
         }
-        return Partner(id: id, name: o["name"] as? String ?? "", since: (o["since"] as? NSNumber)?.int64Value ?? 0,
-                       weeklyGoal: (o["weeklyGoal"] as? NSNumber)?.intValue ?? 6, sync: sync)
+        let members = (o["members"] as? [[String: Any]] ?? []).compactMap { m -> Member? in
+            guard let mid = m["id"] as? String else { return nil }
+            return Member(id: mid, name: m["name"] as? String ?? "", since: (m["since"] as? NSNumber)?.int64Value ?? 0)
+        }
+        return Crew(id: id, ownerId: owner, createdAt: (o["createdAt"] as? NSNumber)?.int64Value ?? 0,
+                    weeklyGoal: (o["weeklyGoal"] as? NSNumber)?.intValue ?? 6, sync: sync,
+                    members: members, maxMembers: (o["maxMembers"] as? NSNumber)?.intValue ?? 2)
     }
 
-    static func partners(_ t: String) async -> Result<[Partner]> {
-        await call("GET", "/v1/partners", t, nil) { ($0["partners"] as? [[String: Any]])?.compactMap(partner) }
+    /// `.ok(nil)` until someone has joined you.
+    static func crew(_ t: String) async -> Result<Crew?> {
+        await call("GET", "/v1/crew", t, nil) { o -> Crew?? in .some((o["crew"] as? [String: Any]).flatMap(crew)) }
     }
 
-    static func createInvite(_ t: String) async -> Result<Invite> {
-        await call("POST", "/v1/partners/invite", t, [:]) { o in
+    /// The crew's invite link and code (starts a crew if you don't have one). 409 = the crew is full.
+    static func createInvite(_ t: String, fresh: Bool = false) async -> Result<Invite> {
+        await call("POST", "/v1/crew/invite", t, ["fresh": fresh]) { o in
             guard let c = o["code"] as? String else { return nil }
-            return Invite(code: c, expiresAt: (o["expiresAt"] as? NSNumber)?.int64Value ?? 0)
+            return Invite(code: c, expiresAt: (o["expiresAt"] as? NSNumber)?.int64Value ?? 0, url: o["url"] as? String ?? "",
+                          maxMembers: (o["maxMembers"] as? NSNumber)?.intValue ?? 2, members: (o["members"] as? NSNumber)?.intValue ?? 1)
         }
     }
 
-    static func acceptInvite(_ t: String, code: String) async -> Result<Partner> {
-        await call("POST", "/v1/partners/accept", t, ["code": code]) { ($0["partner"] as? [String: Any]).flatMap(partner) }
+    static func joinCrew(_ t: String, code: String) async -> JoinOutcome {
+        guard let (status, o) = await raw("POST", "/v1/crew/join", t, ["code": code]) else { return .offline }
+        if (200..<300).contains(status) { return (o["crew"] as? [String: Any]).flatMap(crew).map(JoinOutcome.joined) ?? .failed }
+        switch o["error"] as? String {
+        case "own_crew": return .ownCrew
+        case "already_in_crew": return .alreadyInCrew
+        case "crew_full": return .crewFull
+        case "invalid_code": return .invalidCode
+        default: return .failed
+        }
     }
 
-    static func unlink(_ t: String, partnerId: String) async -> Result<Void> {
-        await call("DELETE", "/v1/partners/\(partnerId)", t, nil) { _ in () }
-    }
+    static func leaveCrew(_ t: String) async -> Result<Void> { await call("POST", "/v1/crew/leave", t, [:]) { _ in () } }
 
-    static func setWeeklyGoal(_ t: String, partnerId: String, goal: Int) async -> Result<Void> {
-        await call("PUT", "/v1/partners/\(partnerId)/goal", t, ["weeklyGoal": goal]) { _ in () }
+    /// Owner only.
+    static func removeMember(_ t: String, id: String) async -> Result<Void> { await call("DELETE", "/v1/crew/members/\(id)", t, nil) { _ in () } }
+
+    static func setWeeklyGoal(_ t: String, goal: Int) async -> Result<Void> {
+        await call("PUT", "/v1/crew/goal", t, ["weeklyGoal": goal]) { _ in () }
     }
 
     static func putActivity(_ t: String, _ summary: [String: Any]) async -> Result<Void> {
@@ -95,9 +132,9 @@ enum IroncueAPI {
     }
 
     /// split nil turns syncing off.
-    static func setSync(_ t: String, partnerId: String, split: String?, days: [Int], anchor: String) async -> Result<Void> {
+    static func setSync(_ t: String, split: String?, days: [Int], anchor: String) async -> Result<Void> {
         let body: [String: Any] = split.map { ["split": $0, "days": days, "anchor": anchor] } ?? ["split": NSNull()]
-        return await call("PUT", "/v1/partners/\(partnerId)/sync", t, body) { _ in () }
+        return await call("PUT", "/v1/crew/sync", t, body) { _ in () }
     }
 
     static func putScore(_ t: String, period: String, pct: Double?, lifts: Int, sessions: Int) async -> Result<Void> {
@@ -177,6 +214,14 @@ enum IroncueAPI {
 
     private static func call<T>(_ method: String, _ path: String, _ token: String?, _ body: [String: Any]?,
                                 parse: ([String: Any]) -> T?) async -> Result<T> {
+        guard let (code, o) = await raw(method, path, token, body) else { return .offline }
+        guard (200..<300).contains(code) else { return .rejected(code) }
+        guard let v = parse(o) else { return .rejected(-1) }
+        return .ok(v)
+    }
+
+    /// Status code and JSON body, or nil when offline.
+    private static func raw(_ method: String, _ path: String, _ token: String?, _ body: [String: Any]?) async -> (Int, [String: Any])? {
         var r = URLRequest(url: base.appendingPathComponent(path))
         r.httpMethod = method
         r.setValue("application/json", forHTTPHeaderField: "accept")
@@ -188,12 +233,9 @@ enum IroncueAPI {
         do {
             let (data, resp) = try await session.data(for: r)
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            guard (200..<300).contains(code) else { return .rejected(code) }
-            let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
-            guard let v = parse(o) else { return .rejected(-1) }
-            return .ok(v)
+            return (code, (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:])
         } catch {
-            return .offline
+            return nil
         }
     }
 }

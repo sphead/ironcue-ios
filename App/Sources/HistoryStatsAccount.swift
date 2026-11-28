@@ -585,7 +585,6 @@ struct AccountView: View {
                     }
                 }
                 NavigationLink { PlateCalculatorView() } label: { row(tr("Plate calculator"), tr("Your bar and plates")) }
-                NavigationLink { PartnerView() } label: { row(tr("Training partner"), tr("Link up, share a weekly goal, train together live")) }
                 NavigationLink { ProView() } label: { row(tr("Ironcue Pro"), tr("Training blocks, goals, ask the coach, forecasts")) }
             }
 

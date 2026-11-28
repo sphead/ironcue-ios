@@ -125,9 +125,9 @@ final class AppModel {
     // MARK: synced program & fair fight (partner mode)
 
     /// The pair's synced program and the partner's name (set by PartnerModel).
-    private(set) var partnerSync: (sync: IroncueAPI.PairSync, name: String)?
+    private(set) var partnerSync: (sync: IroncueAPI.CrewSync, name: String)?
 
-    func setPartnerSync(_ sync: IroncueAPI.PairSync?, name: String?) {
+    func setPartnerSync(_ sync: IroncueAPI.CrewSync?, name: String?) {
         partnerSync = sync.map { ($0, name ?? "") }
         replan()
         if sync != nil || name != nil { refreshFairScore() }

@@ -27,6 +27,17 @@ public enum FairFight {
         return FairScore(pct: pct, lifts: changes.count, sessions: sessions)
     }
 
+    /// Crew leaderboard: highest improvement first; within 0.2% the one who trained more often ranks higher.
+    /// People without a score yet go last, in the given order.
+    public static func ranking<K>(_ entries: [(K, FairScore?)]) -> [(K, FairScore?)] {
+        let scored = entries.filter { $0.1?.pct != nil }.sorted { a, b in
+            let pa = a.1!.pct!, pb = b.1!.pct!
+            if abs(pa - pb) >= 0.2 { return pa > pb }
+            return a.1!.sessions > b.1!.sessions
+        }
+        return scored + entries.filter { $0.1?.pct == nil }
+    }
+
     public enum Verdict: Sendable { case me, partner, tie, notYet }
 
     public static func verdict(mine: FairScore?, theirs: FairScore?) -> Verdict {

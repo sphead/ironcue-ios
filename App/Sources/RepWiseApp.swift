@@ -54,6 +54,11 @@ struct RootView: View {
             }
         }
         .id(textVersion)
+        // Crew invite links: ironcue://join/CODE (from the ironcue.app/join page).
+        .onOpenURL { url in
+            guard url.scheme == "ironcue", url.host == "join" else { return }
+            partner.setPendingCode(url.lastPathComponent)
+        }
         .environment(\.locale, language == AppLanguage.system.rawValue ? .autoupdatingCurrent : Locale(identifier: language))
         .animation(.easeOut(duration: 0.25), value: model.stage)
         .sheet(isPresented: Binding(get: { model.celebration != nil }, set: { if !$0 { model.celebration = nil } })) {
@@ -151,11 +156,13 @@ struct LogoMark: View {
     }
 }
 
-enum MainTab: Hashable { case coach, workout, history, progress }
+enum MainTab: Hashable { case coach, workout, together, history, progress }
 
 struct MainTabs: View {
     @Environment(AppModel.self) private var model
+    @Environment(PartnerModel.self) private var partner
     @State private var tab: MainTab = .coach
+    @State private var showPro = false
 
     var body: some View {
         TabView(selection: $tab) {
@@ -165,6 +172,9 @@ struct MainTabs: View {
             WorkoutView(goToCoach: { tab = .coach })
                 .tabItem { Label(tr("Workout"), systemImage: "dumbbell") }
                 .tag(MainTab.workout)
+            TogetherView(goToWorkout: { tab = .workout }, openPro: { showPro = true })
+                .tabItem { Label(tr("Together"), systemImage: "person.2.fill") }
+                .tag(MainTab.together)
             HistoryView()
                 .tabItem { Label(tr("History"), systemImage: "clock.arrow.circlepath") }
                 .tag(MainTab.history)
@@ -172,5 +182,9 @@ struct MainTabs: View {
                 .tabItem { Label(tr("Progress"), systemImage: "chart.line.uptrend.xyaxis") }
                 .tag(MainTab.progress)
         }
+        // An invite link was opened: go to Together, where the join prompt waits.
+        .onChange(of: partner.pendingCode) { _, code in if code != nil { tab = .together } }
+        .onAppear { if partner.pendingCode != nil { tab = .together } }
+        .sheet(isPresented: $showPro) { NavigationStack { ProView() } }
     }
 }

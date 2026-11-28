@@ -9,7 +9,7 @@ struct LiveEvent: Hashable {
     var exercise: String?, set: Int?, weightKg: Double?, reps: Int?, seconds: Int?, sets: Int?, emoji: String?
 }
 
-/// Partner mode on this iPhone: linking, the shared feed and couple goal, and live "train together"
+/// Crews (training partners) on this iPhone: invites, the shared feed and goal, and live "train together"
 /// sessions over a WebSocket that reconnects on its own.
 @MainActor
 @Observable
@@ -18,13 +18,19 @@ final class PartnerModel {
 
     private(set) var signedIn = SessionKeychain.token != nil
     private(set) var myId: String? = SessionKeychain.userId
-    private(set) var partner: IroncueAPI.Partner?
+    /// Your crew (a partner is a crew of two). Nil until someone has joined.
+    private(set) var crew: IroncueAPI.Crew?
     private(set) var invite: IroncueAPI.Invite?
+    /// A code from an invite link, waiting for you to confirm joining.
+    var pendingCode: String?
     private(set) var feed: [IroncueAPI.FeedItem] = []
     private(set) var scores: [IroncueAPI.Score] = []
     /// Tells the app model when the synced program changes (it re-plans today's workout).
-    var onSyncChanged: ((IroncueAPI.PairSync?, String?) -> Void)?
-    private var lastSync: IroncueAPI.PairSync?? = .none
+    var onSyncChanged: ((IroncueAPI.CrewSync?, String?) -> Void)?
+    private var lastSync: IroncueAPI.CrewSync?? = .none
+
+    var isOwner: Bool { crew != nil && crew?.ownerId == myId }
+    var hasRoom: Bool { crew.map { $0.members.count < $0.maxMembers } ?? true }
     private(set) var liveAvailable: IroncueAPI.LiveSession?
     private(set) var busy = false
     var message: String?
@@ -58,7 +64,7 @@ final class PartnerModel {
         SessionKeychain.token = nil
         SessionKeychain.userId = nil
         defaults.removeObject(forKey: "partnerJoined")
-        signedIn = false; myId = nil; partner = nil; invite = nil; feed = []; scores = []; liveAvailable = nil; message = nil
+        signedIn = false; myId = nil; crew = nil; invite = nil; feed = []; scores = []; liveAvailable = nil; message = nil
         notifySync()
     }
 
@@ -68,10 +74,10 @@ final class PartnerModel {
         guard let t = token else { signedIn = false; return }
         signedIn = true
         if myId == nil, case .ok(let id) = await IroncueAPI.me(t) { myId = id; SessionKeychain.userId = id }
-        switch await IroncueAPI.partners(t) {
-        case .ok(let list):
-            partner = list.first
-            if partner != nil { invite = nil }
+        switch await IroncueAPI.crew(t) {
+        case .ok(let c):
+            crew = c
+            if let c, c.members.count >= c.maxMembers { invite = nil }
         case .rejected(401):
             message = tr("Sign in again to use partner mode.")
             return
@@ -81,7 +87,7 @@ final class PartnerModel {
             return
         }
         notifySync()
-        guard partner != nil else { feed = []; scores = []; liveAvailable = nil; return }
+        guard crew != nil else { feed = []; scores = []; liveAvailable = nil; return }
         if case .ok(let f) = await IroncueAPI.feed(t) { feed = f.0; scores = f.1 }
         if case .ok(let cur) = await IroncueAPI.currentLive(t) {
             liveAvailable = cur
@@ -90,12 +96,12 @@ final class PartnerModel {
         }
     }
 
-    /// While the app is open: look for a partner's new session every 30 s.
+    /// While the app is open: look for a new crew session every 30 s.
     func startPolling() {
         guard poller == nil, token != nil else { return }
         poller = Task { [weak self] in
             while !Task.isCancelled {
-                if let self, self.partner != nil, let t = self.token, case .ok(let cur) = await IroncueAPI.currentLive(t) {
+                if let self, self.crew != nil, let t = self.token, case .ok(let cur) = await IroncueAPI.currentLive(t) {
                     self.liveAvailable = cur
                 }
                 try? await Task.sleep(for: .seconds(30))
@@ -120,33 +126,56 @@ final class PartnerModel {
     private func offline() { message = tr("No connection. Try again when you're online.") }
     private func failed() { message = tr("Something went wrong. Please try again.") }
 
-    func createInvite() {
+    /// From an invite link (ironcue://join/CODE or ironcue.app/join/?c=CODE).
+    func setPendingCode(_ raw: String?) {
+        let c = (raw ?? "").uppercased().filter { $0.isLetter || $0.isNumber }
+        pendingCode = c.count == 8 ? c : nil
+    }
+
+    func createInvite(fresh: Bool = false) {
         act { t in
-            switch await IroncueAPI.createInvite(t) {
+            switch await IroncueAPI.createInvite(t, fresh: fresh) {
             case .ok(let i): self.invite = i
-            case .rejected(409): await self.refresh()
+            case .rejected(409):
+                self.message = tr("Your crew is full. Ironcue Pro lets the crew's owner have up to 6 people.")
+                await self.refresh()
             case .rejected: self.failed()
             case .offline: self.offline()
             }
         }
     }
 
-    func accept(code: String) {
+    func join(code: String) {
         act { t in
-            switch await IroncueAPI.acceptInvite(t, code: code.trimmingCharacters(in: .whitespaces)) {
-            case .ok(let p): self.partner = p; self.invite = nil; await self.refresh()
-            case .rejected(409): self.message = tr("One of you is already linked with a partner. Unlink first, then try again.")
-            case .rejected: self.message = tr("That code didn't work. Check it, or ask your partner for a new one (codes last 24 hours).")
+            let outcome = await IroncueAPI.joinCrew(t, code: code.trimmingCharacters(in: .whitespaces))
+            if case .offline = outcome { self.offline(); return }
+            self.pendingCode = nil
+            switch outcome {
+            case .joined(let c): self.crew = c; self.invite = nil; await self.refresh()
+            case .alreadyInCrew: self.message = tr("You're already in a crew. Leave it first, then try again.")
+            case .crewFull: self.message = tr("That crew is full.")
+            case .ownCrew: self.message = tr("That's your own invite. Share it with the people you train with.")
+            case .invalidCode, .failed, .offline: self.message = tr("That code didn't work. Check it, or ask for a new link (codes last 7 days).")
+            }
+        }
+    }
+
+    func leaveCrew() {
+        act { t in
+            switch await IroncueAPI.leaveCrew(t) {
+            case .ok, .rejected:
+                self.leave(end: false); self.crew = nil; self.invite = nil; self.feed = []; self.scores = []; self.liveAvailable = nil
+                self.notifySync()
+                await self.refresh()
             case .offline: self.offline()
             }
         }
     }
 
-    func unlink() {
-        guard let p = partner else { return }
+    func removeMember(_ id: String) {
         act { t in
-            switch await IroncueAPI.unlink(t, partnerId: p.id) {
-            case .ok: self.leave(end: false); self.partner = nil; self.feed = []; self.scores = []; self.liveAvailable = nil; self.notifySync()
+            switch await IroncueAPI.removeMember(t, id: id) {
+            case .ok: await self.refresh()
             case .rejected: self.failed()
             case .offline: self.offline()
             }
@@ -154,32 +183,32 @@ final class PartnerModel {
     }
 
     func setWeeklyGoal(_ goal: Int) {
-        guard var p = partner else { return }
-        let old = p
-        p.weeklyGoal = min(28, max(1, goal))
-        partner = p
+        guard var c = crew else { return }
+        let old = c
+        c.weeklyGoal = min(42, max(1, goal))
+        crew = c
         act { t in
-            if case .ok = await IroncueAPI.setWeeklyGoal(t, partnerId: p.id, goal: p.weeklyGoal) { return }
-            self.partner = old
+            if case .ok = await IroncueAPI.setWeeklyGoal(t, goal: c.weeklyGoal) { return }
+            self.crew = old
             self.failed()
         }
     }
 
     private func notifySync() {
-        let s = partner?.sync
+        let s = crew?.sync
         if case .some(let old) = lastSync, old == s { return }
         lastSync = .some(s)
-        onSyncChanged?(s, partner?.name)
+        onSyncChanged?(s, crew?.othersLabel(myId))
     }
 
     /// Synced program: split nil turns it off. The rotation starts on this week's Monday.
     func setSync(split: SyncSplit?, days: Set<Int>) {
-        guard let p = partner else { return }
+        guard crew != nil else { return }
         let f = DateFormatter()
         f.calendar = Calendar(identifier: .gregorian); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
         let anchor = f.string(from: SyncedSchedule.mondayOf(Date()))
         act { t in
-            switch await IroncueAPI.setSync(t, partnerId: p.id, split: split?.rawValue, days: days.sorted(), anchor: anchor) {
+            switch await IroncueAPI.setSync(t, split: split?.rawValue, days: days.sorted(), anchor: anchor) {
             case .ok: await self.refresh()
             case .rejected: self.failed()
             case .offline: self.offline()
@@ -188,7 +217,7 @@ final class PartnerModel {
     }
 
     func postScore(period: String, pct: Double?, lifts: Int, sessions: Int) {
-        guard partner != nil, let t = token else { return }
+        guard crew != nil, let t = token else { return }
         Task {
             if case .ok = await IroncueAPI.putScore(t, period: period, pct: pct, lifts: lifts, sessions: sessions),
                case .ok(let f) = await IroncueAPI.feed(t) {
@@ -198,12 +227,12 @@ final class PartnerModel {
     }
 
     func postSummary(_ s: [String: Any]) {
-        guard partner != nil, let t = token else { return }
+        guard crew != nil, let t = token else { return }
         Task { if case .ok = await IroncueAPI.putActivity(t, s) { await refresh() } }
     }
 
     func deleteSummary(startedAt: Int64) {
-        guard partner != nil, let t = token else { return }
+        guard crew != nil, let t = token else { return }
         Task { _ = await IroncueAPI.deleteActivity(t, startedAt: startedAt) }
     }
 
@@ -330,16 +359,29 @@ final class PartnerModel {
     func sendFinish(sets: Int, volumeKg: Double) { send(["type": "finish", "sets": sets, "volumeKg": volumeKg]) }
     func cheer(_ emoji: String) { send(["type": "cheer", "emoji": emoji]) }
 
-    /// Your partner's progress in the live session.
-    struct PartnerLive { let name: String; let online: Bool; let setsDone: Int; let last: String?; let finished: Bool; let restLeft: Int? }
+    /// One crew mate's progress in the live session.
+    struct PartnerLive: Identifiable { let id: String; let name: String; let online: Bool; let setsDone: Int; let last: String?; let finished: Bool; let restLeft: Int? }
 
-    func partnerLive(now: Date = Date()) -> PartnerLive? {
-        guard live != nil, let p = partner else { return nil }
+    /// Everyone else in the live session who is online or has logged something.
+    func crewLive(now: Date = Date()) -> [PartnerLive] {
+        guard live != nil else { return [] }
+        let ids = ((crew?.others(myId).map(\.id) ?? []) + events.map(\.userId) + Array(online))
+            .filter { !$0.isEmpty && $0 != myId }
+        var seen = Set<String>()
+        return ids.filter { seen.insert($0).inserted }.compactMap { id in
+            let p = progress(of: id, now: now)
+            return (p.online || p.setsDone > 0 || p.finished) ? p : nil
+        }
+    }
+
+    private func progress(of id: String, now: Date) -> PartnerLive {
         var done = Set<String>()
         var last: String?
         var finished = false
         var restUntil: Int64?
-        for e in events where e.userId == p.id {
+        var name = crew?.members.first { $0.id == id }?.name ?? tr("Partner")
+        for e in events where e.userId == id {
+            if !e.name.isEmpty { name = e.name }
             switch e.type {
             case "set":
                 done.insert("\(e.exercise ?? "")#\(e.set ?? 0)")
@@ -353,12 +395,13 @@ final class PartnerModel {
         }
         let nowMs = Int64(now.timeIntervalSince1970 * 1000)
         let rest = restUntil.map { Int(($0 - nowMs) / 1000) }.flatMap { $0 > 0 ? $0 : nil }
-        return PartnerLive(name: p.name, online: online.contains(p.id), setsDone: done.count, last: last, finished: finished, restLeft: rest)
+        return PartnerLive(id: id, name: name, online: online.contains(id), setsDone: done.count, last: last, finished: finished, restLeft: rest)
     }
 
-    func recentCheer(now: Date = Date()) -> String? {
-        guard let p = partner, let e = events.last(where: { $0.type == "cheer" && $0.userId == p.id }) else { return nil }
-        return Int64(now.timeIntervalSince1970 * 1000) - e.at < 6000 ? e.emoji : nil
+    /// The latest cheer from someone else, if it's from the last few seconds: (name, emoji).
+    func recentCheer(now: Date = Date()) -> (String, String)? {
+        guard let e = events.last(where: { $0.type == "cheer" && $0.userId != myId }), let emoji = e.emoji else { return nil }
+        return Int64(now.timeIntervalSince1970 * 1000) - e.at < 6000 ? (e.name, emoji) : nil
     }
 
     static var deviceName: String { UIDevice.current.model }

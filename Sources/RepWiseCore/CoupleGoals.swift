@@ -63,3 +63,59 @@ public enum CoupleGoals {
         )
     }
 }
+
+/// The crew's week: everyone's sessions count towards one shared goal.
+public struct CrewProgress: Equatable, Sendable {
+    public let weeklyGoal: Int
+    /// Sessions this week (Monday to Sunday) per member id.
+    public let perMember: [String: Int]
+    public let streakWeeks: Int
+    public let monthTotal: Int
+    public let monthTarget: Int
+    /// Days this week when at least two members trained.
+    public let sharedDays: Int
+    public var total: Int { perMember.values.reduce(0, +) }
+    public var weekDone: Bool { total >= weeklyGoal }
+}
+
+public enum CrewGoals {
+    public static func compute(
+        _ sessions: [PairSession], members: [String], weeklyGoal: Int, now: Int64,
+        timeZone: TimeZone = .current, since: Int64 = 0
+    ) -> CrewProgress {
+        let goal = min(42, max(1, weeklyGoal))
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = timeZone
+        cal.firstWeekday = 2
+        func day(_ ts: Int64) -> Date { cal.startOfDay(for: Date(timeIntervalSince1970: Double(ts) / 1000)) }
+        func weekOf(_ d: Date) -> Date { cal.dateInterval(of: .weekOfYear, for: d)!.start }
+        let ids = Set(members)
+        let ours = Array(Set(sessions.filter { ids.contains($0.userId) && $0.startedAt <= now }))
+        let today = day(now)
+        let thisWeek = weekOf(today)
+        let byWeek = Dictionary(grouping: ours) { weekOf(day($0.startedAt)) }
+        let week = byWeek[thisWeek] ?? []
+
+        let firstWeek = weekOf(day(max(since, ours.map(\.startedAt).min() ?? now)))
+        var streak = 0
+        var w = cal.date(byAdding: .weekOfYear, value: -1, to: thisWeek)!
+        while w >= firstWeek, (byWeek[w]?.count ?? 0) >= goal {
+            streak += 1
+            w = cal.date(byAdding: .weekOfYear, value: -1, to: w)!
+        }
+        if week.count >= goal { streak += 1 }
+
+        let monthStart = cal.dateInterval(of: .month, for: today)!.start
+        let daysInMonth = cal.range(of: .day, in: .month, for: today)!.count
+        var per: [String: Int] = [:]
+        for m in members { per[m] = week.filter { $0.userId == m }.count }
+        return CrewProgress(
+            weeklyGoal: goal,
+            perMember: per,
+            streakWeeks: streak,
+            monthTotal: ours.filter { day($0.startedAt) >= monthStart }.count,
+            monthTarget: Int((Double(goal) * Double(daysInMonth) / 7).rounded(.up)),
+            sharedDays: Dictionary(grouping: week) { day($0.startedAt) }.values.filter { Set($0.map(\.userId)).count >= 2 }.count
+        )
+    }
+}

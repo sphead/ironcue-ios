@@ -35,4 +35,29 @@ final class CoupleGoalsTests: XCTestCase {
         XCTAssertEqual(p.monthTogether, 2)
         XCTAssertEqual(p.monthTarget, 26)
     }
+
+    func testCrewCountsEveryMemberTowardsOneGoal() {
+        let now = at(11, 27)          // Friday
+        let s = [
+            PairSession(userId: "a", startedAt: at(11, 23)), PairSession(userId: "b", startedAt: at(11, 23)), PairSession(userId: "c", startedAt: at(11, 24)),
+            PairSession(userId: "a", startedAt: at(11, 26)), PairSession(userId: "x", startedAt: at(11, 26)),
+            PairSession(userId: "b", startedAt: at(11, 17)), PairSession(userId: "c", startedAt: at(11, 18)),
+        ]
+        let p = CrewGoals.compute(s, members: ["a", "b", "c"], weeklyGoal: 4, now: now, timeZone: tz)
+        XCTAssertEqual(p.perMember, ["a": 2, "b": 1, "c": 1])
+        XCTAssertEqual(p.total, 4)
+        XCTAssertTrue(p.weekDone)
+        XCTAssertEqual(p.streakWeeks, 1)
+        XCTAssertEqual(p.sharedDays, 1)
+        XCTAssertEqual(p.monthTotal, 6)
+        XCTAssertEqual(p.monthTarget, 18)
+    }
+
+    func testLeaderboardRanksByImprovementThenSessions() {
+        let r = FairFight.ranking([
+            ("a", FairScore(pct: 3.0, lifts: 4, sessions: 8)), ("b", nil), ("c", FairScore(pct: 5.0, lifts: 3, sessions: 6)),
+            ("d", FairScore(pct: 3.1, lifts: 5, sessions: 12)), ("e", FairScore(pct: nil, lifts: 0, sessions: 2)),
+        ])
+        XCTAssertEqual(r.map(\.0), ["c", "d", "a", "b", "e"])
+    }
 }
