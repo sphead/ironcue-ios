@@ -135,9 +135,6 @@ jobs:
             || (grep -E "error:" archive.log | sort -u | head -60; tail -60 archive.log; exit 1)
           echo "--- archived app entitlements"
           codesign -d --entitlements :- "$RUNNER_TEMP"/Ironcue.xcarchive/Products/Applications/*.app 2>/dev/null; echo
-          echo "--- signing warnings and commands"
-          grep -iE "warning:.*(entitle|profile|sign|capabilit)|Signing Identity|Provisioning Profile:|^CodeSign |/usr/bin/codesign" archive.log | sort -u | cut -c1-600 | head -30
-          echo "--- xcent"; find ~/Library/Developer/Xcode/DerivedData -name "Ironcue.app.xcent*" -exec sh -c 'echo "$1"; cat "$1"' _ {} \; | head -60
       - name: Upload to App Store Connect
         if: steps.key.outputs.ready == 'true'
         run: |
@@ -169,9 +166,11 @@ jobs:
           echo "--- signed app entitlements"; codesign -d --entitlements :- "$APP" 2>/dev/null | tee "$RUNNER_TEMP/ent.plist"
           echo "--- profile"; security cms -D -i "$APP/embedded.mobileprovision" > "$RUNNER_TEMP/prof.plist"
           /usr/libexec/PlistBuddy -c "Print :Name" -c "Print :CreationDate" -c "Print :Entitlements" "$RUNNER_TEMP/prof.plist"
-          for k in com.apple.developer.applesignin com.apple.developer.healthkit com.apple.security.application-groups; do
+          for k in com.apple.developer.applesignin com.apple.developer.healthkit com.apple.security.application-groups; do  # also checked below for the widget
             grep -q "$k" "$RUNNER_TEMP/ent.plist" || { echo "::error::Signed app is missing $k. Turn it on for com.ironcue.app in developer.apple.com → Identifiers, then re-run."; exit 1; }
           done
+          codesign -d --entitlements :- "$APP"/PlugIns/*.appex 2>/dev/null | grep -q group.com.ironcue.app \
+            || { echo "::error::Signed widget is missing the App Group."; exit 1; }
           mkdir -p ~/.appstoreconnect/private_keys
           cp "$RUNNER_TEMP/asc/AuthKey.p8" ~/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8
           xcrun altool --upload-app -f "$IPA" -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" --output-format normal

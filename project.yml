@@ -28,6 +28,12 @@ targets:
       - target: IroncueWidget
     entitlements:
       path: App/Resources/Ironcue.entitlements
+      # XcodeGen writes this file from these properties (an empty list here would empty the file).
+      properties:
+        com.apple.developer.applesignin: [Default]
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []
+        com.apple.security.application-groups: [group.com.ironcue.app]
     info:
       path: App/Info.plist
       properties:
@@ -71,6 +77,8 @@ targets:
           - "*.entitlements"
     entitlements:
       path: Widget/IroncueWidget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.ironcue.app]
     info:
       path: Widget/Info.plist
       properties:
