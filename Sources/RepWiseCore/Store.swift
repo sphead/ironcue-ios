@@ -165,6 +165,8 @@ public struct HistoryItem: Identifiable, Sendable {
     public var volumeKg: Double
     public var setCount: Int
     public var lines: [String]
+    /// Exercise names in order (for the short history row).
+    public var exercises: [String] = []
     public var id: Int64 { workout.id }
 }
 
@@ -363,7 +365,8 @@ public final class RepWiseStore {
                 return tr("{0}: {1} sets · best {2}", exercise(block.sets[0].exerciseId)?.name ?? tr("Exercise"), block.sets.count, bestTxt)
             }
             return HistoryItem(workout: w, durationMin: ((w.finishedAt ?? w.startedAt) - w.startedAt) / 60_000,
-                               volumeKg: ss.reduce(0) { $0 + $1.weightKg * Double($1.reps) }, setCount: ss.count, lines: lines)
+                               volumeKg: ss.reduce(0) { $0 + $1.weightKg * Double($1.reps) }, setCount: ss.count, lines: lines,
+                               exercises: w.blocks.map { exercise($0.sets[0].exerciseId)?.name ?? tr("Exercise") })
         }
     }
 

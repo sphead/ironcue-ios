@@ -7,6 +7,15 @@ import RepWiseCore
 struct HistoryView: View {
     @Environment(AppModel.self) private var model
     @State private var toDelete: HistoryItem?
+    @State private var calendar = false
+
+    private var byMonth: [(month: Date, items: [HistoryItem])] {
+        let cal = Calendar.current
+        let groups = Dictionary(grouping: model.history) { item in
+            cal.dateInterval(of: .month, for: Date(timeIntervalSince1970: Double(item.workout.startedAt) / 1000))!.start
+        }
+        return groups.keys.sorted(by: >).map { ($0, groups[$0]!.sorted { $0.workout.startedAt > $1.workout.startedAt }) }
+    }
 
     var body: some View {
         NavigationStack {
@@ -15,24 +24,29 @@ struct HistoryView: View {
                     ContentUnavailableView(tr("Your history"), systemImage: "clock.arrow.circlepath",
                                            description: Text(tr("Finished workouts will show up here.")))
                 } else {
-                    List {
-                        ForEach(model.history) { item in
-                            NavigationLink { WorkoutDetailView(workoutId: item.id) } label: {
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack {
-                                    Text(item.workout.title).font(Typo.headline)
-                                    Spacer()
-                                    Text(dateText(item.workout.startedAt)).font(Typo.small).foregroundStyle(Brand.muted)
+                    VStack(spacing: 0) {
+                        Picker("", selection: $calendar) {
+                            Text(tr("List")).tag(false)
+                            Text(tr("Calendar")).tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                        .padding(.horizontal, 16).padding(.vertical, 8)
+                        if calendar {
+                            HistoryCalendarView()
+                        } else {
+                            List {
+                                ForEach(byMonth, id: \.month) { group in
+                                    Section(tr("{0} · {1} workouts", monthTitle(group.month), group.items.count)) {
+                                        ForEach(group.items) { item in
+                                            NavigationLink { WorkoutDetailView(workoutId: item.id) } label: { HistoryRowView(item: item) }
+                                                .swipeActions {
+                                                    Button(tr("Delete workout"), role: .destructive) { toDelete = item }
+                                                }
+                                        }
+                                    }
                                 }
-                                Text(tr("{0} min · {1} sets · {2} volume", item.durationMin, item.setCount, Units.whole(item.volumeKg)))
-                                    .font(Typo.small).foregroundStyle(Brand.muted)
-                                ForEach(item.lines, id: \.self) { Text($0).font(Typo.small) }
                             }
-                            .padding(.vertical, 6)
-                            }
-                            .swipeActions {
-                                Button(tr("Delete workout"), role: .destructive) { toDelete = item }
-                            }
+                            .listStyle(.plain)
                         }
                     }
                 }
@@ -51,51 +65,196 @@ struct HistoryView: View {
     }
 }
 
-// MARK: - Progress
+func monthTitle(_ d: Date) -> String {
+    let cal = Calendar.current
+    let same = cal.component(.year, from: d) == cal.component(.year, from: Date())
+    return same ? d.formatted(.dateTime.month(.wide)) : d.formatted(.dateTime.month(.wide).year())
+}
+
+/// One short row: date, title, time · sets · first two exercises (+ how many more).
+struct HistoryRowView: View {
+    let item: HistoryItem
+
+    var body: some View {
+        let date = Date(timeIntervalSince1970: Double(item.workout.startedAt) / 1000)
+        let top = item.exercises.prefix(2).joined(separator: ", ")
+        let more = item.exercises.count - 2
+        HStack(spacing: 12) {
+            VStack(spacing: 0) {
+                Text(date.formatted(.dateTime.weekday(.abbreviated))).font(Typo.small).foregroundStyle(Brand.muted)
+                Text(date.formatted(.dateTime.day())).font(Typo.headline)
+            }
+            .frame(width: 44)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.workout.title).font(Typo.label).lineLimit(1)
+                Text(tr("{0} min · {1} sets", item.durationMin, item.setCount) + (top.isEmpty ? "" : " · \(top)") + (more > 0 ? " +\(more)" : ""))
+                    .font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
+            }
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Month grid with training days marked. Tap a day to open its workout.
+struct HistoryCalendarView: View {
+    @Environment(AppModel.self) private var model
+    @State private var month = Calendar.current.dateInterval(of: .month, for: Date())!.start
+    @State private var picked: Date?
+
+    var body: some View {
+        let cal = Calendar.current
+        let byDay = Dictionary(grouping: model.history) { cal.startOfDay(for: Date(timeIntervalSince1970: Double($0.workout.startedAt) / 1000)) }
+        let firstMonth = byDay.keys.min().map { cal.dateInterval(of: .month, for: $0)!.start } ?? month
+        let thisMonth = cal.dateInterval(of: .month, for: Date())!.start
+        let days = cal.range(of: .day, in: .month, for: month)!.count
+        let weekday = cal.component(.weekday, from: month)   // 1 = Sunday
+        let lead = (weekday + 5) % 7                           // Monday first
+        let count = byDay.keys.filter { cal.isDate($0, equalTo: month, toGranularity: .month) }.reduce(0) { $0 + (byDay[$1]?.count ?? 0) }
+        let symbols = cal.veryShortWeekdaySymbols                // Sunday first
+        let monday = Array(symbols[1...]) + [symbols[0]]
+
+        ScrollView {
+            VStack(spacing: 12) {
+                HStack {
+                    Button { month = cal.date(byAdding: .month, value: -1, to: month)!; picked = nil } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }
+                        .disabled(month <= firstMonth).accessibilityLabel(tr("Previous month"))
+                    Spacer()
+                    Text(monthTitle(month)).font(Typo.headline)
+                    Spacer()
+                    Button { month = cal.date(byAdding: .month, value: 1, to: month)!; picked = nil } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }
+                        .disabled(month >= thisMonth).accessibilityLabel(tr("Next month"))
+                }
+                Text(tr("{0} workouts", count)).font(Typo.small).foregroundStyle(Brand.muted)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 7), spacing: 6) {
+                    ForEach(Array(monday.enumerated()), id: \.offset) { _, d in Text(d).font(Typo.small).foregroundStyle(Brand.muted) }
+                    ForEach((0..<(lead + days)).map { $0 + 100 }, id: \.self) { j in
+                        let i = j - 100
+                        if i < lead {
+                            Color.clear.frame(height: 40)
+                        } else {
+                            let date = cal.date(byAdding: .day, value: i - lead, to: month)!
+                            let items = byDay[date] ?? []
+                            let trained = !items.isEmpty
+                            let isToday = cal.isDateInToday(date)
+                            Group {
+                                if trained, items.count == 1 {
+                                    NavigationLink { WorkoutDetailView(workoutId: items[0].id) } label: { dayCell(i - lead + 1, trained: true, today: isToday, selected: false) }
+                                } else {
+                                    Button { if trained { picked = date } } label: { dayCell(i - lead + 1, trained: trained, today: isToday, selected: picked == date) }
+                                        .disabled(!trained)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(trained ? tr("{0}: trained", i - lead + 1) : "\(i - lead + 1)")
+                        }
+                    }
+                }
+                if let p = picked, let items = byDay[p], items.count > 1 {
+                    ForEach(items) { item in
+                        NavigationLink { WorkoutDetailView(workoutId: item.id) } label: { HistoryRowView(item: item) }
+                    }
+                }
+            }
+            .padding(16)
+        }
+    }
+
+    private func dayCell(_ n: Int, trained: Bool, today: Bool, selected: Bool) -> some View {
+        Text("\(n)").font(Typo.body)
+            .foregroundStyle(selected ? .white : trained ? Brand.blueInk : Brand.muted)
+            .frame(maxWidth: .infinity, minHeight: 40)
+            .background(Circle().fill(selected ? Brand.blue : trained ? Brand.blueSoft : .clear))
+            .overlay(Circle().stroke(today ? Brand.blue : .clear, lineWidth: 1))
+    }
+}
+
+enum ProgressTab: CaseIterable {
+    case overview, strength, muscles, body, goals
+    var title: String {
+        switch self {
+        case .overview: return tr("Overview")
+        case .strength: return tr("Strength")
+        case .muscles: return tr("Muscles")
+        case .body: return tr("Body")
+        case .goals: return tr("Goals")
+        }
+    }
+}
 
 struct StatsView: View {
     @Environment(AppModel.self) private var model
     @State private var selected: Int64?
     @State private var showPro = false
+    @SceneStorage("progressTab") private var tabIndex = 0
+    private var tab: ProgressTab {
+        get { ProgressTab.allCases[min(max(tabIndex, 0), ProgressTab.allCases.count - 1)] }
+        nonmutating set { tabIndex = ProgressTab.allCases.firstIndex(of: newValue) ?? 0 }
+    }
 
     var body: some View {
         let s = model.stats
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(spacing: 10) {
-                        tile(tr("Workouts"), "\(s.totalWorkouts)")
-                        tile(tr("This week"), "\(s.workoutsThisWeek)")
-                        tile(tr("Week volume"), Units.whole(s.volumeThisWeekKg))
-                    }
-                    if let st = model.streak { StreakCard(s: st) }
-                    TrophiesCard()
-                    BodyCard()
-                    if model.pro {
-                        ProgramCard()
-                        GoalsCard()
-                        if let r = model.recap { RecapCard(r: r) }
-                    } else {
-                        // What Pro would show, using their own numbers where we have them.
-                        if let t = ProTeasers.forecast(s) {
-                            LockedCard(title: tr("Plateau forecast"), blurb: t) { showPro = true }
+            VStack(spacing: 0) {
+                // Five short tabs instead of one long page.
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(Array(ProgressTab.allCases.enumerated()), id: \.offset) { _, t in
+                            Button { tab = t } label: {
+                                Text(t.title).font(Typo.label)
+                                    .padding(.horizontal, 14).frame(minHeight: 36)
+                                    .foregroundStyle(tab == t ? Brand.blueInk : Brand.ink)
+                                    .background(Capsule().fill(tab == t ? Brand.blueSoft : .clear))
+                                    .overlay(Capsule().stroke(tab == t ? .clear : Brand.line))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(tab == t ? .isSelected : [])
                         }
-                        LockedCard(title: tr("Training blocks and goals"), blurb: tr("4–8 week blocks and \"Bench 100 kg by June\" tracking.")) { showPro = true }
-                        LockedCard(title: tr("Monthly recap"),
-                                   blurb: ProTeasers.recap(model.recap, month: monthName()) ?? tr("Your month in numbers: volume, records, biggest gains.")) { showPro = true }
                     }
-                    if let r = s.review { review(r) }
-                    MuscleBalanceCard { showPro = true }
-                    trend(s)
-                    if model.pro {
-                        AdvancedChartsCard(stats: s)
-                    } else if !s.tracked.isEmpty {
-                        LockedCard(title: tr("Advanced charts"),
-                                   blurb: tr("Heaviest weight, most reps and volume for each lift, rep maxes, weekly sets per muscle and your training calendar.")) { showPro = true }
-                    }
-                    muscles(s)
+                    .padding(.horizontal, 16).padding(.vertical, 8)
                 }
-                .padding(16)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        switch tab {
+                        case .overview:
+                            HStack(spacing: 10) {
+                                tile(tr("Workouts"), "\(s.totalWorkouts)")
+                                tile(tr("This week"), "\(s.workoutsThisWeek)")
+                                tile(tr("Week volume"), Units.whole(s.volumeThisWeekKg))
+                            }
+                            if let st = model.streak { StreakCard(s: st) }
+                            if let r = s.review { review(r) }
+                            TrophiesCard()
+                        case .strength:
+                            trend(s)
+                            if model.pro {
+                                AdvancedChartsCard(stats: s)
+                            } else if !s.tracked.isEmpty {
+                                LockedCard(title: tr("Advanced charts"),
+                                           blurb: tr("Heaviest weight, most reps and volume for each lift, rep maxes, weekly sets per muscle and your training calendar.")) { showPro = true }
+                            }
+                        case .muscles:
+                            MuscleBalanceCard { showPro = true }
+                            muscles(s)
+                        case .body:
+                            BodyCard()
+                        case .goals:
+                            if model.pro {
+                                ProgramCard()
+                                GoalsCard()
+                                if let r = model.recap { RecapCard(r: r) }
+                            } else {
+                                if let t = ProTeasers.forecast(s) {
+                                    LockedCard(title: tr("Plateau forecast"), blurb: t) { showPro = true }
+                                }
+                                LockedCard(title: tr("Training blocks and goals"), blurb: tr("4–8 week blocks and \"Bench 100 kg by June\" tracking.")) { showPro = true }
+                                LockedCard(title: tr("Monthly recap"),
+                                           blurb: ProTeasers.recap(model.recap, month: monthName()) ?? tr("Your month in numbers: volume, records, biggest gains.")) { showPro = true }
+                            }
+                        }
+                    }
+                    .padding(16)
+                }
             }
             .background(Brand.page)
             .navigationTitle(tr("Your progress"))
