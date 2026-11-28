@@ -692,6 +692,7 @@ struct AccountView: View {
         if let c = model.profile?.createdAt {
             s += tr(" · Member since {0}", dateText(c, .dateTime.month(.abbreviated).year()))
         }
+        if model.account != nil, let problem = model.serverSignInProblem { s += "\n" + problem }
         return s
     }
 

@@ -178,14 +178,27 @@ final class AppModel {
     var partner: PartnerModel?
 
     /// Sign in with Apple: saves the account on this iPhone and links it to an Ironcue account on the server.
+    /// Why the last Sign in with Apple didn't reach the Ironcue server (shown in Account), or nil.
+    var serverSignInProblem: String?
+
     func signedInWithApple(_ a: Account, identityToken: String?) {
         signedIn(a)
-        guard let identityToken, let partner else { return }
+        guard let partner else { return }
+        guard let identityToken else {
+            serverSignInProblem = tr("Apple didn't send a sign-in token. Sign out and try again.")
+            return
+        }
         let name = a.name
         Task {
-            if case .ok(let s) = await IroncueAPI.signInWithApple(idToken: identityToken, name: name, device: await PartnerModel.deviceName) {
+            switch await IroncueAPI.signInWithApple(idToken: identityToken, name: name, device: await PartnerModel.deviceName) {
+            case .ok(let s):
+                self.serverSignInProblem = nil
                 await partner.didSignIn(token: s.token, userId: s.userId)
                 self.refreshServerPro()
+            case .rejected(let code):
+                self.serverSignInProblem = tr("The Ironcue server didn't accept the sign-in (code {0}). Sign out and try again.", String(code))
+            case .offline:
+                self.serverSignInProblem = tr("Couldn't reach the Ironcue server. Check your connection, then sign out and in again.")
             }
         }
     }
