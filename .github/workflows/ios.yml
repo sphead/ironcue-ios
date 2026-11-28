@@ -158,6 +158,15 @@ jobs:
             || (grep -E "error|Error" export.log | sort -u | head -60; tail -60 export.log; \
                 find "$TMPDIR" -name "*.xcdistributionlogs" -exec sh -c 'cat "$1"/IDEDistribution*.log 2>/dev/null | grep -iE "error|status|bundle" | tail -40' _ {} \; ; exit 1)
           IPA=$(ls "$RUNNER_TEMP"/export/*.ipa)
+          # Check the signed app really carries its capabilities (Sign in with Apple, HealthKit, App Group).
+          rm -rf "$RUNNER_TEMP/check" && mkdir -p "$RUNNER_TEMP/check" && unzip -q "$IPA" -d "$RUNNER_TEMP/check"
+          APP=$(ls -d "$RUNNER_TEMP"/check/Payload/*.app)
+          echo "--- signed app entitlements"; codesign -d --entitlements :- "$APP" 2>/dev/null | tee "$RUNNER_TEMP/ent.plist"
+          echo "--- profile"; security cms -D -i "$APP/embedded.mobileprovision" > "$RUNNER_TEMP/prof.plist"
+          /usr/libexec/PlistBuddy -c "Print :Name" -c "Print :CreationDate" -c "Print :Entitlements" "$RUNNER_TEMP/prof.plist"
+          for k in com.apple.developer.applesignin com.apple.developer.healthkit com.apple.security.application-groups; do
+            grep -q "$k" "$RUNNER_TEMP/ent.plist" || { echo "::error::Signed app is missing $k. Turn it on for com.ironcue.app in developer.apple.com → Identifiers, then re-run."; exit 1; }
+          done
           mkdir -p ~/.appstoreconnect/private_keys
           cp "$RUNNER_TEMP/asc/AuthKey.p8" ~/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8
           xcrun altool --upload-app -f "$IPA" -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" --output-format normal
