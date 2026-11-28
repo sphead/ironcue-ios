@@ -133,6 +133,9 @@ jobs:
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             CURRENT_PROJECT_VERSION=$((GITHUB_RUN_NUMBER + 100)) > archive.log 2>&1 \
             || (grep -E "error:" archive.log | sort -u | head -60; tail -60 archive.log; exit 1)
+          echo "--- archived app entitlements"
+          codesign -d --entitlements :- "$RUNNER_TEMP"/Ironcue.xcarchive/Products/Applications/*.app 2>/dev/null; echo
+          grep -m3 "Ironcue.entitlements\|CODE_SIGN_ENTITLEMENTS" archive.log || echo "(entitlements file not mentioned in archive.log)"
       - name: Upload to App Store Connect
         if: steps.key.outputs.ready == 'true'
         run: |
