@@ -21,6 +21,10 @@ final class PartnerModel {
     private(set) var partner: IroncueAPI.Partner?
     private(set) var invite: IroncueAPI.Invite?
     private(set) var feed: [IroncueAPI.FeedItem] = []
+    private(set) var scores: [IroncueAPI.Score] = []
+    /// Tells the app model when the synced program changes (it re-plans today's workout).
+    var onSyncChanged: ((IroncueAPI.PairSync?, String?) -> Void)?
+    private var lastSync: IroncueAPI.PairSync?? = .none
     private(set) var liveAvailable: IroncueAPI.LiveSession?
     private(set) var busy = false
     var message: String?
@@ -54,7 +58,8 @@ final class PartnerModel {
         SessionKeychain.token = nil
         SessionKeychain.userId = nil
         defaults.removeObject(forKey: "partnerJoined")
-        signedIn = false; myId = nil; partner = nil; invite = nil; feed = []; liveAvailable = nil; message = nil
+        signedIn = false; myId = nil; partner = nil; invite = nil; feed = []; scores = []; liveAvailable = nil; message = nil
+        notifySync()
     }
 
     // MARK: loading
@@ -75,8 +80,9 @@ final class PartnerModel {
             message = tr("No connection. Partner updates will show when you're back online.")
             return
         }
-        guard partner != nil else { feed = []; liveAvailable = nil; return }
-        if case .ok(let f) = await IroncueAPI.feed(t) { feed = f }
+        notifySync()
+        guard partner != nil else { feed = []; scores = []; liveAvailable = nil; return }
+        if case .ok(let f) = await IroncueAPI.feed(t) { feed = f.0; scores = f.1 }
         if case .ok(let cur) = await IroncueAPI.currentLive(t) {
             liveAvailable = cur
             if let cur, live == nil, defaults.string(forKey: "partnerJoined") == cur.id { join(cur) }
@@ -140,7 +146,7 @@ final class PartnerModel {
         guard let p = partner else { return }
         act { t in
             switch await IroncueAPI.unlink(t, partnerId: p.id) {
-            case .ok: self.leave(end: false); self.partner = nil; self.feed = []; self.liveAvailable = nil
+            case .ok: self.leave(end: false); self.partner = nil; self.feed = []; self.scores = []; self.liveAvailable = nil; self.notifySync()
             case .rejected: self.failed()
             case .offline: self.offline()
             }
@@ -156,6 +162,38 @@ final class PartnerModel {
             if case .ok = await IroncueAPI.setWeeklyGoal(t, partnerId: p.id, goal: p.weeklyGoal) { return }
             self.partner = old
             self.failed()
+        }
+    }
+
+    private func notifySync() {
+        let s = partner?.sync
+        if case .some(let old) = lastSync, old == s { return }
+        lastSync = .some(s)
+        onSyncChanged?(s, partner?.name)
+    }
+
+    /// Synced program: split nil turns it off. The rotation starts on this week's Monday.
+    func setSync(split: SyncSplit?, days: Set<Int>) {
+        guard let p = partner else { return }
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
+        let anchor = f.string(from: SyncedSchedule.mondayOf(Date()))
+        act { t in
+            switch await IroncueAPI.setSync(t, partnerId: p.id, split: split?.rawValue, days: days.sorted(), anchor: anchor) {
+            case .ok: await self.refresh()
+            case .rejected: self.failed()
+            case .offline: self.offline()
+            }
+        }
+    }
+
+    func postScore(period: String, pct: Double?, lifts: Int, sessions: Int) {
+        guard partner != nil, let t = token else { return }
+        Task {
+            if case .ok = await IroncueAPI.putScore(t, period: period, pct: pct, lifts: lifts, sessions: sessions),
+               case .ok(let f) = await IroncueAPI.feed(t) {
+                feed = f.0; scores = f.1
+            }
         }
     }
 

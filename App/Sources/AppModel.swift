@@ -114,7 +114,60 @@ final class AppModel {
     }
 
     private func replan() {
-        plan = store.generatePlan(choices.options)
+        var options = choices.options
+        if let today = syncedToday() {
+            options.forcedDay = today.day
+            options.syncedWith = partnerSync?.name
+        }
+        plan = store.generatePlan(options)
+    }
+
+    // MARK: synced program & fair fight (partner mode)
+
+    /// The pair's synced program and the partner's name (set by PartnerModel).
+    private(set) var partnerSync: (sync: IroncueAPI.PairSync, name: String)?
+
+    func setPartnerSync(_ sync: IroncueAPI.PairSync?, name: String?) {
+        partnerSync = sync.map { ($0, name ?? "") }
+        replan()
+        if sync != nil || name != nil { refreshFairScore() }
+    }
+
+    static func parseDay(_ s: String) -> Date? {
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
+        f.timeZone = .current
+        return f.date(from: s)
+    }
+
+    func syncedToday(_ date: Date = Date()) -> SyncedDay? {
+        guard let p = partnerSync, let split = SyncSplit(rawValue: p.sync.split), let anchor = Self.parseDay(p.sync.anchor) else { return nil }
+        return SyncedSchedule.dayFor(split, days: Set(p.sync.days), anchor: anchor, date: date)
+    }
+
+    /// Your fair-fight score this month, from your full history.
+    private(set) var myFairScore: FairScore?
+
+    func refreshFairScore() {
+        let history = store.history
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = .current
+        let now = Date()
+        func bounds(_ monthOffset: Int) -> (String, Int64, Int64) {
+            let start = cal.date(byAdding: .month, value: monthOffset, to: cal.dateInterval(of: .month, for: now)!.start)!
+            let end = cal.date(byAdding: .month, value: 1, to: start)!
+            let c = cal.dateComponents([.year, .month], from: start)
+            return (String(format: "%04d-%02d", c.year!, c.month!), Int64(start.timeIntervalSince1970 * 1000), Int64(end.timeIntervalSince1970 * 1000))
+        }
+        let (period, s, e) = bounds(0)
+        let mine = FairFight.score(history, periodStart: s, periodEnd: e)
+        myFairScore = mine
+        guard let partner else { return }
+        var send = [(period, mine)]
+        if cal.component(.day, from: now) <= 7 {
+            let (p2, s2, e2) = bounds(-1)
+            send.append((p2, FairFight.score(history, periodStart: s2, periodEnd: e2)))
+        }
+        Task { @MainActor in for (p, sc) in send { partner.postScore(period: p, pct: sc.pct, lifts: sc.lifts, sessions: sc.sessions) } }
     }
 
     // MARK: onboarding & account
@@ -320,6 +373,7 @@ final class AppModel {
         cancelRestNotification()
         choices = SessionChoices()
         refresh()
+        refreshFairScore()
         if let partner, let summary {
             let sets = summary["sets"] as? Int ?? 0, volume = summary["volumeKg"] as? Double ?? 0
             Task { @MainActor in

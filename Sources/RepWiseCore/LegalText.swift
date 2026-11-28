@@ -6,7 +6,7 @@ import Foundation
 /// review it before public release. Placeholders in [BRACKETS] must be filled in.
 /// Bump `version` whenever the text materially changes: users are asked to accept again.
 public enum LegalText {
-    public static let version = "2026-11-30"
+    public static let version = "2026-12-01"
     public static let minAge = 18
     public static let owner = "Seemant Kumar Chandel"
     public static let contact = "support@ironcue.app"
@@ -64,7 +64,7 @@ Apple Health (optional). If you turn it on in Account, Ironcue saves your finish
 
 Sign in with Apple (optional). If you sign in with Apple, Apple shares a user identifier and, if you choose, your name and email address (which may be a private relay address). The app sends them, with Apple's sign-in token, to our server (api.ironcue.app), which checks the token with Apple and creates your Ironcue account. The server stores your name, email address, Apple's identifier for your account and a record of each sign-in (date, expiry and device type; the sign-in key is stored only in hashed form). The server is hosted for us by Cloudflare, and this data may be stored outside Québec and Canada, including in the United States. Sign-ins expire after 180 days; your account is kept until you delete it with Account → Delete account and all data, or by emailing \(contact). Apple's own privacy policy applies to your Apple Account.
 
-Training partner (optional). If you link with a partner using a one-time code, each of you can see the other's name, a summary of each workout you finish while linked (title, date, duration, number of sets, total weight lifted, best set per exercise and new records) and your shared weekly goal. Your body log, training profile and health information are never shared. If you train together live, the sets you log (exercise, set number, weight and reps), rest timers, finishing and cheers are sent to your partner as they happen; they're kept on our server only for that session and erased automatically within 12 hours. Either of you can unlink at any time in Account → Training partner; unlinking ends any live session and deletes the shared summaries.
+Training partner (optional). If you link with a partner using a one-time code, each of you can see the other's name, a summary of each workout you finish while linked (title, date, duration, number of sets, total weight lifted, best set per exercise and new records) and your shared weekly goal. Your body log, training profile and health information are never shared. If you train together live, the sets you log (exercise, set number, weight and reps), rest timers, finishing and cheers are sent to your partner as they happen; they're kept on our server only for that session and erased automatically within 12 hours. If you sync your programs, the shared training days and split are kept with your partner link. For the fair fight, your phone sends a monthly score (your average % improvement, how many lifts were compared and how many workouts you did), not your weights. Either of you can unlink at any time in Account → Training partner; unlinking ends any live session and deletes the shared summaries and scores.
 
 On-device estimates. Starting-weight suggestions are calculated on your phone by a small model built from public, anonymous powerlifting competition results (OpenPowerlifting). Your data is not sent anywhere to do this.
 

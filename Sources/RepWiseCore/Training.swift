@@ -214,4 +214,45 @@ public enum Comeback {
     public static func daysSince(_ sessions: [ExerciseSession], _ now: Int64) -> Int64? {
         sessions.map(\.timestamp).max().map { (now - $0) / dayMs }
     }
+
+    /// A break from training is this many days with no workout at all.
+    public static let breakDays = 10
+
+    /// Comeback mode: where you are in the return after a break from training.
+    public struct Status: Equatable, Sendable {
+        public let breakDays: Int
+        public let sessionsDone: Int
+        public let sessionsTotal: Int
+        public let factor: Double
+        public let lastBefore: Int64
+    }
+
+    /// Longer breaks start lighter and take more sessions to get back to full weights.
+    public static func plan(_ breakDays: Int) -> (Double, Int) {
+        if breakDays > 90 { return (0.65, 6) }
+        if breakDays > 42 { return (0.75, 4) }
+        if breakDays > 20 { return (0.85, 3) }
+        return (0.9, 2)
+    }
+
+    /// Same rules as Android: needs at least 3 workouts before the break.
+    public static func status(_ workoutTimes: [Int64], now: Int64) -> Status? {
+        let t = Array(Set(workoutTimes)).sorted()
+        guard t.count >= 3 else { return nil }
+        let gaps = t.indices.map { i in (i + 1 < t.count ? t[i + 1] : now) - t[i] }
+        guard let i = gaps.indices.last(where: { gaps[$0] >= Int64(breakDays) * dayMs }), i + 1 >= 3 else { return nil }
+        let done = t.count - (i + 1)
+        let days = Int(gaps[i] / dayMs)
+        let (start, total) = plan(days)
+        guard done < total else { return nil }
+        return Status(breakDays: days, sessionsDone: done, sessionsTotal: total,
+                      factor: start + (1 - start) * Double(done) / Double(total), lastBefore: t[i])
+    }
+
+    /// Heaviest working weight in the last session of this lift before the break.
+    public static func referenceKg(_ sessions: [ExerciseSession], lastBefore: Int64) -> Double? {
+        guard let s = sessions.filter({ $0.timestamp <= lastBefore }).max(by: { $0.timestamp < $1.timestamp }),
+              let w = s.sets.map(\.weightKg).max(), w > 0 else { return nil }
+        return w
+    }
 }

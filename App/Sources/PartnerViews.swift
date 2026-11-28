@@ -48,6 +48,8 @@ struct PartnerView: View {
                         PrimaryButton(title: tr("Back to the workout"), action: goToWorkout)
                     }
                 }
+                SyncSection(partner: partner)
+                FairFightSection(partner: partner)
                 goalSection(partner)
                 Section(tr("{0}'s recent workouts", partner.name)) {
                     let theirs = pm.feed.filter { $0.userId == partner.id }.prefix(10)
@@ -215,6 +217,151 @@ struct LiveStripView: View {
                     .overlay(RoundedRectangle(cornerRadius: 18).stroke(Focus.border))
                 }
             }
+        }
+    }
+}
+
+
+private let isoWeek = [1, 2, 3, 4, 5, 6, 7]
+
+private func weekdayShort(_ iso: Int) -> String {
+    let symbols = Calendar.current.shortWeekdaySymbols // Sunday first
+    return symbols[iso % 7]
+}
+
+private func defaultDays(_ perWeek: Int) -> Set<Int> {
+    switch min(7, max(1, perWeek)) {
+    case 1: return [1]
+    case 2: return [1, 4]
+    case 3: return [1, 3, 5]
+    case 4: return [1, 2, 4, 5]
+    case 5: return [1, 2, 3, 5, 6]
+    case let n: return Set(1...n)
+    }
+}
+
+/// Synced program: same days and day type for both partners, own weights.
+struct SyncSection: View {
+    @Environment(PartnerModel.self) private var pm
+    @Environment(AppModel.self) private var model
+    let partner: IroncueAPI.Partner
+    @State private var editing = false
+    @State private var split: SyncSplit = .fullBody
+    @State private var days: Set<Int> = [1, 3, 5]
+
+    var body: some View {
+        Section(tr("Synced program")) {
+            if let sync = partner.sync, let current = SyncSplit(rawValue: sync.split), !editing {
+                Text(tr("Same days, same muscles: {0}. Each of you keeps your own weights and progress.", current.label))
+                    .font(Typo.body).foregroundStyle(Brand.muted)
+                if let anchor = AppModel.parseDay(sync.anchor) {
+                    ForEach(SyncedSchedule.upcoming(current, days: Set(sync.days), anchor: anchor, from: Date(), count: 4), id: \.date) { d in
+                        HStack {
+                            Text(d.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))).font(Typo.body).frame(width: 110, alignment: .leading)
+                            Text(d.day.label).font(Typo.label)
+                        }
+                    }
+                }
+                Text(sync.by == pm.myId ? tr("You set this up. {0} sees the same plan.", partner.name) : tr("{0} set this up. You both see the same plan.", partner.name))
+                    .font(Typo.small).foregroundStyle(Brand.muted)
+                Button(tr("Change")) {
+                    split = current
+                    days = Set(sync.days)
+                    editing = true
+                }
+                Button(tr("Stop syncing"), role: .destructive) { pm.setSync(split: nil, days: []) }
+            } else {
+                Text(tr("Line up your programs with {0}: you train the same muscles on the same days, each with your own weights. Pick a split and your shared days.", partner.name))
+                    .font(Typo.body).foregroundStyle(Brand.muted)
+                Picker(tr("Split"), selection: $split) {
+                    ForEach(SyncSplit.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+                Text(tr("Training days")).font(Typo.label)
+                HStack(spacing: 6) {
+                    ForEach(isoWeek, id: \.self) { d in
+                        let on = days.contains(d)
+                        Button { if on { days.remove(d) } else { days.insert(d) } } label: {
+                            Text(weekdayShort(d)).font(Typo.small)
+                                .frame(maxWidth: .infinity, minHeight: 40)
+                                .foregroundStyle(on ? .white : Brand.ink)
+                                .background(on ? Brand.blue : Brand.blueSoft, in: RoundedRectangle(cornerRadius: 10))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                }
+                PrimaryButton(title: partner.sync == nil ? tr("Sync our programs") : tr("Save"), enabled: !pm.busy && !days.isEmpty) {
+                    pm.setSync(split: split, days: days)
+                    editing = false
+                }
+                if editing { Button(tr("Cancel")) { editing = false } }
+            }
+        }
+        .onAppear {
+            if partner.sync == nil {
+                let per = model.profile?.daysPerWeek ?? 3
+                split = SyncSplit.suggested(per, per)
+                days = defaultDays(per)
+            }
+        }
+    }
+}
+
+/// Fair fight: who improved more on their own lifts this month.
+struct FairFightSection: View {
+    @Environment(PartnerModel.self) private var pm
+    @Environment(AppModel.self) private var model
+    let partner: IroncueAPI.Partner
+
+    private func period(_ offset: Int) -> (String, String) {
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = .current
+        let start = cal.date(byAdding: .month, value: offset, to: cal.dateInterval(of: .month, for: Date())!.start)!
+        let c = cal.dateComponents([.year, .month], from: start)
+        return (String(format: "%04d-%02d", c.year!, c.month!), start.formatted(.dateTime.month(.wide)))
+    }
+
+    private func score(_ userId: String?, _ p: String) -> FairScore? {
+        pm.scores.first { $0.userId == userId && $0.period == p }.map { FairScore(pct: $0.pct, lifts: $0.lifts, sessions: $0.sessions) }
+    }
+
+    var body: some View {
+        let (now, monthName) = period(0)
+        let mine = model.myFairScore ?? score(pm.myId, now)
+        let theirs = score(partner.id, now)
+        Section(tr("Fair fight · {0}", monthName)) {
+            Text(tr("Who improved more on their own lifts this month: not who lifts more.")).font(Typo.small).foregroundStyle(Brand.muted)
+            row(tr("You"), mine, Brand.blue)
+            row(partner.name, theirs, Brand.up)
+            Text({
+                switch FairFight.verdict(mine: mine, theirs: theirs) {
+                case .me: return tr("You're ahead this month. 💪")
+                case .partner: return tr("{0} is ahead this month. Your move!", partner.name)
+                case .tie: return tr("Dead even. 🤝")
+                case .notYet: return tr("Not enough training yet this month to compare. Keep logging.")
+                }
+            }()).font(Typo.label)
+            let (last, lastName) = period(-1)
+            if let a = score(pm.myId, last), let b = score(partner.id, last) {
+                let v = FairFight.verdict(mine: a, theirs: b)
+                if v != .notYet {
+                    Text(v == .me ? tr("{0}: you won.", lastName) : v == .partner ? tr("{0}: {1} won.", lastName, partner.name) : tr("{0}: a draw.", lastName))
+                        .font(Typo.small).foregroundStyle(Brand.muted)
+                }
+            }
+            Text(tr("How it works: for each lift you did both this month and in the 12 weeks before, your best set this month is compared with your best before. Your score is the average change. One lift can count for at most ±50%."))
+                .font(Typo.small).foregroundStyle(Brand.muted)
+        }
+    }
+
+    private func row(_ name: String, _ s: FairScore?, _ color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(name).font(Typo.body)
+                Spacer()
+                Text(s?.pct.map { ($0 > 0 ? "+" : "") + String(format: "%.1f%%", $0) } ?? "—").font(Typo.title).foregroundStyle(s?.pct == nil ? Brand.muted : color)
+            }
+            ProgressView(value: min(1, max(0, (s?.pct ?? 0) / 20))).tint(color)
+            if let s { Text(tr("{0} lifts compared · {1} workouts", s.lifts, s.sessions)).font(Typo.small).foregroundStyle(Brand.muted) }
         }
     }
 }

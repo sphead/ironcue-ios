@@ -13,6 +13,7 @@ struct RepWiseApp: App {
         let m = AppModel()
         let p = PartnerModel()
         m.partner = p
+        p.onSyncChanged = { [weak m] sync, name in m?.setPartnerSync(sync, name: name) }
         _model = State(initialValue: m)
         _partner = State(initialValue: p)
     }

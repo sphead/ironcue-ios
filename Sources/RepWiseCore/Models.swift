@@ -268,12 +268,19 @@ public struct SessionOptions: Sendable {
     public var starting: StartingEstimates?
     /// Current program-block week, if the user is running a program.
     public var block: BlockStatus?
+    /// Synced program with a partner: today's day type comes from the shared schedule.
+    public var forcedDay: DayType?
+    /// Partner's name, for the coach note.
+    public var syncedWith: String?
 
     public init(
         minutes: Int? = nil, feelingOff: Bool = false, avoid: Set<Joint> = [], swaps: [Int64: Int64] = [:],
-        loadAdjust: [Int64: Int] = [:], starting: StartingEstimates? = nil, block: BlockStatus? = nil
+        loadAdjust: [Int64: Int] = [:], starting: StartingEstimates? = nil, block: BlockStatus? = nil,
+        forcedDay: DayType? = nil, syncedWith: String? = nil
     ) {
         self.block = block
+        self.forcedDay = forcedDay
+        self.syncedWith = syncedWith
         self.minutes = minutes
         self.feelingOff = feelingOff
         self.avoid = avoid

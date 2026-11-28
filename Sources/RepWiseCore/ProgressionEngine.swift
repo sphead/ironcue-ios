@@ -104,7 +104,7 @@ public enum ProgressionEngine {
             let f = d.muscles.map { freshness($0, lastTrained, now) }
             return f.reduce(0, +) / Double(f.count)
         }
-        let day = dayOptions(profile.daysPerWeek).max { avgFresh($0) < avgFresh($1) }!
+        let day = options.forcedDay ?? dayOptions(profile.daysPerWeek).max { avgFresh($0) < avgFresh($1) }!
         let readiness = roundToInt(avgFresh(day) * 100)
 
         // ---- exercise selection (equipment + areas to avoid today)
@@ -158,13 +158,27 @@ public enum ProgressionEngine {
             return planned
         }
 
-        // ---- coming back after a break from a lift: start lighter, the deload-return rule restores it next time
+        // ---- comeback mode: weights restart at a share of the pre-break weights and rise over the next sessions
+        let comeback = Comeback.status(history.values.flatMap { $0 }.map(\.timestamp), now: now)
         items = items.map { p in
-            guard let days = Comeback.daysSince(history[p.exercise.id] ?? [], now) else { return p }
+            let step = stepOf(p.exercise)
+            let sessions = history[p.exercise.id] ?? []
+            var q = p
+            if let cb = comeback {
+                guard let ref = Comeback.referenceKg(sessions, lastBefore: cb.lastBefore) else { return p }
+                let target = max(step, roundTo(ref * cb.factor, step))
+                q.sets = p.sets.map { s in
+                    guard let w = s.weightKg, w > 0 else { return s }
+                    var t = s
+                    t.weightKg = min(target, max(w, min(target, w + 2 * step)))
+                    return t
+                }
+                q.reason += tr(" Comeback: {0}% of your pre-break weight ({1}).", roundToInt(cb.factor * 100), Units.w(ref))
+                return q
+            }
+            guard let days = Comeback.daysSince(sessions, now) else { return p }
             let f = Comeback.factor(days)
             if f >= 1.0 { return p }
-            let step = stepOf(p.exercise)
-            var q = p
             q.sets = p.sets.map { s in
                 guard let w = s.weightKg, w > 0 else { return s }
                 var t = s
@@ -174,11 +188,16 @@ public enum ProgressionEngine {
             q.reason += tr(" Back after {0} weeks off this lift: {1}% lighter today to ease back in.", days / 7, roundToInt((1 - f) * 100))
             return q
         }
-        if let latest = history.values.flatMap({ $0 }).map(\.timestamp).max() {
+        if comeback == nil, let latest = history.values.flatMap({ $0 }).map(\.timestamp).max() {
             let sinceAny = (now - latest) / (24 * hourMs)
             if sinceAny >= 14 {
                 notes.append(tr("Welcome back! It's been {0} weeks, so weights start lighter today and return to normal next session.", sinceAny / 7))
             }
+        }
+        if let cb = comeback {
+            notes.append(cb.sessionsDone == 0
+                ? tr("Welcome back! {0} days off, so comeback mode is on: weights start at {1}% of what you lifted before and rise over your next {2} sessions.", cb.breakDays, roundToInt(cb.factor * 100), cb.sessionsTotal)
+                : tr("Comeback mode: session {0} of {1} back after {2} days off. Weights at {3}% today, back to full after session {1}.", cb.sessionsDone + 1, cb.sessionsTotal, cb.breakDays, roundToInt(cb.factor * 100)))
         }
 
         // ---- "too heavy" / "too light" taps for today
@@ -270,9 +289,13 @@ public enum ProgressionEngine {
                 ? tr("First session: weights are estimated from people with your build and experience, set light on purpose. Ironcue calibrates from what you log.")
                 : tr("First session: choose weights that leave 2–3 reps in the tank. Ironcue calibrates from what you log.")
         } else {
-            firstNote = tr("{0} day picked because those muscles are the most recovered ({1}% fresh).", day.label, readiness)
+            firstNote = options.syncedWith.map { tr("{0} day for you and {1}: your programs are synced. Weights are your own.", day.label, $0) }
+                ?? tr("{0} day picked because those muscles are the most recovered ({1}% fresh).", day.label, readiness)
         }
         notes.insert(firstNote, at: 0)
+        if !hasAnyHistory, let partner = options.syncedWith {
+            notes.insert(tr("{0} day for you and {1}: your programs are synced. Weights are your own.", day.label, partner), at: 1)
+        }
         if hasAnyHistory && readiness < 60 { notes.append(tr("Recovery is still low. Consider a lighter session or a rest day.")) }
         if items.isEmpty { notes.append(tr("No exercises fit your equipment and the areas you're avoiding today. Consider a rest day.")) }
         return WorkoutPlan(day: day, readinessPct: readiness, items: items, notes: notes, estimatedMinutes: minutes)

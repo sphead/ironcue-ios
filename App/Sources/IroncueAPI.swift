@@ -14,7 +14,9 @@ enum IroncueAPI {
     }
 
     struct Session { let token: String; let userId: String; let name: String? }
-    struct Partner: Hashable, Identifiable { let id: String; let name: String; let since: Int64; var weeklyGoal: Int }
+    struct PairSync: Hashable { let split: String; let days: [Int]; let anchor: String; let by: String? }
+    struct Partner: Hashable, Identifiable { let id: String; let name: String; let since: Int64; var weeklyGoal: Int; var sync: PairSync? = nil }
+    struct Score: Hashable { let userId: String; let period: String; let pct: Double?; let lifts: Int; let sessions: Int }
     struct Invite: Hashable { let code: String; let expiresAt: Int64 }
     struct FeedExercise: Hashable { let name: String; let sets: Int; let best: String }
     struct FeedItem: Hashable, Identifiable {
@@ -53,8 +55,12 @@ enum IroncueAPI {
 
     private static func partner(_ o: [String: Any]) -> Partner? {
         guard let id = o["id"] as? String else { return nil }
+        var sync: PairSync?
+        if let s = o["sync"] as? [String: Any], let split = s["split"] as? String, let anchor = s["anchor"] as? String {
+            sync = PairSync(split: split, days: (s["days"] as? [NSNumber] ?? []).map(\.intValue), anchor: anchor, by: s["by"] as? String)
+        }
         return Partner(id: id, name: o["name"] as? String ?? "", since: (o["since"] as? NSNumber)?.int64Value ?? 0,
-                       weeklyGoal: (o["weeklyGoal"] as? NSNumber)?.intValue ?? 6)
+                       weeklyGoal: (o["weeklyGoal"] as? NSNumber)?.intValue ?? 6, sync: sync)
     }
 
     static func partners(_ t: String) async -> Result<[Partner]> {
@@ -88,9 +94,27 @@ enum IroncueAPI {
         await call("DELETE", "/v1/activity/\(startedAt)", t, nil) { _ in () }
     }
 
-    static func feed(_ t: String) async -> Result<[FeedItem]> {
+    /// split nil turns syncing off.
+    static func setSync(_ t: String, partnerId: String, split: String?, days: [Int], anchor: String) async -> Result<Void> {
+        let body: [String: Any] = split.map { ["split": $0, "days": days, "anchor": anchor] } ?? ["split": NSNull()]
+        return await call("PUT", "/v1/partners/\(partnerId)/sync", t, body) { _ in () }
+    }
+
+    static func putScore(_ t: String, period: String, pct: Double?, lifts: Int, sessions: Int) async -> Result<Void> {
+        await call("PUT", "/v1/scores", t, ["period": period, "pct": pct.map { $0 as Any } ?? NSNull(), "lifts": lifts, "sessions": sessions]) { _ in () }
+    }
+
+    static func scores(_ o: [String: Any]) -> [Score] {
+        (o["scores"] as? [[String: Any]] ?? []).compactMap { s in
+            guard let u = s["userId"] as? String, let p = s["period"] as? String else { return nil }
+            return Score(userId: u, period: p, pct: (s["pct"] as? NSNumber)?.doubleValue,
+                         lifts: (s["lifts"] as? NSNumber)?.intValue ?? 0, sessions: (s["sessions"] as? NSNumber)?.intValue ?? 0)
+        }
+    }
+
+    static func feed(_ t: String) async -> Result<([FeedItem], [Score])> {
         await call("GET", "/v1/feed", t, nil) { o in
-            (o["items"] as? [[String: Any]])?.compactMap { i in
+            let items: [FeedItem]? = (o["items"] as? [[String: Any]])?.compactMap { i in
                 guard let u = i["userId"] as? String, let s = (i["startedAt"] as? NSNumber)?.int64Value else { return nil }
                 return FeedItem(
                     userId: u, startedAt: s, title: i["title"] as? String ?? "",
@@ -102,6 +126,7 @@ enum IroncueAPI {
                     records: i["records"] as? [String] ?? []
                 )
             }
+            return items.map { ($0, scores(o)) }
         }
     }
 
