@@ -133,7 +133,7 @@ jobs:
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0"><dict>
             <key>method</key><string>app-store-connect</string>
-            <key>destination</key><string>upload</string>
+            <key>destination</key><string>export</string>
             <key>signingStyle</key><string>automatic</string>
             <key>teamID</key><string>74LQ5DFVV8</string>
             <key>manageAppVersionAndBuildNumber</key><false/>
@@ -147,8 +147,13 @@ jobs:
             -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey.p8" \
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" > export.log 2>&1 \
-            || (grep -E "error|Error" export.log | sort -u | head -60; tail -60 export.log; exit 1)
+            || (grep -E "error|Error" export.log | sort -u | head -60; tail -60 export.log; \
+                find "$TMPDIR" -name "*.xcdistributionlogs" -exec sh -c 'cat "$1"/IDEDistribution*.log 2>/dev/null | grep -iE "error|status|bundle" | tail -40' _ {} \; ; exit 1)
+          IPA=$(ls "$RUNNER_TEMP"/export/*.ipa)
+          mkdir -p ~/.appstoreconnect/private_keys
+          cp "$RUNNER_TEMP/asc/AuthKey.p8" ~/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8
+          xcrun altool --upload-app -f "$IPA" -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" --output-format normal
           echo "Uploaded build $((GITHUB_RUN_NUMBER + 100)). It appears in TestFlight after Apple finishes processing (usually 5–30 minutes)."
       - name: Remove the key
         if: always()
-        run: rm -rf "$RUNNER_TEMP/asc"
+        run: rm -rf "$RUNNER_TEMP/asc" ~/.appstoreconnect/private_keys
