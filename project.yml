@@ -10,7 +10,7 @@ settings:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "0.3.0"
     CURRENT_PROJECT_VERSION: "3"
-    DEVELOPMENT_TEAM: ""            # ← your Apple Developer Team ID (needed for a real iPhone / TestFlight)
+    DEVELOPMENT_TEAM: 74LQ5DFVV8
 packages:
   RepWiseCore:
     path: .
