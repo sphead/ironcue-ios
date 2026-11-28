@@ -10,8 +10,10 @@ on:
 
 jobs:
   core-tests:
+    # Linux runner: cheap enough to run on every change, public or private.
     name: Coach engine tests (Swift package)
-    runs-on: macos-15
+    runs-on: ubuntu-latest
+    container: swift:5.10
     steps:
       - uses: actions/checkout@v5
       - name: Swift version
@@ -21,6 +23,9 @@ jobs:
 
   app-build:
     name: Build app (simulator, unsigned)
+    # Mac runners cost 10x on a private repo: run them automatically only while the repo is public,
+    # or when started by hand (Actions → iOS → Run workflow).
+    if: github.event.repository.private == false || github.event_name == 'workflow_dispatch'
     runs-on: macos-15
     needs: core-tests
     steps:
@@ -50,6 +55,9 @@ jobs:
 
   device-ipa:
     name: Unsigned .ipa for sideloading (Sideloadly / AltStore)
+    # Mac runners cost 10x on a private repo: run them automatically only while the repo is public,
+    # or when started by hand (Actions → iOS → Run workflow).
+    if: github.event.repository.private == false || github.event_name == 'workflow_dispatch'
     runs-on: macos-15
     needs: core-tests
     steps:
@@ -82,7 +90,8 @@ jobs:
   testflight:
     name: Upload to TestFlight
     # Pushes to main (and manual runs), once the App Store Connect API key secrets are set.
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+    # Pushes to main while the repo is public, or a manual run any time.
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.repository.private == false)
     runs-on: macos-26
     needs: core-tests
     timeout-minutes: 45
