@@ -129,3 +129,85 @@ public enum SyncedSchedule {
         return out
     }
 }
+
+/// One thing a person did in a live session (a set logged or undone, a rest started, finishing).
+public struct LiveMark: Hashable, Sendable {
+    public let type: String, userId: String, name: String, at: Int64
+    public var exercise: String?, set: Int?, weightKg: Double?, reps: Int?, seconds: Int?
+    public init(type: String, userId: String, name: String, at: Int64, exercise: String? = nil, set: Int? = nil,
+                weightKg: Double? = nil, reps: Int? = nil, seconds: Int? = nil) {
+        self.type = type; self.userId = userId; self.name = name; self.at = at
+        self.exercise = exercise; self.set = set; self.weightKg = weightKg; self.reps = reps; self.seconds = seconds
+    }
+}
+
+public struct LiveSetDone: Hashable, Sendable {
+    public let set: Int, weightKg: Double, reps: Int
+    public init(set: Int, weightKg: Double, reps: Int) { self.set = set; self.weightKg = weightKg; self.reps = reps }
+}
+
+public struct LiveExercise: Hashable, Sendable {
+    public let name: String, done: [LiveSetDone], planned: Int?
+    public var complete: Bool { planned.map { done.count >= $0 } ?? false }
+}
+
+/// Where someone is in a live session: what they're on, whether they're resting, and everything done so far.
+public struct LiveProgress: Hashable, Sendable {
+    public let userId: String, name: String
+    public let current: String?
+    public let currentDone: Int, currentOf: Int?
+    public let last: LiveSetDone?
+    /// Seconds of rest left; nil when not resting (a set logged after the rest ends it).
+    public let restLeft: Int?
+    public let finished: Bool
+    /// Plan exercises first (in plan order), then any others they did.
+    public let exercises: [LiveExercise]
+    public var setsDone: Int { exercises.reduce(0) { $0 + $1.done.count } }
+}
+
+public enum LiveTracker {
+    /// `plan` is the session plan (exercise, planned sets) in order.
+    public static func progress(_ events: [LiveMark], userId: String, fallbackName: String,
+                                plan: [(String, Int)], now: Int64) -> LiveProgress {
+        let theirs = events.filter { $0.userId == userId }.sorted { $0.at < $1.at }
+        var sets: [String: [Int: LiveSetDone]] = [:]
+        var order: [String] = []
+        var current: String?
+        var last: LiveSetDone?
+        var restUntil: Int64?
+        var finished = false
+        for e in theirs {
+            switch e.type {
+            case "set":
+                guard let ex = e.exercise else { continue }
+                let s = LiveSetDone(set: e.set ?? 0, weightKg: e.weightKg ?? 0, reps: e.reps ?? 0)
+                if sets[ex] == nil { order.append(ex) }
+                sets[ex, default: [:]][s.set] = s
+                current = ex; last = s
+                restUntil = nil                  // logging a set ends any rest
+            case "unset":
+                guard let ex = e.exercise else { continue }
+                sets[ex]?[e.set ?? 0] = nil
+                if ex == current { last = sets[ex]?.values.max { $0.set < $1.set } }
+            case "rest": restUntil = e.at + Int64(e.seconds ?? 0) * 1000
+            case "finish": finished = true; restUntil = nil
+            default: break
+            }
+        }
+        let planned = Dictionary(plan, uniquingKeysWith: { a, _ in a })
+        let names = plan.map(\.0) + order.filter { planned[$0] == nil }
+        let exercises = names.map { n in
+            LiveExercise(name: n, done: (sets[n].map { Array($0.values) } ?? []).sorted { $0.set < $1.set }, planned: planned[n])
+        }
+        let cur = current ?? plan.first?.0
+        let left = restUntil.map { Int(($0 - now + 999) / 1000) }.flatMap { $0 > 0 && !finished ? $0 : nil }
+        return LiveProgress(
+            userId: userId,
+            name: theirs.last { !$0.name.isEmpty }?.name ?? fallbackName,
+            current: cur,
+            currentDone: cur.flatMap { sets[$0]?.count } ?? 0,
+            currentOf: cur.flatMap { planned[$0] },
+            last: last, restLeft: left, finished: finished, exercises: exercises
+        )
+    }
+}

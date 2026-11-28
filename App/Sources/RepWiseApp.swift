@@ -182,6 +182,7 @@ struct MainTabs: View {
                 .tabItem { Label(tr("Progress"), systemImage: "chart.line.uptrend.xyaxis") }
                 .tag(MainTab.progress)
         }
+        .overlay { LiveReactionsOverlay() }
         // An invite link was opened: go to Together, where the join prompt waits.
         .onChange(of: partner.pendingCode) { _, code in if code != nil { tab = .together } }
         .onAppear { if partner.pendingCode != nil { tab = .together } }

@@ -278,9 +278,22 @@ struct JoinLiveCard: View {
     }
 }
 
-/// Strip at the top of the live workout while training together: everyone's progress and cheers.
+private func loadText(_ s: LiveSetDone) -> String { s.weightKg > 0 ? "\(Units.w(s.weightKg)) × \(s.reps)" : tr("{0} reps", s.reps) }
+
+/// "Bench press · set 3 of 4"
+private func whereText(_ p: LiveProgress) -> String {
+    guard let cur = p.current else { return tr("Getting started") }
+    let ex = tr(cur)
+    if let of = p.currentOf { return p.currentDone >= of ? tr("{0} · done", ex) : tr("{0} · set {1} of {2}", ex, p.currentDone + 1, of) }
+    return tr("{0} · set {1}", ex, p.currentDone + 1)
+}
+
+private func mmss(_ s: Int) -> String { String(format: "%d:%02d", s / 60, s % 60) }
+
+/// Strip at the top of the live workout while training together. Tap someone to see their whole workout.
 struct LiveStripView: View {
     @Environment(PartnerModel.self) private var pm
+    @State private var openId: String?
 
     var body: some View {
         if pm.live != nil {
@@ -295,25 +308,31 @@ struct LiveStripView: View {
                         Spacer()
                         Button(tr("Leave")) { pm.leave(end: false) }.font(Typo.small).foregroundStyle(Focus.muted)
                     }
-                    ForEach(others) { p in
-                        HStack(alignment: .top, spacing: 8) {
-                            Circle().fill(p.online ? Focus.done : Focus.muted).frame(width: 10, height: 10).padding(.top, 5)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(p.finished ? tr("{0} finished · {1} sets", p.name, p.setsDone) : tr("{0} · {1} sets", p.name, p.setsDone))
-                                    .font(Typo.body).foregroundStyle(Focus.text)
-                                if let r = p.restLeft {
-                                    Text(tr("{0} is resting · {1}", p.name, String(format: "%d:%02d", r / 60, r % 60))).font(Typo.small).foregroundStyle(Focus.accent)
-                                } else if let last = p.last {
-                                    Text(last).font(Typo.small).foregroundStyle(Focus.muted)
+                    ForEach(others, id: \.progress.userId) { entry in
+                        let p = entry.progress
+                        Button { openId = p.userId } label: {
+                            HStack(alignment: .center, spacing: 10) {
+                                Circle().fill(entry.online ? Focus.done : Focus.muted).frame(width: 10, height: 10)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(p.name).font(Typo.label).foregroundStyle(Focus.text)
+                                    Text(p.finished ? tr("Finished · {0} sets", p.setsDone) : whereText(p)).font(Typo.body).foregroundStyle(Focus.text)
+                                    if let r = p.restLeft {
+                                        Text(tr("Resting · {0}", mmss(r))).font(Typo.small).foregroundStyle(Focus.accent)
+                                    } else if let l = p.last {
+                                        Text(tr("Last set: {0}", loadText(l))).font(Typo.small).foregroundStyle(Focus.muted)
+                                    }
                                 }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundStyle(Focus.muted)
                             }
+                            .padding(.horizontal, 12).padding(.vertical, 10)
+                            .background(Focus.control, in: RoundedRectangle(cornerRadius: 12))
                         }
-                    }
-                    if let c = pm.recentCheer(now: ctx.date) {
-                        Text(tr("{0} sent {1}", c.0, c.1)).font(.title3).foregroundStyle(Focus.text)
+                        .buttonStyle(.plain)
+                        .accessibilityHint(tr("See {0}'s workout", p.name))
                     }
                     HStack(spacing: 8) {
-                        ForEach(PartnerModel.cheers.prefix(3), id: \.self) { e in
+                        ForEach(["🔥", "💪", "👏", "🎉"], id: \.self) { e in
                             Button { pm.cheer(e) } label: {
                                 Text(e).font(.title3).frame(minWidth: 52, minHeight: 44)
                                     .background(Focus.control, in: RoundedRectangle(cornerRadius: 12))
@@ -327,7 +346,85 @@ struct LiveStripView: View {
                 .background(Focus.card, in: RoundedRectangle(cornerRadius: 18))
                 .overlay(RoundedRectangle(cornerRadius: 18).stroke(Focus.border))
             }
+            .sheet(item: Binding(get: { openId.map(SheetId.init) }, set: { openId = $0?.id })) { sid in
+                LiveDetailSheet(userId: sid.id)
+            }
         }
+    }
+
+    private struct SheetId: Identifiable { let id: String }
+}
+
+/// Someone's whole session: every exercise, each set done (weight × reps), and what's left. Updates live.
+struct LiveDetailSheet: View {
+    @Environment(PartnerModel.self) private var pm
+    @Environment(\.dismiss) private var dismiss
+    let userId: String
+    @State private var picking: String?
+
+    /// Emojis already sent to this person for exercise#set.
+    private func sentReactions(_ key: String) -> String {
+        pm.events.filter { $0.type == "cheer" && $0.to == userId && "\($0.exercise ?? "")#\($0.set ?? 0)" == key }
+            .compactMap(\.emoji).suffix(4).joined()
+    }
+
+    var body: some View {
+        NavigationStack {
+            TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                if let p = pm.crewLive(now: ctx.date).first(where: { $0.progress.userId == userId })?.progress {
+                    List {
+                        Section {
+                            Text(tr("Tap a set to react to it.")).font(Typo.small).foregroundStyle(Brand.muted)
+                            Text(p.finished ? tr("Finished · {0} sets", p.setsDone)
+                                 : p.restLeft.map { whereText(p) + " · " + tr("Resting · {0}", mmss($0)) } ?? whereText(p))
+                                .font(Typo.body).foregroundStyle(Brand.blueInk)
+                        }
+                        ForEach(p.exercises, id: \.name) { ex in
+                            let isCurrent = ex.name == p.current && !p.finished
+                            Section {
+                                if ex.done.isEmpty {
+                                    Text(isCurrent ? tr("Up now") : tr("Not started")).font(Typo.small).foregroundStyle(Brand.muted)
+                                }
+                                ForEach(ex.done, id: \.set) { s in
+                                    let key = "\(ex.name)#\(s.set)"
+                                    Button { picking = picking == key ? nil : key } label: {
+                                        HStack {
+                                            Text(tr("Set {0}: {1}", s.set, loadText(s))).font(Typo.body).foregroundStyle(Brand.ink)
+                                            Spacer()
+                                            Text(sentReactions(key)).font(.body)
+                                        }
+                                        .frame(minHeight: 36)
+                                    }
+                                    .buttonStyle(.plain)
+                                    if picking == key {
+                                        HStack(spacing: 6) {
+                                            ForEach(PartnerModel.reactions, id: \.self) { e in
+                                                Button { pm.cheer(e, to: userId, exercise: ex.name, set: s.set); picking = nil } label: {
+                                                    Text(e).font(.title2).frame(width: 44, height: 44).background(Brand.blueSoft, in: Circle())
+                                                }
+                                                .buttonStyle(.plain)
+                                                .accessibilityLabel(tr("React with {0}", e))
+                                            }
+                                        }
+                                    }
+                                }
+                            } header: {
+                                HStack {
+                                    Text((ex.complete ? "✓ " : "") + tr(ex.name)).foregroundStyle(ex.complete ? Brand.up : (isCurrent ? Brand.blue : Brand.ink))
+                                    Spacer()
+                                    Text(ex.planned.map { tr("{0}/{1} sets", ex.done.count, $0) } ?? tr("{0} sets", ex.done.count))
+                                }
+                            }
+                        }
+                    }
+                    .navigationTitle(tr("{0}'s workout", p.name))
+                } else {
+                    Text(tr("They've left the session.")).font(Typo.body).foregroundStyle(Brand.muted)
+                }
+            }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("Done")) { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
     }
 }
 
@@ -470,5 +567,79 @@ struct LeaderboardSection: View {
             ProgressView(value: min(1, max(0, (s?.pct ?? 0) / 20))).tint(color)
             if let s { Text(tr("{0} lifts compared · {1} workouts", s.lifts, s.sessions)).font(Typo.small).foregroundStyle(Brand.muted) }
         }
+    }
+}
+
+/// Emojis from the crew float up the screen; a banner says who reacted to what.
+struct LiveReactionsOverlay: View {
+    @Environment(PartnerModel.self) private var pm
+    @State private var floaters: [Floater] = []
+    @State private var banner: String?
+    @State private var seenUntil: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+
+    struct Floater: Identifiable { let id = UUID(); let emoji: String; let x: CGFloat; let delay: Double; let drift: CGFloat }
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack {
+                ForEach(floaters) { f in
+                    FloatingEmoji(f: f, size: geo.size) { floaters.removeAll { $0.id == f.id } }
+                }
+                if let banner {
+                    Text(banner).font(Typo.label).foregroundStyle(.white)
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(Brand.ink.opacity(0.9), in: Capsule())
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .padding(.top, 60)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .onChange(of: pm.events.count) { _, _ in pop() }
+    }
+
+    private func pop() {
+        let fresh = pm.events.filter { $0.type == "cheer" && $0.at > seenUntil && $0.userId != pm.myId }
+        seenUntil = max(seenUntil, pm.events.map(\.at).max() ?? seenUntil)
+        for e in fresh.suffix(3) {
+            guard let emoji = e.emoji else { continue }
+            for i in 0..<7 {
+                floaters.append(Floater(emoji: emoji, x: .random(in: 0.15...0.85), delay: Double(i) * 0.09, drift: .random(in: -30...30)))
+            }
+            let text: String? = {
+                if e.to == pm.myId, let ex = e.exercise {
+                    return e.set.map { tr("{0} {1} your {2}, set {3}", e.name, emoji, tr(ex), $0) } ?? tr("{0} {1} your {2}", e.name, emoji, tr(ex))
+                }
+                return e.to == nil ? tr("{0} sent {1}", e.name, emoji) : nil
+            }()
+            if let text {
+                withAnimation { banner = text }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(2.6))
+                    if banner == text { withAnimation { banner = nil } }
+                }
+            }
+        }
+    }
+}
+
+private struct FloatingEmoji: View {
+    let f: LiveReactionsOverlay.Floater
+    let size: CGSize
+    let done: () -> Void
+    @State private var t: CGFloat = 0
+
+    var body: some View {
+        Text(f.emoji)
+            .font(.system(size: 30))
+            .scaleEffect(0.6 + 0.7 * t)
+            .opacity(Double(1 - t))
+            .position(x: size.width * f.x + f.drift * t, y: size.height - 90 - size.height * 0.6 * t)
+            .onAppear {
+                withAnimation(.easeOut(duration: 2.2).delay(f.delay)) { t = 1 }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.3 + f.delay) { done() }
+            }
+            .accessibilityHidden(true)
     }
 }

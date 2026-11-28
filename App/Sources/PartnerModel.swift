@@ -7,6 +7,8 @@ import RepWiseCore
 struct LiveEvent: Hashable {
     let type: String, userId: String, name: String, at: Int64
     var exercise: String?, set: Int?, weightKg: Double?, reps: Int?, seconds: Int?, sets: Int?, emoji: String?
+    /// For a reaction to someone's set: who it's for.
+    var to: String? = nil
 }
 
 /// Crews (training partners) on this iPhone: invites, the shared feed and goal, and live "train together"
@@ -14,7 +16,9 @@ struct LiveEvent: Hashable {
 @MainActor
 @Observable
 final class PartnerModel {
-    static let cheers = ["🔥", "💪", "👏", "😅", "⏱️"]
+    static let cheers = ["🔥", "💪", "👏", "😅", "⏱️", "❤️", "🎉", "😮"]
+    /// Reactions offered on someone's set.
+    static let reactions = ["🔥", "💪", "👏", "❤️", "🎉", "😮"]
 
     private(set) var signedIn = SessionKeychain.token != nil
     private(set) var myId: String? = SessionKeychain.userId
@@ -329,7 +333,7 @@ final class PartnerModel {
             type: type, userId: user, name: o["name"] as? String ?? "", at: (o["at"] as? NSNumber)?.int64Value ?? 0,
             exercise: o["exercise"] as? String, set: (o["set"] as? NSNumber)?.intValue, weightKg: (o["weightKg"] as? NSNumber)?.doubleValue,
             reps: (o["reps"] as? NSNumber)?.intValue, seconds: (o["seconds"] as? NSNumber)?.intValue, sets: (o["sets"] as? NSNumber)?.intValue,
-            emoji: o["emoji"] as? String
+            emoji: o["emoji"] as? String, to: o["to"] as? String
         )
     }
 
@@ -357,45 +361,33 @@ final class PartnerModel {
     func sendUnset(exercise: String, set: Int) { send(["type": "unset", "exercise": exercise, "set": set]) }
     func sendRest(seconds: Int) { send(["type": "rest", "seconds": seconds]) }
     func sendFinish(sets: Int, volumeKg: Double) { send(["type": "finish", "sets": sets, "volumeKg": volumeKg]) }
-    func cheer(_ emoji: String) { send(["type": "cheer", "emoji": emoji]) }
+    /// A cheer for everyone, or (with `to`) a reaction to someone's exercise or set.
+    func cheer(_ emoji: String, to: String? = nil, exercise: String? = nil, set: Int? = nil) {
+        var m: [String: Any] = ["type": "cheer", "emoji": emoji]
+        if let to {
+            m["to"] = to
+            if let exercise { m["exercise"] = exercise; if let set { m["set"] = set } }
+        }
+        send(m)
+    }
 
-    /// One crew mate's progress in the live session.
-    struct PartnerLive: Identifiable { let id: String; let name: String; let online: Bool; let setsDone: Int; let last: String?; let finished: Bool; let restLeft: Int? }
-
-    /// Everyone else in the live session who is online or has logged something.
-    func crewLive(now: Date = Date()) -> [PartnerLive] {
-        guard live != nil else { return [] }
+    /// Everyone else in the live session (crew mates, plus anyone who has sent something), with where they are,
+    /// and whether they're online.
+    func crewLive(now: Date = Date()) -> [(progress: LiveProgress, online: Bool)] {
+        guard let session = live else { return [] }
         let ids = ((crew?.others(myId).map(\.id) ?? []) + events.map(\.userId) + Array(online))
             .filter { !$0.isEmpty && $0 != myId }
         var seen = Set<String>()
-        return ids.filter { seen.insert($0).inserted }.compactMap { id in
-            let p = progress(of: id, now: now)
-            return (p.online || p.setsDone > 0 || p.finished) ? p : nil
-        }
-    }
-
-    private func progress(of id: String, now: Date) -> PartnerLive {
-        var done = Set<String>()
-        var last: String?
-        var finished = false
-        var restUntil: Int64?
-        var name = crew?.members.first { $0.id == id }?.name ?? tr("Partner")
-        for e in events where e.userId == id {
-            if !e.name.isEmpty { name = e.name }
-            switch e.type {
-            case "set":
-                done.insert("\(e.exercise ?? "")#\(e.set ?? 0)")
-                let load = (e.weightKg ?? 0) > 0 ? "\(Units.w(e.weightKg!)) × \(e.reps ?? 0)" : tr("{0} reps", e.reps ?? 0)
-                last = tr("{0} set {1} ✓ {2}", tr(e.exercise ?? ""), e.set ?? 0, load)
-            case "unset": done.remove("\(e.exercise ?? "")#\(e.set ?? 0)")
-            case "rest": restUntil = e.at + Int64(e.seconds ?? 0) * 1000
-            case "finish": finished = true
-            default: break
-            }
-        }
+        let marks = events.map { LiveMark(type: $0.type, userId: $0.userId, name: $0.name, at: $0.at, exercise: $0.exercise,
+                                          set: $0.set, weightKg: $0.weightKg, reps: $0.reps, seconds: $0.seconds) }
+        let plan = session.plan.map { ($0.exercise, $0.sets) }
         let nowMs = Int64(now.timeIntervalSince1970 * 1000)
-        let rest = restUntil.map { Int(($0 - nowMs) / 1000) }.flatMap { $0 > 0 ? $0 : nil }
-        return PartnerLive(id: id, name: name, online: online.contains(id), setsDone: done.count, last: last, finished: finished, restLeft: rest)
+        return ids.filter { seen.insert($0).inserted }.compactMap { id in
+            let p = LiveTracker.progress(marks, userId: id, fallbackName: crew?.members.first { $0.id == id }?.name ?? tr("Partner"),
+                                         plan: plan, now: nowMs)
+            let on = online.contains(id)
+            return (on || p.setsDone > 0 || p.finished) ? (p, on) : nil
+        }
     }
 
     /// The latest cheer from someone else, if it's from the last few seconds: (name, emoji).
