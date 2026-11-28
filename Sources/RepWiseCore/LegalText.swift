@@ -95,6 +95,18 @@ Changes. We'll update this policy if our practices change (for example, if cloud
     }
 
     /// Our own wording. Any "yes" → recommend medical clearance before training.
+    /// The same screening as healthQuestions, as statements for the one-question health check.
+    public static var healthSigns: [String] { [
+        tr("A heart condition or high blood pressure diagnosed by a doctor"),
+        tr("Chest pain or pressure at rest, in daily life or when you exercise"),
+        tr("Losing balance from dizziness, or fainting, in the last 12 months"),
+        tr("Another long-term condition, such as diabetes, lung disease, or a bone or joint condition"),
+        tr("Prescription medication for a long-term condition"),
+        tr("A current injury or pain, or surgery in the last 6 months"),
+        tr("Pregnancy, or giving birth in the last 6 months"),
+        tr("A doctor said you should only do medically supervised exercise"),
+    ] }
+
     public static var healthQuestions: [String] { [
         tr("Has a doctor ever said you have a heart condition or high blood pressure?"),
         tr("Do you get chest pain or pressure at rest, during daily activities, or when you exercise?"),

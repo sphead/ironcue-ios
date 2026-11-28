@@ -182,7 +182,7 @@ struct UnitSwitch: View {
 struct StepHeader: View {
     let step: Int
     let title: String
-    static let total = 4
+    static let total = 3
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {

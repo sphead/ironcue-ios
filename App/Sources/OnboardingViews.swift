@@ -5,81 +5,121 @@ import RepWiseCore
 // MARK: - Step 1: Sign in
 
 struct SignInView: View {
+    @AppStorage("introSeen") private var introSeen = false
+
+    var body: some View {
+        if introSeen { SignInPanel() } else { IntroSlides { introSeen = true } }
+    }
+}
+
+/// Three short slides on first launch (once per install), with Skip.
+struct IntroSlides: View {
+    let onDone: () -> Void
+    @State private var page = 0
+
+    private var slides: [(icon: String, title: String, body: String)] { [
+        ("dumbbell.fill", tr("Your coach sets every weight"), tr("Ironcue tells you exactly what to lift today, how many reps, and how long to rest. And why.")),
+        ("slider.horizontal.3", tr("Adapts to your day"), tr("Tired, short on time or the gym is packed? Today's workout adjusts, and your progress keeps going.")),
+        ("person.2.fill", tr("Train together, see progress"), tr("Link up with your training partner, share a weekly goal, and watch your strength climb.")),
+    ] }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Spacer()
+                Button(tr("Skip"), action: onDone).font(Typo.label).foregroundStyle(.white).padding()
+            }
+            TabView(selection: $page) {
+                ForEach(slides.indices, id: \.self) { i in
+                    VStack(spacing: 20) {
+                        Image(systemName: slides[i].icon)
+                            .font(.system(size: 56, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 128, height: 128)
+                            .background(Color.white.opacity(0.14), in: Circle())
+                            .accessibilityHidden(true)
+                        Text(slides[i].title).font(Typo.jakarta(26, .heavy, relativeTo: .title)).foregroundStyle(.white)
+                        Text(slides[i].body).font(Typo.jakarta(17, .regular, relativeTo: .body)).foregroundStyle(.white.opacity(0.85))
+                    }
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 32)
+                    .tag(i)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .always))
+            Button {
+                if page == slides.count - 1 { onDone() } else { withAnimation { page += 1 } }
+            } label: {
+                Text(page == slides.count - 1 ? tr("Get started") : tr("Next"))
+                    .font(Typo.headline)
+                    .frame(maxWidth: .infinity, minHeight: 56)
+                    .foregroundStyle(Brand.blue)
+                    .background(.white, in: RoundedRectangle(cornerRadius: 16))
+            }
+            .padding(20)
+        }
+        .background(Brand.blue.ignoresSafeArea())
+    }
+}
+
+/// Minimal sign-in: logo, one line, Sign in with Apple, a small "without an account" link, terms.
+struct SignInPanel: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var colorScheme
     @State private var doc: LegalDoc?
     @State private var error: String?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                StepHeader(step: 1, title: tr("Sign in"))
-                HStack(spacing: 12) {
-                    LogoMark(size: 56)
-                    Text(tr("Ironcue")).font(Typo.jakarta(32, .heavy)).foregroundStyle(Brand.ink)
-                }
-                Text(tr("A coach in your pocket that sets every weight, rep and rest for you, and adapts to how you actually lift."))
-                    .font(Typo.jakarta(17, .regular, relativeTo: .title3))
-                    .foregroundStyle(Brand.ink)
+        VStack(spacing: 14) {
+            Spacer()
+            LogoMark(size: 88)
+            Text(tr("Ironcue")).font(Typo.jakarta(34, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink)
+            Text(tr("Your AI coach for the gym.")).font(Typo.body).foregroundStyle(Brand.muted).multilineTextAlignment(.center)
+            Spacer()
 
-                VStack(alignment: .leading, spacing: 12) {
-                    feature("target", tr("Tells you exactly what to lift today, and why"))
-                    feature("clock", tr("Adjusts to tiredness, busy gyms and short on time"))
-                    feature("chart.line.uptrend.xyaxis", tr("Tracks your progress and predicts your next milestone"))
-                }
-
-                SignInWithAppleButton(.continue) { request in
-                    request.requestedScopes = [.fullName, .email]
-                } onCompletion: { result in
-                    switch result {
-                    case .success(let auth):
-                        guard let cred = auth.credential as? ASAuthorizationAppleIDCredential else { return }
-                        let name = [cred.fullName?.givenName, cred.fullName?.familyName]
-                            .compactMap { $0 }.joined(separator: " ")
-                        let token = cred.identityToken.flatMap { String(data: $0, encoding: .utf8) }
-                        model.signedInWithApple(Account(userId: cred.user, name: name.isEmpty ? nil : name, email: cred.email), identityToken: token)
-                    case .failure(let e):
-                        let code = (e as NSError).code
-                        if (e as? ASAuthorizationError)?.code != .canceled {
-                            error = tr("Sign in with Apple didn't work. You can continue without an account and sign in later.")
-                                + " (" + tr("error {0}", String(code)) + ")"
-                        }
-                    }
-                }
-                .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
-                .frame(height: 54)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-
-                SecondaryButton(title: tr("Continue without an account")) { model.skipSignIn() }
-
-                if let error {
-                    Text(error).font(Typo.small).foregroundStyle(Brand.down)
-                }
-
-                Text(tr("Sign in to link your workouts to your Apple Account, ready for backup and sync. Without an account, everything stays on this iPhone."))
-                    .font(Typo.small).foregroundStyle(Brand.muted)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(tr("By continuing you agree to the")).foregroundStyle(Brand.muted)
-                    HStack(spacing: 16) {
-                        Button(tr("Terms of Use")) { doc = .terms }
-                        Button(tr("Privacy Policy")) { doc = .privacy }
-                    }
-                }
-                .font(Typo.small)
-                .tint(Brand.link)
+            if let error {
+                Text(error).font(Typo.small).foregroundStyle(Brand.down).frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(24)
+            SignInWithAppleButton(.continue) { request in
+                request.requestedScopes = [.fullName, .email]
+            } onCompletion: { result in
+                switch result {
+                case .success(let auth):
+                    guard let cred = auth.credential as? ASAuthorizationAppleIDCredential else { return }
+                    let name = [cred.fullName?.givenName, cred.fullName?.familyName]
+                        .compactMap { $0 }.joined(separator: " ")
+                    let token = cred.identityToken.flatMap { String(data: $0, encoding: .utf8) }
+                    model.signedInWithApple(Account(userId: cred.user, name: name.isEmpty ? nil : name, email: cred.email), identityToken: token)
+                case .failure(let e):
+                    let code = (e as NSError).code
+                    if (e as? ASAuthorizationError)?.code != .canceled {
+                        error = tr("Sign in with Apple didn't work. You can continue without an account and sign in later.")
+                            + " (" + tr("error {0}", String(code)) + ")"
+                    }
+                }
+            }
+            .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
+            .frame(height: 56)
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+
+            Button(tr("Continue without an account")) { model.skipSignIn() }
+                .font(Typo.label).tint(Brand.link)
+                .frame(minHeight: 44)
+
+            HStack(spacing: 4) {
+                Text(tr("By continuing you agree to the")).foregroundStyle(Brand.muted)
+                Button(tr("Terms")) { doc = .terms }
+                Text(tr("and")).foregroundStyle(Brand.muted)
+                Button(tr("Privacy Policy")) { doc = .privacy }
+            }
+            .font(Typo.small)
+            .tint(Brand.link)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
         }
+        .padding(24)
         .background(Brand.page)
         .sheet(item: $doc) { LegalDocSheet(doc: $0) }
-    }
-
-    private func feature(_ icon: String, _ text: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon).foregroundStyle(Brand.blue).frame(width: 28)
-            Text(text).font(Typo.body).foregroundStyle(Brand.ink)
-        }
     }
 }
 
@@ -96,7 +136,7 @@ struct ConsentView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                StepHeader(step: 2, title: tr("Health and safety"))
+                StepHeader(step: 1, title: tr("Health and safety"))
                 Text(tr("Before you start")).font(Typo.title).foregroundStyle(Brand.ink)
                 Text(tr("Please read this health and safety notice. It matters.")).font(Typo.body).foregroundStyle(Brand.muted)
 
@@ -145,45 +185,39 @@ struct ConsentView: View {
 
 // MARK: - Step 3: Health check
 
-/// Step 3 of onboarding, and (with onSaved) the "Retake health check" screen opened from Account.
+/// Step 2 of onboarding (one question), and (with onSaved) the "Update health check" screen opened from Account.
 struct HealthCheckView: View {
     @Environment(AppModel.self) private var model
     /// Set when opened from Account: save in place and close instead of moving through onboarding.
     var onSaved: (() -> Void)? = nil
-    @State private var answers: [Bool?] = Array(repeating: nil, count: LegalText.healthQuestions.count)
+    @State private var applies: Bool?
     @State private var understood = false
     @State private var message: String?
     @State private var prefilled = false
 
-    private var anyYes: Bool { answers.contains(true) }
     private var updating: Bool { onSaved != nil }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                if !updating { StepHeader(step: 3, title: tr("Health check")) }
-                Text(updating ? tr("Update your health check") : tr("Quick health check")).font(Typo.title).foregroundStyle(Brand.ink)
-                if updating {
-                    // Answers are never stored, but a last result of "no doctor needed" means every answer was No.
-                    Text(model.legal.clearanceAdvised
-                         ? tr("Last time, Ironcue recommended seeing a doctor. Answer again to update that.")
-                         : tr("Your last answers were all No. Change only what's different now."))
-                        .font(Typo.body).foregroundStyle(Brand.ink)
-                }
-                Text(tr("Answer honestly. Your answers aren't saved or sent anywhere; Ironcue only remembers whether it recommended seeing a doctor."))
-                    .font(Typo.body).foregroundStyle(Brand.muted)
+                if !updating { StepHeader(step: 2, title: tr("Health check")) }
+                Text(tr("Does any of this apply to you?")).font(Typo.title).foregroundStyle(Brand.ink)
 
-                ForEach(LegalText.healthQuestions.indices, id: \.self) { i in
-                    Card {
-                        Text(LegalText.healthQuestions[i]).font(Typo.body).foregroundStyle(Brand.ink)
-                        HStack(spacing: 10) {
-                            answerButton(tr("No"), selected: answers[i] == false) { answers[i] = false }
-                            answerButton(tr("Yes"), selected: answers[i] == true) { answers[i] = true }
+                Card {
+                    ForEach(LegalText.healthSigns, id: \.self) { sign in
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text("•").foregroundStyle(Brand.muted)
+                            Text(sign).font(Typo.body).foregroundStyle(Brand.ink)
                         }
                     }
                 }
 
-                if anyYes {
+                HStack(spacing: 10) {
+                    answerButton(tr("No, none of these"), selected: applies == false) { applies = false; message = nil }
+                    answerButton(tr("Yes, at least one"), selected: applies == true) { applies = true; message = nil }
+                }
+
+                if applies == true {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(tr("Please talk to a doctor first")).font(Typo.headline)
                         Text(tr("Based on your answers, get medical clearance before starting a strength program or training hard. Show your doctor what you plan to do. Until then, keep effort light and stop if you feel unwell."))
@@ -195,12 +229,15 @@ struct HealthCheckView: View {
                     .background(Brand.warnBg, in: RoundedRectangle(cornerRadius: 18))
                 }
 
+                Text(tr("Your answer isn't saved or sent anywhere; Ironcue only remembers whether it recommended seeing a doctor."))
+                    .font(Typo.small).foregroundStyle(Brand.muted)
+
                 if let message { Text(message).font(Typo.small).foregroundStyle(Brand.down) }
 
                 PrimaryButton(title: updating ? tr("Save") : tr("Continue")) {
-                    if answers.contains(where: { $0 == nil }) { message = tr("Please answer every question."); return }
-                    if anyYes && !understood { message = tr("Please confirm you'll talk to a doctor."); return }
-                    model.completeHealthCheck(clearanceAdvised: anyYes)
+                    guard let applies else { message = tr("Please choose Yes or No."); return }
+                    if applies && !understood { message = tr("Please confirm you'll talk to a doctor."); return }
+                    model.completeHealthCheck(clearanceAdvised: applies)
                     onSaved?()
                 }
             }
@@ -208,9 +245,7 @@ struct HealthCheckView: View {
         }
         .background(Brand.page)
         .onAppear {
-            if updating && !prefilled && !model.legal.clearanceAdvised {
-                answers = Array(repeating: false, count: LegalText.healthQuestions.count)
-            }
+            if updating && !prefilled { applies = model.legal.clearanceAdvised }
             prefilled = true
         }
     }
@@ -219,9 +254,11 @@ struct HealthCheckView: View {
         Button(action: action) {
             Text(t)
                 .font(Typo.label)
-                .frame(maxWidth: .infinity, minHeight: 44)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 8)
+                .frame(maxWidth: .infinity, minHeight: 52)
                 .foregroundStyle(selected ? .white : Brand.ink)
-                .background(selected ? Brand.blue : Brand.page, in: RoundedRectangle(cornerRadius: 12))
+                .background(selected ? Brand.blue : Brand.card, in: RoundedRectangle(cornerRadius: 12))
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(selected ? Brand.blue : Brand.line))
         }
         .buttonStyle(.plain)
@@ -235,7 +272,176 @@ struct DetailsView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        ProfileForm(isOnboarding: true, initial: Profile(displayName: model.account?.name))
+        OnboardingDetailsView(initial: Profile(displayName: model.account?.name))
+    }
+}
+
+/// Onboarding step 3, one question per page: name → goal → experience → days & equipment → about you (optional).
+/// "Training settings" later uses the single-page ProfileForm.
+struct OnboardingDetailsView: View {
+    @Environment(AppModel.self) private var model
+    @State private var p: Profile
+    @State private var page = 0
+    @State private var ageText = ""
+    @State private var bodyweightText = ""
+    @State private var error: String?
+    private let pages = 5
+
+    init(initial: Profile) { _p = State(initialValue: initial) }
+
+    private var splitText: String {
+        p.daysPerWeek <= 3 ? tr("Full-body sessions") : (p.daysPerWeek == 4 ? tr("Upper / lower split") : tr("Push / pull / legs split"))
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                if page > 0 {
+                    Button { page -= 1; error = nil } label: { Image(systemName: "chevron.left").font(.headline) }
+                        .accessibilityLabel(tr("Back"))
+                        .tint(Brand.ink)
+                }
+                StepHeader(step: 3, title: tr("Your details"))
+            }
+            .padding(.horizontal, 24).padding(.top, 12)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(tr("Question {0} of {1}", page + 1, pages)).font(Typo.small).foregroundStyle(Brand.muted)
+                    content
+                }
+                .padding(24)
+            }
+
+            VStack(spacing: 6) {
+                if let error { Text(error).font(Typo.small).foregroundStyle(Brand.down).frame(maxWidth: .infinity, alignment: .leading) }
+                PrimaryButton(title: page == pages - 1 ? tr("Build my first plan") : tr("Continue")) { next() }
+                if page == pages - 1 {
+                    Button(tr("Skip this step")) { p.sex = nil; ageText = ""; bodyweightText = ""; finish() }
+                        .font(Typo.label).tint(Brand.link).frame(minHeight: 44)
+                }
+            }
+            .padding(.horizontal, 24).padding(.bottom, 16)
+        }
+        .background(Brand.page)
+        .onAppear { Units.lbs = p.useLbs }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch page {
+        case 0:
+            title(tr("What should your coach call you?"))
+            TextField(tr("Alex"), text: Binding(get: { p.displayName ?? "" }, set: { p.displayName = String($0.prefix(40)); error = nil }))
+                .textContentType(.givenName)
+                .font(Typo.headline)
+                .padding(16)
+                .background(Brand.card, in: RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line))
+        case 1:
+            title(tr("What's your main goal?"))
+            ForEach(Goal.allCases, id: \.self) { g in option(p.goal == g, g.label, g.blurb) { p.goal = g } }
+        case 2:
+            title(tr("How long have you been lifting?"))
+            ForEach(Experience.allCases, id: \.self) { e in option(p.experience == e, e.label, e.blurb) { p.experience = e } }
+        case 3:
+            title(tr("How do you train?"))
+            Stepper(tr("Training days per week: {0}", p.daysPerWeek), value: $p.daysPerWeek, in: 2...6)
+                .font(Typo.headline)
+            Text(splitText).font(Typo.small).foregroundStyle(Brand.muted)
+            Text(tr("Equipment")).font(Typo.headline).padding(.top, 8)
+            ForEach(Equipment.allCases, id: \.self) { e in option(p.equipment == e, e.label, e.blurb) { p.equipment = e } }
+        default:
+            title(tr("About you"))
+            Text(tr("Optional. Lets the coach suggest your first weights instead of asking you to guess. Stays on this iPhone."))
+                .font(Typo.small).foregroundStyle(Brand.muted)
+            Text(tr("Sex")).font(Typo.headline)
+            HStack(spacing: 8) {
+                pill(tr("Male"), p.sex == "M") { p.sex = "M" }
+                pill(tr("Female"), p.sex == "F") { p.sex = "F" }
+                pill(tr("Skip"), p.sex == nil) { p.sex = nil }
+            }
+            field(tr("Age"), text: $ageText, keyboard: .numberPad)
+            HStack(spacing: 10) {
+                field(tr("Bodyweight ({0})", p.useLbs ? "lb" : "kg"), text: $bodyweightText, keyboard: .decimalPad)
+                UnitSwitch(useLbs: p.useLbs) { flipUnits() }
+            }
+            Text(tr("kg or lb is used everywhere in the app. You can change it later.")).font(Typo.small).foregroundStyle(Brand.muted)
+        }
+    }
+
+    /// Keeps the typed bodyweight meaning the same thing in the new unit (80 kg ↔ 176.4 lb).
+    private func flipUnits() {
+        let old = p.useLbs
+        Units.lbs = old
+        let kg = Double(bodyweightText.replacingOccurrences(of: ",", with: ".")).map { Units.fromDisplay($0) }
+        p.useLbs = !old
+        Units.lbs = p.useLbs
+        if let kg { bodyweightText = Units.num(kg) }
+    }
+
+    private func next() {
+        error = nil
+        if page == 0 && (p.displayName ?? "").trimmingCharacters(in: .whitespaces).isEmpty {
+            error = tr("Please enter your name."); return
+        }
+        if page < pages - 1 { withAnimation { page += 1 } } else { finish() }
+    }
+
+    private func finish() {
+        var out = p
+        out.displayName = (p.displayName ?? "").trimmingCharacters(in: .whitespaces)
+        if ageText.trimmingCharacters(in: .whitespaces).isEmpty {
+            out.age = nil
+        } else if let a = Int(ageText), (LegalText.minAge...99).contains(a) {
+            out.age = a
+        } else {
+            error = tr("Ironcue is for adults 18 and over. Enter an age from 18 to 99, or leave it blank.")
+            return
+        }
+        Units.lbs = out.useLbs
+        out.bodyweightKg = Double(bodyweightText.replacingOccurrences(of: ",", with: "."))
+            .flatMap { $0 > 0 ? Units.fromDisplay($0) : nil }
+        model.saveProfile(out)
+    }
+
+    private func title(_ t: String) -> some View {
+        Text(t).font(Typo.title).foregroundStyle(Brand.ink).padding(.bottom, 4)
+    }
+
+    private func option(_ selected: Bool, _ title: String, _ subtitle: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(Typo.headline).foregroundStyle(selected ? Brand.blueInk : Brand.ink)
+                Text(subtitle).font(Typo.small).foregroundStyle(Brand.muted)
+            }
+            .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
+            .padding(.horizontal, 18)
+            .background(selected ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(selected ? Brand.blue : Brand.line, lineWidth: selected ? 2 : 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func pill(_ t: String, _ selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(t).font(Typo.label)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .foregroundStyle(selected ? .white : Brand.ink)
+                .background(selected ? Brand.blue : Brand.card, in: RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(selected ? Brand.blue : Brand.line))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func field(_ label: String, text: Binding<String>, keyboard: UIKeyboardType) -> some View {
+        TextField(label, text: text)
+            .keyboardType(keyboard)
+            .font(Typo.body)
+            .padding(14)
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.line))
     }
 }
 
@@ -264,7 +470,7 @@ struct ProfileForm: View {
             if isOnboarding {
                 Section {
                     VStack(alignment: .leading, spacing: 12) {
-                        StepHeader(step: 4, title: tr("Your details"))
+                        StepHeader(step: 3, title: tr("Your details"))
                         Text((p.displayName.map { tr("Hi {0}! ", $0) } ?? "") +
                              tr("Last step. Tell your coach a little about you and your training so it can build today's workout."))
                             .font(Typo.body)
