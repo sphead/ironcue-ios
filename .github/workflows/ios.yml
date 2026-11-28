@@ -135,7 +135,9 @@ jobs:
             || (grep -E "error:" archive.log | sort -u | head -60; tail -60 archive.log; exit 1)
           echo "--- archived app entitlements"
           codesign -d --entitlements :- "$RUNNER_TEMP"/Ironcue.xcarchive/Products/Applications/*.app 2>/dev/null; echo
-          grep -m3 "Ironcue.entitlements\|CODE_SIGN_ENTITLEMENTS" archive.log || echo "(entitlements file not mentioned in archive.log)"
+          echo "--- signing warnings and commands"
+          grep -iE "warning:.*(entitle|profile|sign|capabilit)|Signing Identity|Provisioning Profile:|^CodeSign |/usr/bin/codesign" archive.log | sort -u | cut -c1-600 | head -30
+          echo "--- xcent"; find ~/Library/Developer/Xcode/DerivedData -name "Ironcue.app.xcent*" -exec sh -c 'echo "$1"; cat "$1"' _ {} \; | head -60
       - name: Upload to App Store Connect
         if: steps.key.outputs.ready == 'true'
         run: |
