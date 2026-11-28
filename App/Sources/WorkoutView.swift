@@ -285,10 +285,12 @@ private struct FocusWorkout: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(tr("YOUR WORKOUT")).font(Typo.caps).foregroundStyle(Focus.muted).padding(.top, 4)
             ForEach(blocks) { b in
+                let cur = focused.map { f in f.order == b.order || (f.supersetGroup != nil && b.sets.first?.supersetGroup == f.supersetGroup) } ?? false
                 OverviewBlock(
                     sets: b.sets,
                     exercise: model.exercise(b.sets[0].exerciseId),
                     focusedId: focused?.id,
+                    isCurrent: cur,
                     onTapSet: { focusId = $0.id; finishedOrder = nil },
                     onAddSet: { model.addSet(order: b.order) },
                     onRemoveSet: { model.removeLastSet(order: b.order) },
@@ -423,6 +425,7 @@ private struct FocusCard: View {
     @State private var weight: Double
     @State private var reps: Int
     @State private var left: Int?
+    @State private var showWhy = false
     @State private var typing: Field?
 
     enum Field: String, Identifiable { case weight, reps; var id: String { rawValue } }
@@ -551,7 +554,11 @@ private struct FocusCard: View {
                     .font(Typo.label).foregroundStyle(Focus.muted).frame(maxWidth: .infinity)
             }
             if let nextLabel { Text(nextLabel).font(Typo.small).foregroundStyle(Focus.muted) }
-            if let note { Text(tr("Coach: {0}", plainLanguage(note))).font(Typo.small).foregroundStyle(Focus.muted) }
+            if let note {
+                if showWhy { Text(plainLanguage(note)).font(Typo.small).foregroundStyle(Focus.muted) }
+                Button(showWhy ? tr("Hide why") : tr("Why this weight?")) { showWhy.toggle() }
+                    .font(Typo.small).foregroundStyle(Focus.accent)
+            }
         }
         .padding(16)
         .background(Focus.card, in: RoundedRectangle(cornerRadius: 22))
@@ -635,19 +642,45 @@ struct NumberEntry: View {
 
 // MARK: - Overview
 
+/// One exercise in "Your workout". The current one is open and highlighted; finished ones ("Edit") and upcoming
+/// ones ("Do this next") are a single row, so nothing else can be changed by accident.
 private struct OverviewBlock: View {
     let sets: [WorkoutSet]
     let exercise: ExerciseInfo?
     let focusedId: Int64?
+    let isCurrent: Bool
     let onTapSet: (WorkoutSet) -> Void
     let onAddSet: () -> Void
     let onRemoveSet: () -> Void
     let onRemoveExercise: () -> Void
 
     var body: some View {
+        if isCurrent { full } else { line }
+    }
+
+    private var line: some View {
+        let allDone = sets.allSatisfy(\.completed)
+        return HStack(spacing: 10) {
+            if allDone { Image(systemName: "checkmark").foregroundStyle(Focus.done) }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(exercise?.name ?? tr("Exercise")).font(Typo.label).foregroundStyle(allDone ? Focus.muted : Focus.text)
+                Text(allDone ? sets.map(chip).joined(separator: "  ") : tr("{0} sets", sets.count))
+                    .font(Typo.small).foregroundStyle(Focus.muted).lineLimit(1)
+            }
+            Spacer()
+            Button(allDone ? tr("Edit") : tr("Do this next")) { onTapSet(sets.first { !$0.completed } ?? sets[0]) }
+                .font(Typo.label).foregroundStyle(allDone ? Focus.muted : Focus.accent)
+        }
+        .frame(minHeight: 56)
+        .padding(.horizontal, 12)
+        .background(Focus.card.opacity(allDone ? 0.6 : 1), in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private var full: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
+                    Text(tr("NOW")).font(Typo.caps).foregroundStyle(Focus.accent)
                     if let g = sets.first?.supersetGroup {
                         Text(tr("BACK TO BACK · PAIR {0}", String(UnicodeScalar(UInt8(64 + g))))).font(Typo.caps).foregroundStyle(Focus.accent)
                     }
@@ -685,6 +718,7 @@ private struct OverviewBlock: View {
         }
         .padding(12)
         .background(Focus.card, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Focus.accent, lineWidth: 2))
     }
 
     private func chip(_ s: WorkoutSet) -> String {

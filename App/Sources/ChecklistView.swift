@@ -44,11 +44,30 @@ struct ChecklistBody: View {
     @State private var moving: WorkoutSet?
     @State private var movingToNew: WorkoutSet?
     @State private var justLogged: Int64?
+    /// The exercise you picked with "Do this next" (used while it has sets left).
+    @State private var chosenOrder: Int?
+    /// A finished exercise reopened with "Edit".
+    @State private var editOrder: Int?
+    @State private var whyFor: Int?
+
+    /// The exercise you're on: your pick while it has sets left, otherwise the first with sets left.
+    private var currentOrder: Int? {
+        let orders = workout.blocks.map(\.order)
+        if let c = chosenOrder, setsOf(c).contains(where: { !$0.completed }) { return c }
+        return orders.first { o in setsOf(o).contains { !$0.completed } }
+    }
+
+    private func isCurrent(_ o: Int) -> Bool {
+        guard let c = currentOrder else { return false }
+        if o == c { return true }
+        guard let g = setsOf(c).first?.supersetGroup else { return false }
+        return setsOf(o).first?.supersetGroup == g
+    }
 
     var body: some View {
         VStack(spacing: 12) {
             ForEach(workout.blocks.map(\.order), id: \.self) { o in
-                card(setsOf(o))
+                if isCurrent(o) || editOrder == o { card(setsOf(o), current: isCurrent(o)) } else { row(setsOf(o)) }
             }
         }
         .sheet(item: $editing) { s in
@@ -85,8 +104,33 @@ struct ChecklistBody: View {
         workout.sets.filter { $0.order == order }.sorted { $0.index < $1.index }
     }
 
+    /// One line for an exercise that isn't current: finished ("Edit") or still to do ("Do this next").
+    private func row(_ sets: [WorkoutSet]) -> some View {
+        let first = sets[0]
+        let name = model.exercise(first.exerciseId)?.name ?? tr("Exercise")
+        let allDone = sets.allSatisfy(\.completed)
+        return HStack(spacing: 10) {
+            if allDone { Image(systemName: "checkmark").foregroundStyle(Focus.done) }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(Typo.label).foregroundStyle(allDone ? Focus.muted : Focus.text)
+                Text(allDone ? sets.map { $0.weightKg > 0 ? "\(Units.num($0.weightKg))×\($0.reps)" : "\($0.reps)" }.joined(separator: "  ")
+                     : tr("{0} of {1} sets", sets.filter(\.completed).count, sets.count))
+                    .font(Typo.small).foregroundStyle(Focus.muted).lineLimit(1)
+            }
+            Spacer()
+            if allDone {
+                Button(tr("Edit")) { editOrder = first.order }.font(Typo.label).foregroundStyle(Focus.muted)
+            } else {
+                Button(tr("Do this next")) { chosenOrder = first.order; editOrder = nil }.font(Typo.label).foregroundStyle(Focus.accent)
+            }
+        }
+        .frame(minHeight: 60)
+        .padding(.horizontal, 14)
+        .background(Focus.card.opacity(allDone ? 0.6 : 1), in: RoundedRectangle(cornerRadius: 18))
+    }
+
     @ViewBuilder
-    private func card(_ sets: [WorkoutSet]) -> some View {
+    private func card(_ sets: [WorkoutSet], current: Bool) -> some View {
         let first = sets[0]
         let ex = model.exercise(first.exerciseId)
         let name = ex?.name ?? tr("Exercise")
@@ -100,6 +144,7 @@ struct ChecklistBody: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
+                    Text(current ? tr("NOW") : tr("EDITING")).font(Typo.caps).foregroundStyle(current ? Focus.accent : Focus.muted)
                     Text(name).font(Typo.headline).foregroundStyle(Focus.text)
                     Text([tr("{0} of {1} sets", done, sets.count),
                           partner.map { tr("Superset with {0}", $0) },
@@ -118,7 +163,13 @@ struct ChecklistBody: View {
                 .accessibilityLabel(tr("More for {0}", name))
             }
             if let note = workout.notes[first.exerciseId] {
-                Text(tr("Coach: {0}", plainLanguage(note))).font(Typo.small).foregroundStyle(Focus.muted)
+                if whyFor == first.order {
+                    Text(plainLanguage(note)).font(Typo.small).foregroundStyle(Focus.muted)
+                }
+                Button(whyFor == first.order ? tr("Hide why") : tr("Why this weight?")) {
+                    whyFor = whyFor == first.order ? nil : first.order
+                }
+                .font(Typo.small).foregroundStyle(Focus.accent)
             }
             if !warmups.isEmpty {
                 Text(tr("Warm-up: {0}", warmups.map { "\(Units.num($0.weightKg))×\($0.reps)" }.joined(separator: ", ")))
@@ -157,11 +208,18 @@ struct ChecklistBody: View {
                     }
                 )
             }
-            Button(tr("+ Add set")) { model.addSet(order: first.order) }
-                .font(Typo.label).foregroundStyle(Focus.accent).frame(minHeight: 44)
+            HStack {
+                Button(tr("+ Add set")) { model.addSet(order: first.order) }
+                    .font(Typo.label).foregroundStyle(Focus.accent).frame(minHeight: 44)
+                if !current {
+                    Spacer()
+                    Button(tr("Done editing")) { editOrder = nil }.font(Typo.label).foregroundStyle(Focus.muted).padding(.trailing, 8)
+                }
+            }
         }
         .padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 10)
         .background(Focus.card, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(current ? Focus.accent : Focus.border, lineWidth: 2))
     }
 }
 
