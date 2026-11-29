@@ -1,69 +1,44 @@
 import SwiftUI
 import StoreKit
-import AVFoundation
 import RepWiseCore
 
-/// Bundle file name for an exercise clip: "Barbell Bench Press" → ex_barbell_bench_press (same rule as Android).
+/// Bundle file name for an exercise's pictures: "Barbell Bench Press" → ex_barbell_bench_press (same rule as Android).
 func exerciseClipName(_ englishName: String) -> String {
     let parts = englishName.lowercased().split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }
     return "ex_" + parts.joined(separator: "_")
 }
 
-/// Looping, muted exercise demo if a clip is bundled; nothing otherwise.
-/// Clips are Ironcue's own animations (shared/media/anim in the Android repo). Some also ship a front view (…_front).
+/// The exercise's start and peak positions, switching every second so you see the movement.
+/// Pictures are RepDB's (downloaded at build time into the app bundle; credit shown under them).
+/// Nothing is shown for exercises without pictures (your own exercises).
 struct ExerciseClip: View {
     let name: String
-    @State private var front = false
+    @State private var peak = false
 
     var body: some View {
         let base = exerciseClipName(I18n.english(name))
-        let side = Bundle.main.url(forResource: base, withExtension: "mp4")
-        let frontURL = Bundle.main.url(forResource: base + "_front", withExtension: "mp4")
-        if let url = (front ? frontURL : side) ?? side ?? frontURL {
-            VStack(spacing: 8) {
-                LoopingVideo(url: url)
-                    .id(url)
+        let frames = ["start", "peak"].compactMap { pose in
+            Bundle.main.path(forResource: "\(base)_\(pose)", ofType: "webp").flatMap(UIImage.init(contentsOfFile:))
+        }
+        if !frames.isEmpty {
+            VStack(spacing: 4) {
+                Image(uiImage: frames[peak && frames.count > 1 ? 1 : 0])
+                    .resizable()
+                    .scaledToFit()
                     .frame(maxWidth: 260)
-                    .aspectRatio(1, contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 14))
+                    .animation(.easeInOut(duration: 0.35), value: peak)
                     .accessibilityLabel(tr("Demonstration of {0}", name))
-                if side != nil && frontURL != nil {
-                    Picker("", selection: $front) {
-                        Text(tr("Side view")).tag(false)
-                        Text(tr("Front view")).tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(maxWidth: 260)
-                }
+                Text(tr("Illustration: RepDB (repdb.co)")).font(Typo.small).foregroundStyle(Brand.muted)
             }
             .frame(maxWidth: .infinity)
+            .task(id: base) {
+                while !Task.isCancelled && frames.count > 1 {
+                    try? await Task.sleep(for: .seconds(1))
+                    peak.toggle()
+                }
+            }
         }
-    }
-}
-
-private struct LoopingVideo: UIViewRepresentable {
-    let url: URL
-
-    final class PlayerView: UIView {
-        override class var layerClass: AnyClass { AVPlayerLayer.self }
-        var looper: AVPlayerLooper?
-    }
-
-    func makeUIView(context: Context) -> PlayerView {
-        let view = PlayerView()
-        let player = AVQueuePlayer()
-        player.isMuted = true
-        view.looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: url))
-        (view.layer as? AVPlayerLayer)?.player = player
-        (view.layer as? AVPlayerLayer)?.videoGravity = .resizeAspect
-        player.play()
-        return view
-    }
-
-    func updateUIView(_ uiView: PlayerView, context: Context) {}
-
-    static func dismantleUIView(_ uiView: PlayerView, coordinator: ()) {
-        (uiView.layer as? AVPlayerLayer)?.player?.pause()
     }
 }
 

@@ -655,6 +655,10 @@ struct AccountView: View {
             Section {
                 Text(tr("Ironcue {0} · Not medical advice", version)).font(Typo.small).foregroundStyle(Brand.muted)
                     .frame(maxWidth: .infinity)
+                // Required by the RepDB Free Tier License: a visible link in the app's credits.
+                Link(tr("Exercise data by RepDB (repdb.co)"), destination: URL(string: "https://repdb.co")!)
+                    .font(Typo.small).tint(Brand.link)
+                    .frame(maxWidth: .infinity)
             }
             .listRowBackground(Color.clear)
         }

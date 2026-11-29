@@ -5,3 +5,6 @@ DerivedData/
 build/
 *.ipa
 .DS_Store
+
+# Exercise pictures (RepDB): downloaded at build time, never committed (license: in-app use only)
+App/Resources/ExerciseImages/
