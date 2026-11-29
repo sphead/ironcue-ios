@@ -166,7 +166,8 @@ public enum Recaps {
 // MARK: - CSV export
 
 public enum CsvExport {
-    public static let header = "date,workout,exercise,set,weight_kg,weight_lb,reps,reps_left"
+    /// started_at (local time) keeps two workouts on the same day apart when the file is imported again.
+    public static let header = "date,workout,exercise,set,weight_kg,weight_lb,reps,reps_left,started_at"
 
     public struct Row: Sendable {
         public var dateIso: String
@@ -176,7 +177,9 @@ public enum CsvExport {
         public var weightKg: Double
         public var reps: Int
         public var rir: Int?
-        public init(dateIso: String, workout: String, exercise: String, setNumber: Int, weightKg: Double, reps: Int, rir: Int?) {
+        public var startedAt: String
+        public init(dateIso: String, workout: String, exercise: String, setNumber: Int, weightKg: Double, reps: Int, rir: Int?, startedAt: String = "") {
+            self.startedAt = startedAt
             self.dateIso = dateIso
             self.workout = workout
             self.exercise = exercise
@@ -191,7 +194,7 @@ public enum CsvExport {
         var out = header + "\n"
         for r in rows {
             out += [r.dateIso, esc(r.workout), esc(r.exercise), String(r.setNumber), num(r.weightKg),
-                    num(r.weightKg * Units.lbPerKg), String(r.reps), r.rir.map(String.init) ?? ""].joined(separator: ",") + "\n"
+                    num(r.weightKg * Units.lbPerKg), String(r.reps), r.rir.map(String.init) ?? "", r.startedAt].joined(separator: ",") + "\n"
         }
         return out
     }

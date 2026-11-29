@@ -218,10 +218,13 @@ struct ProgramCoachCard: View {
 
     private func status(_ v: ProgramView) -> String {
         let pr = v.progress
+        if v.locked && v.active.together { return tr("Your crew's owner no longer has Pro. The coach picks your days for now.") }
         if v.locked { return tr("Part of Pro. The coach picks your days until you renew.") }
         if pr.finished { return tr("Program complete. Pick your next one.") }
-        if let w = pr.weeks { return tr("Week {0} of {1} · next: {2}", pr.week, w, pr.day.title) }
-        return tr("Next: {0}", pr.day.title)
+        var s = pr.weeks.map { tr("Week {0} of {1} · next: {2}", pr.week, $0, pr.day.title) } ?? tr("Next: {0}", pr.day.title)
+        if let d = v.trialDaysLeft { s += " · " + tr("Free trial: {0} days left", d) }
+        if v.active.together { s += " · " + tr("with your crew") }
+        return s
     }
 }
 
@@ -296,6 +299,7 @@ struct ProgramsView: View {
 
 struct ProgramDetailSheet: View {
     @Environment(AppModel.self) private var model
+    @Environment(PartnerModel.self) private var pm
     let pick: ProgramPick
     let onStarted: () -> Void
     let onOpenPro: () -> Void
@@ -332,18 +336,28 @@ struct ProgramDetailSheet: View {
                     .pickerStyle(.segmented)
                 }
                 Text(tr("WHAT YOU'LL DO")).font(Typo.caps).foregroundStyle(Brand.muted)
-                ForEach(uniqueDays(p, chosen), id: \.self) { idx in
+                // Free users see the first day in full and the rest by name (Pro is what runs the plan for you).
+                let canFollow = model.canFollow(p)
+                let full = canFollow ? Int.max : ProgramCatalog.previewFullDays(p, pro: model.pro)
+                ForEach(Array(uniqueDays(p, chosen).enumerated()), id: \.element) { n, idx in
                     let day = p.days[idx]
                     Card {
-                        Text(day.title).font(Typo.bodyBold).foregroundStyle(Brand.ink)
-                        ForEach(Array(day.slots.enumerated()), id: \.offset) { _, s in
+                        HStack {
+                            Text(day.title).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                            Spacer()
+                            if n >= full {
+                                Text(tr("{0} exercises", day.slots.count)).font(Typo.small).foregroundStyle(Brand.muted)
+                                Image(systemName: "lock.fill").font(.caption).foregroundStyle(Brand.muted).accessibilityLabel(tr("Pro"))
+                            }
+                        }
+                        if n < full { ForEach(Array(day.slots.enumerated()), id: \.offset) { _, s in
                             HStack {
                                 Text(tr(s.names[0])).font(Typo.small).foregroundStyle(Brand.ink)
                                 Spacer()
                                 Text(s.repMin == s.repMax ? "\(s.sets) × \(s.repMin)" : "\(s.sets) × \(s.repMin)–\(s.repMax)")
                                     .font(Typo.small).foregroundStyle(Brand.muted)
                             }
-                        }
+                        } }
                     }
                 }
                 if p.phases.count > 1 || !p.deloadWeeks.isEmpty {
@@ -354,9 +368,15 @@ struct ProgramDetailSheet: View {
                 }
                 Text(tr("Your weights carry over from your history. If you can't do an exercise, the coach swaps in the same movement."))
                     .font(Typo.small).foregroundStyle(Brand.muted)
+                if !p.free && !model.pro { WhatProAdds() }
                 SafetyNote()
 
-                if !ProgramCatalog.canUse(p, pro: model.pro) {
+                if !canFollow && model.canTry(p) {
+                    PrimaryButton(title: tr("Try free for 7 days")) { start(p, chosen, trial: true) }
+                    SecondaryButton(title: tr("Unlock with Pro"), action: onOpenPro)
+                    Text(tr("One free trial of any Pro program. After 7 days the coach goes back to picking your days unless you have Pro."))
+                        .font(Typo.small).foregroundStyle(Brand.muted)
+                } else if !canFollow {
                     PrimaryButton(title: tr("Unlock with Pro"), action: onOpenPro)
                 } else if isCurrent {
                     if chosen != current!.active.daysPerWeek {
@@ -368,6 +388,14 @@ struct ProgramDetailSheet: View {
                     PrimaryButton(title: tr("Switch to this program")) { confirmSwitch = true }
                 } else {
                     PrimaryButton(title: tr("Start program")) { start(p, chosen) }
+                }
+                if let crew = pm.crew, crew.members.count >= 2, canFollow || crew.ownerPro, !(isCurrent && current?.active.together == true) {
+                    SecondaryButton(title: tr("Follow together with {0}", crew.othersLabel(pm.myId))) {
+                        model.startCrewProgram(p, daysPerWeek: chosen)
+                        onStarted()
+                    }
+                    Text(tr("Same exercises for everyone, each at your own level with your own weights. Stronger lifters get a short bonus block."))
+                        .font(Typo.small).foregroundStyle(Brand.muted)
                 }
             }
             .padding(20)
@@ -387,8 +415,29 @@ struct ProgramDetailSheet: View {
         return p.rotation(d).filter { seen.insert($0).inserted }
     }
 
-    private func start(_ p: TrainingProgram, _ d: Int) {
-        if model.startProgram(p, daysPerWeek: d) { onStarted() } else { onOpenPro() }
+    private func start(_ p: TrainingProgram, _ d: Int, trial: Bool = false) {
+        if model.startProgram(p, daysPerWeek: d, trial: trial) { onStarted() } else { onOpenPro() }
+    }
+}
+
+/// Why Pro: what the coach does that a copied list can't.
+struct WhatProAdds: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(tr("WHAT PRO ADDS")).font(Typo.caps).foregroundStyle(Brand.muted)
+            ForEach([tr("The coach suggests every weight from your history"),
+                     tr("It changes week by week, with lighter weeks to recover"),
+                     tr("It keeps your place, even after a missed week")], id: \.self) { line in
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "checkmark").foregroundStyle(Brand.up)
+                    Text(line).font(Typo.small).foregroundStyle(Brand.ink)
+                }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line))
     }
 }
 

@@ -33,6 +33,7 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
     @State private var splashDone = false
     @State private var gaveUpOnBackup = false
+    @State private var importOffered = false
     @AppStorage(AppTheme.key) private var theme = AppTheme.system.rawValue
     @AppStorage(AppLanguage.key) private var language = AppLanguage.system.rawValue
     /// Bumped after a language change so every screen is rebuilt with the new text.
@@ -60,6 +61,8 @@ struct RootView: View {
                         try? await Task.sleep(for: .seconds(12))
                         gaveUpOnBackup = true
                     }
+                } else if !importOffered {
+                    ImportOfferView { importOffered = true }
                 } else {
                     DetailsView()
                 }

@@ -119,11 +119,13 @@ public struct AppData: Codable, Sendable {
     public var programWorkoutId: Int64?
     /// Deletions to pass on through the backup ("w:<startedAt>", "b:<metric>:<takenAt>", "r:<id>").
     public var deleted: Set<String> = []
+    /// The one-time 7-day trial of a Pro program (kept after it ends, so it isn't offered again).
+    public var trial: ProgramTrial?
     public init() {}
 
     enum CodingKeys: String, CodingKey {
         case profile, workouts, feedback, account, signInSkipped, legal, nextId, customExercises, block, goals, pro, routines, body
-        case program, programWorkoutId, deleted
+        case program, programWorkoutId, deleted, trial
     }
 
     public init(from decoder: Decoder) throws {
@@ -144,6 +146,7 @@ public struct AppData: Codable, Sendable {
         program = try c.decodeIfPresent(ActiveProgram.self, forKey: .program)
         programWorkoutId = try c.decodeIfPresent(Int64.self, forKey: .programWorkoutId)
         deleted = try c.decodeIfPresent(Set<String>.self, forKey: .deleted) ?? []
+        trial = try c.decodeIfPresent(ProgramTrial.self, forKey: .trial)
     }
 }
 
@@ -412,7 +415,8 @@ public final class RepWiseStore {
             w.notes[item.exercise.id] = item.reason
         }
         data.workouts.append(w)
-        data.programWorkoutId = plan.program != nil ? w.id : nil
+        // Only a workout from your own program moves it on ("Join their workout" is an extra session).
+        data.programWorkoutId = plan.program.map { !$0.joined } == true ? w.id : nil
         save()
         return w.id
     }
@@ -655,21 +659,45 @@ public final class RepWiseStore {
     // MARK: Ironcue programs
 
     /// Today's program workout, or nil when the coach picks (no program, a Pro program without Pro, or finished).
-    public func programDayToday(pro: Bool) -> ProgramDayPlan? {
-        guard let a = data.program, let p = ProgramCatalog.byId(a.id), ProgramCatalog.canUse(p, pro: pro),
+    public func programDayToday(pro: Bool, crewUnlocked: Bool = false) -> ProgramDayPlan? {
+        guard let a = data.program, let p = ProgramCatalog.byId(a.id), canFollow(p, pro: pro, crewUnlocked: crewUnlocked),
               !ProgramCatalog.progress(p, a).finished else { return nil }
         return ProgramCatalog.dayPlan(p, a, experience: data.profile?.experience ?? .intermediate)
     }
 
+    public func canFollow(_ p: TrainingProgram, pro: Bool, crewUnlocked: Bool = false) -> Bool {
+        ProgramCatalog.canFollow(p, pro: pro, trial: data.trial, now: clock(), crewUnlocked: crewUnlocked)
+    }
+
     /// Starts (or switches to) a program. Your history and weights carry over. Returns false when Pro is needed.
+    /// `trial` uses the one-time 7-day trial; `together` follows your crew's program (from `startedAt`).
     @discardableResult
-    public func startProgram(_ program: TrainingProgram, daysPerWeek: Int, pro: Bool) -> Bool {
-        guard ProgramCatalog.canUse(program, pro: pro) else { return false }
+    public func startProgram(_ program: TrainingProgram, daysPerWeek: Int, pro: Bool, trial: Bool = false, together: Bool = false,
+                             crewUnlocked: Bool = false, startedAt: Int64? = nil) -> Bool {
+        if trial && ProgramCatalog.canStartTrial(program, pro: pro, trial: data.trial) {
+            data.trial = ProgramTrial(programId: program.id, startedAt: clock())
+        }
+        guard canFollow(program, pro: pro, crewUnlocked: crewUnlocked) else { save(); return false }
         data.block = nil
-        data.program = ProgramCatalog.start(program, daysPerWeek: daysPerWeek, now: clock())
+        var next = ProgramCatalog.start(program, daysPerWeek: daysPerWeek, now: startedAt ?? clock())
+        next.together = together
+        data.program = next
         data.programWorkoutId = nil
         save()
         return true
+    }
+
+    /// Following alone again (the crew stopped its program).
+    public func leaveTogether() {
+        guard data.program?.together == true else { return }
+        data.program?.together = false
+        save()
+    }
+
+    /// Adds workouts from a CSV import (nothing is overwritten; duplicates are skipped). Returns how many were added.
+    @discardableResult
+    public func importCsv(_ p: CsvImport.Parsed, mapping: [String: String?], lbs: Bool) -> Int {
+        mergeBackup(CsvImport.toBackup(p, mapping: mapping, lbs: lbs, now: clock()))
     }
 
     public func stopProgram() { data.program = nil; data.programWorkoutId = nil; save() }
@@ -734,13 +762,20 @@ public final class RepWiseStore {
         fmt.locale = Locale(identifier: "en_US_POSIX")
         fmt.timeZone = calendar.timeZone
         fmt.dateFormat = "yyyy-MM-dd"
+        let full = DateFormatter()
+        full.calendar = fmt.calendar
+        full.locale = fmt.locale
+        full.timeZone = fmt.timeZone
+        full.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
         var rows: [CsvExport.Row] = []
         for w in finishedWorkouts.reversed() {
-            let day = fmt.string(from: Date(timeIntervalSince1970: TimeInterval(w.startedAt) / 1000))
+            let date = Date(timeIntervalSince1970: TimeInterval(w.startedAt) / 1000)
+            let day = fmt.string(from: date)
+            let started = full.string(from: date)
             for b in w.blocks {
                 for s in b.sets where s.completed {
                     rows.append(CsvExport.Row(dateIso: day, workout: w.title, exercise: names[s.exerciseId] ?? tr("Exercise"),
-                                              setNumber: s.index + 1, weightKg: s.weightKg, reps: s.reps, rir: s.rir))
+                                              setNumber: s.index + 1, weightKg: s.weightKg, reps: s.reps, rir: s.rir, startedAt: started))
                 }
             }
         }

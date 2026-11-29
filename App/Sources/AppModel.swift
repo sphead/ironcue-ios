@@ -23,6 +23,8 @@ struct ProgramView {
     let progress: ProgramProgress
     /// A Pro program while Pro is off: kept, but the coach picks your days until you're Pro again.
     let locked: Bool
+    /// In the free 7-day trial: days left.
+    var trialDaysLeft: Int? = nil
 }
 
 struct ChatLine: Identifiable, Equatable {
@@ -154,7 +156,7 @@ final class AppModel {
 
     private func replan() {
         var options = choices.options
-        options.programDay = store.programDayToday(pro: pro)
+        options.programDay = store.programDayToday(pro: pro, crewUnlocked: crewUnlocked)
         if let today = syncedToday() {
             options.forcedDay = today.day
             options.syncedWith = partnerSync?.name
@@ -282,12 +284,22 @@ final class AppModel {
         Task { @MainActor in partner.startLive(title: title, plan: items, then: then) }
     }
 
-    /// Joins your partner's session: same exercises in the same order; your coach sets your own weights.
-    func joinTrainTogether(_ s: IroncueAPI.LiveSession, then: @escaping () -> Void) {
+    /// Joins your crew's live session. By default you do your own workout (your own program) and see each
+    /// other's sets live. `theirs` = "Join their workout": their exercises with your own weights, as an extra
+    /// session (your program waits).
+    func joinTrainTogether(_ s: IroncueAPI.LiveSession, theirs: Bool, then: @escaping () -> Void) {
         if active == nil {
-            startEmptyWorkout()
-            let byName = Dictionary(exercises.map { (I18n.english($0.name).lowercased(), $0.id) }, uniquingKeysWith: { a, _ in a })
-            for item in s.plan { if let id = byName[item.exercise.lowercased()] { addExercise(id) } }
+            if theirs && !s.plan.isEmpty {
+                var o = choices.options
+                o.forcedDay = nil
+                o.programDay = ProgramCatalog.joinPlan(partnerName: s.hostName.isEmpty ? tr("Your partner") : s.hostName,
+                                                       exercises: s.plan.map { ($0.exercise, $0.sets) })
+                if let p = store.generatePlan(o), !p.items.isEmpty { store.startFromPlan(p); refresh() } else { startEmptyWorkout() }
+            } else if let p = plan, !p.items.isEmpty {
+                startPlannedWorkout()
+            } else {
+                startEmptyWorkout()
+            }
         }
         guard let partner else { return }
         Task { @MainActor in partner.join(s); then() }
@@ -545,16 +557,64 @@ final class AppModel {
 
     // MARK: Ironcue programs
 
+    /// Following this crew's program together, in a crew whose owner has Pro: Pro programs are included.
+    private var crewUnlocked: Bool {
+        guard let a = store.data.program, a.together, let c = partner?.crew, c.ownerPro, c.program?.id == a.id else { return false }
+        return true
+    }
+
     /// The program you follow and where you are in it.
     var programView: ProgramView? {
         guard let a = store.data.program, let p = ProgramCatalog.byId(a.id) else { return nil }
-        return ProgramView(program: p, active: a, progress: ProgramCatalog.progress(p, a), locked: !ProgramCatalog.canUse(p, pro: pro))
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let inTrial = !pro && !p.free && ProgramCatalog.trialActive(store.data.trial, p.id, now: now)
+        return ProgramView(program: p, active: a, progress: ProgramCatalog.progress(p, a),
+                           locked: !store.canFollow(p, pro: pro, crewUnlocked: crewUnlocked),
+                           trialDaysLeft: inTrial ? ProgramCatalog.trialDaysLeft(store.data.trial, now: now) : nil)
     }
+    func canFollow(_ p: TrainingProgram) -> Bool { store.canFollow(p, pro: pro, crewUnlocked: store.data.program?.id == p.id && crewUnlocked) }
+    func canTry(_ p: TrainingProgram) -> Bool { ProgramCatalog.canStartTrial(p, pro: pro, trial: store.data.trial) }
+
     /// Starts (or switches to) a program; false when Pro is needed.
-    @discardableResult func startProgram(_ p: TrainingProgram, daysPerWeek: Int) -> Bool {
-        let ok = store.startProgram(p, daysPerWeek: daysPerWeek, pro: pro); refresh(); return ok
+    @discardableResult func startProgram(_ p: TrainingProgram, daysPerWeek: Int, trial: Bool = false, together: Bool = false, startedAt: Int64? = nil) -> Bool {
+        let unlocked = together && (partner?.crew.map { $0.ownerPro && $0.program?.id == p.id } ?? false)
+        let ok = store.startProgram(p, daysPerWeek: daysPerWeek, pro: pro, trial: trial, together: together, crewUnlocked: unlocked, startedAt: startedAt)
+        refresh(); return ok
     }
     func stopProgram() { store.stopProgram(); refresh() }
+
+    // MARK: follow a program together
+
+    /// Chooses a program for the whole crew and starts it for you. Everyone else gets "Join in".
+    func startCrewProgram(_ p: TrainingProgram, daysPerWeek: Int) {
+        partner?.setCrewProgram(p.id, daysPerWeek: daysPerWeek) { [weak self] in
+            guard let self, let cp = self.partner?.crew?.program else { return }
+            self.startProgram(p, daysPerWeek: daysPerWeek, together: true, startedAt: cp.startedAt)
+        }
+    }
+
+    /// Follows the program your crew picked, from week 1, with your own weights and level. Returns a message if it can't.
+    func joinCrewProgram() -> String? {
+        guard let cp = partner?.crew?.program else { return nil }
+        guard let p = ProgramCatalog.byId(cp.id) else { return tr("Update Ironcue to follow this program.") }
+        return startProgram(p, daysPerWeek: cp.daysPerWeek, together: true, startedAt: cp.startedAt) ? nil : tr("{0} is part of Ironcue Pro.", p.name)
+    }
+
+    /// Stops the crew's program for everyone (your own program stays, now just yours).
+    func stopCrewProgram() {
+        partner?.setCrewProgram(nil, daysPerWeek: 0)
+        store.leaveTogether(); refresh()
+    }
+
+    // MARK: CSV import
+
+    /// Adds the workouts from a CSV import (nothing is overwritten; duplicates are skipped). Returns how many were added.
+    func importCsv(_ p: CsvImport.Parsed, mapping: [String: String?], lbs: Bool) -> Int {
+        let n = store.importCsv(p, mapping: mapping, lbs: lbs)
+        refresh()
+        backup.syncSoon()
+        return n
+    }
     func endBlock() { store.endBlock(); refresh() }
     /// target is in the unit the user sees.
     func addGoal(exerciseId: Int64, targetDisplay: Double, deadline: Date) {

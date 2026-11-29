@@ -137,8 +137,13 @@ final class V08Tests: EngineTestCase {
 
     func testCsvEscapesAndConverts() {
         let csv = CsvExport.build([CsvExport.Row(dateIso: "2026-11-20", workout: "Upper, heavy", exercise: "Barbell Bench Press",
-                                                 setNumber: 1, weightKg: 100, reps: 5, rir: nil)])
-        XCTAssertEqual("2026-11-20,\"Upper, heavy\",Barbell Bench Press,1,100,220.46,5,", csv.split(separator: "\n")[1])
+                                                 setNumber: 1, weightKg: 100, reps: 5, rir: nil, startedAt: "2026-11-20T18:05")])
+        XCTAssertEqual("2026-11-20,\"Upper, heavy\",Barbell Bench Press,1,100,220.46,5,,2026-11-20T18:05", csv.split(separator: "\n")[1])
+        // Ironcue's own export imports back in.
+        let p = try! CsvImport.parse(csv, timeZone: TimeZone(identifier: "UTC")!)
+        XCTAssertEqual(p.workouts.count, 1)
+        XCTAssertEqual(p.workouts[0].startedAt, 1_795_197_900_000)
+        XCTAssertEqual(p.workouts[0].sets[0].weight, 100)
     }
 
     func testCoachAnswersFromLogs() {

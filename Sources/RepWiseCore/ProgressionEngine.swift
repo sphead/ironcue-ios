@@ -117,8 +117,8 @@ public enum ProgressionEngine {
             for slot in program.slots {
                 let taken = Set(picks.map { $0.0.id })
                 let free = available.filter { !taken.contains($0.id) }
-                var ex = slot.names.lazy.compactMap { n in free.first { $0.name == n } }.first
-                if ex == nil, let pat = ExerciseCatalog.byName[slot.names[0]]?.pattern {
+                var ex = slot.names.lazy.compactMap { n in free.first { $0.name.caseInsensitiveCompare(n) == .orderedSame } }.first
+                if ex == nil, let pat = (ExerciseCatalog.byName[slot.names[0]] ?? ExerciseCatalog.byName[I18n.english(slot.names[0])])?.pattern {
                     let same = free.filter { $0.pattern == pat }
                     if !same.isEmpty { ex = pickPrimary(same, history) }
                 }
@@ -153,8 +153,18 @@ public enum ProgressionEngine {
         let target = weeklyTarget(profile.goal)
         var bumped = Set<Muscle>()
         var items: [PlannedExercise] = chosen.map { ex, primary, swappedFrom in
-            let sch = slotFor[ex.id].map { Scheme($0.repMin, $0.repMax, $0.sets, $0.rir) }
-                ?? scheme(profile.goal, profile.experience, compound: ex.isCompound)
+            let sch: Scheme
+            if let sl = slotFor[ex.id] {
+                if sl.repMin == 0 {
+                    var own = scheme(profile.goal, profile.experience, compound: ex.isCompound)
+                    own.sets = sl.sets
+                    sch = own
+                } else {
+                    sch = Scheme(sl.repMin, sl.repMax, sl.sets, sl.rir)
+                }
+            } else {
+                sch = scheme(profile.goal, profile.experience, compound: ex.isCompound)
+            }
             let exHistory = history[ex.id] ?? []
             var planned: PlannedExercise
             if let from = swappedFrom, exHistory.isEmpty {
@@ -338,10 +348,12 @@ public enum ProgressionEngine {
 
     /// "Push Pull Legs, week 3 of 12: Pull. The program sets the exercises; I suggest your weights."
     public static func programNote(_ p: ProgramDayPlan) -> String {
+        if p.joined { return tr("{0}. Same exercises, your own weights. It's an extra session; your program waits.", p.programName) }
+        let bonus = p.bonusCount > 0 ? tr(" Bonus block: {0} extra exercises at the end for you.", p.bonusCount) : ""
         let at = p.weeks.map { tr("{0}, week {1} of {2}: {3}.", p.programName, p.week, $0, p.day.title) }
             ?? tr("{0}: {1}.", p.programName, p.day.title)
         let phase = p.phaseName.map { " \($0)." } ?? ""
-        return at + phase + tr(" The program sets the exercises; I suggest your weights.")
+        return at + phase + tr(" The program sets the exercises; I suggest your weights.") + bonus
     }
 
     /// Prescription for an exercise you've never done, converted from the one it replaces.

@@ -16,6 +16,8 @@ enum IroncueAPI {
 
     struct Session { let token: String; let userId: String; let name: String?; var termsVersion: String? = nil }
     struct CrewSync: Hashable { let split: String; let days: [Int]; let anchor: String; let by: String? }
+    /// The Ironcue program a crew follows together.
+    struct CrewProgram: Hashable { let id: String; let daysPerWeek: Int; let startedAt: Int64; let by: String? }
     struct Member: Hashable, Identifiable { let id: String; let name: String; let since: Int64 }
     /// A training partner is a crew of two; with a Pro owner a crew can have up to 6.
     struct Crew: Hashable, Identifiable {
@@ -23,6 +25,9 @@ enum IroncueAPI {
         var weeklyGoal: Int; var sync: CrewSync?
         /// Everyone, you included, oldest member first.
         let members: [Member]; let maxMembers: Int
+        var program: CrewProgram? = nil
+        /// The owner has Pro (crews bigger than 2): members can follow Pro programs together.
+        var ownerPro: Bool { maxMembers > 2 }
 
         func others(_ me: String?) -> [Member] { members.filter { $0.id != me } }
         /// "Priya" for a pair, "Priya, Alex and Sam" for a crew.
@@ -150,9 +155,20 @@ enum IroncueAPI {
             guard let mid = m["id"] as? String else { return nil }
             return Member(id: mid, name: m["name"] as? String ?? "", since: (m["since"] as? NSNumber)?.int64Value ?? 0)
         }
+        var program: CrewProgram?
+        if let p = o["program"] as? [String: Any], let pid = p["id"] as? String {
+            program = CrewProgram(id: pid, daysPerWeek: (p["daysPerWeek"] as? NSNumber)?.intValue ?? 3,
+                                  startedAt: (p["startedAt"] as? NSNumber)?.int64Value ?? 0, by: p["by"] as? String)
+        }
         return Crew(id: id, ownerId: owner, createdAt: (o["createdAt"] as? NSNumber)?.int64Value ?? 0,
                     weeklyGoal: (o["weeklyGoal"] as? NSNumber)?.intValue ?? 6, sync: sync,
-                    members: members, maxMembers: (o["maxMembers"] as? NSNumber)?.intValue ?? 2)
+                    members: members, maxMembers: (o["maxMembers"] as? NSNumber)?.intValue ?? 2, program: program)
+    }
+
+    /// programId nil stops following a program together.
+    static func setCrewProgram(_ t: String, programId: String?, daysPerWeek: Int) async -> Result<Void> {
+        let body: [String: Any] = programId.map { ["programId": $0, "daysPerWeek": daysPerWeek] } ?? ["programId": NSNull()]
+        return await call("PUT", "/v1/crew/program", t, body) { _ in () }
     }
 
     /// `.ok(nil)` until someone has joined you.

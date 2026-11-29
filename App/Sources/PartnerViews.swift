@@ -39,8 +39,8 @@ struct TogetherView: View {
                             if pm.live == nil && pm.liveAvailable == nil {
                                 Text(tr("Train together")).font(Typo.headline)
                                 Text(model.active != nil
-                                     ? tr("Your crew can join your current workout: same exercises, their own weights. You'll see each other's sets live.")
-                                     : tr("Starts today's workout and invites your crew: same exercises, each with your own weights. You'll see each other's sets live."))
+                                     ? tr("Your crew can join your session: each of you does your own workout, or they can do yours. You'll see each other's sets live.")
+                                     : tr("Starts today's workout and invites your crew. Each of you does your own workout with your own weights, and you see each other's sets live."))
                                     .font(Typo.body).foregroundStyle(Brand.muted)
                                 PrimaryButton(title: tr("Start training together"), enabled: !pm.busy) { model.startTrainTogether(then: goToWorkout) }
                             } else if pm.live != nil {
@@ -50,7 +50,8 @@ struct TogetherView: View {
                         }
                         goalSection(crew)
                         LeaderboardSection(crew: crew)
-                        SyncSection(crew: crew)
+                        CrewProgramSection(crew: crew)
+                        if crew.sync != nil && crew.program == nil { SyncSection(crew: crew) }
                         Section(tr("Recent workouts")) {
                             let others = pm.feed.filter { $0.userId != pm.myId }.prefix(12)
                             if others.isEmpty {
@@ -269,7 +270,12 @@ struct JoinLiveCard: View {
                     Text(s.plan.map { tr($0.exercise) }.joined(separator: " · ")).font(Typo.small)
                         .foregroundStyle(dark ? Focus.muted : Brand.muted).lineLimit(2)
                 }
-                PrimaryButton(title: fromPartner ? tr("Join") : tr("Rejoin")) { model.joinTrainTogether(s, then: goToWorkout) }
+                PrimaryButton(title: fromPartner ? tr("Join with my workout") : tr("Rejoin")) { model.joinTrainTogether(s, theirs: false, then: goToWorkout) }
+                if fromPartner && !s.plan.isEmpty {
+                    SecondaryButton(title: tr("Do their workout")) { model.joinTrainTogether(s, theirs: true, then: goToWorkout) }
+                    Text(tr("Their exercises with your own weights, as an extra session. Your program waits."))
+                        .font(Typo.small).foregroundStyle(dark ? Focus.muted : Brand.muted)
+                }
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -448,6 +454,64 @@ private func defaultDays(_ perWeek: Int) -> Set<Int> {
 }
 
 /// Synced program: same days and day type for the whole crew, own weights.
+/// Follow a program together: one program for the crew, each at your own level.
+struct CrewProgramSection: View {
+    @Environment(PartnerModel.self) private var pm
+    @Environment(AppModel.self) private var model
+    let crew: IroncueAPI.Crew
+    @State private var message: String?
+    @State private var confirmStop = false
+
+    var body: some View {
+        Section(tr("Follow a program together")) {
+            if let cp = crew.program {
+                if let program = ProgramCatalog.byId(cp.id) {
+                    let c = artColors(program.art)
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(program.name).font(Typo.bodyBold).foregroundStyle(c.ink)
+                            Text(program.schedule).font(Typo.small).foregroundStyle(c.ink)
+                            if let by = crew.members.first(where: { $0.id == cp.by }) {
+                                Text(tr("Picked by {0}", by.id == pm.myId ? tr("you") : by.name)).font(Typo.small).foregroundStyle(c.ink)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                        ProgramArtwork(art: program.art).frame(width: 76)
+                    }
+                    .padding(12)
+                    .background(c.bg, in: RoundedRectangle(cornerRadius: 14))
+                    let mine = model.programView
+                    if let mine, mine.program.id == program.id, mine.active.together {
+                        let pr = mine.progress
+                        Text(pr.weeks.map { tr("You're in. Week {0} of {1} · next: {2}", pr.week, $0, pr.day.title) } ?? tr("You're in. Next: {0}", pr.day.title))
+                            .font(Typo.body).foregroundStyle(Brand.up)
+                    } else {
+                        Text(tr("Same exercises for everyone, each at your own level with your own weights. Starts at week 1."))
+                            .font(Typo.small).foregroundStyle(Brand.muted)
+                        PrimaryButton(title: mine != nil ? tr("Switch and join in") : tr("Join in"), enabled: !pm.busy) { message = model.joinCrewProgram() }
+                        if let message { Text(message).font(Typo.small).foregroundStyle(Brand.down) }
+                    }
+                } else {
+                    Text(tr("Your crew follows a program this version doesn't have. Update Ironcue to join in.")).font(Typo.body).foregroundStyle(Brand.muted)
+                }
+                Button(tr("Stop following together"), role: .destructive) { confirmStop = true }
+            } else {
+                Text(tr("Pick one program for the crew. Everyone does the same exercises at their own level, with their own weights. Stronger lifters get a short bonus block."))
+                    .font(Typo.body).foregroundStyle(Brand.muted)
+                NavigationLink { ProgramsView() } label: {
+                    Text(tr("Choose a program")).font(Typo.bodyBold).foregroundStyle(Brand.link)
+                }
+            }
+        }
+        .alert(tr("Stop following together?"), isPresented: $confirmStop) {
+            Button(tr("Stop"), role: .destructive) { model.stopCrewProgram() }
+            Button(tr("Cancel"), role: .cancel) {}
+        } message: {
+            Text(tr("Your crew stops sharing this program. Everyone keeps their own progress and can keep following it alone."))
+        }
+    }
+}
+
 struct SyncSection: View {
     @Environment(PartnerModel.self) private var pm
     @Environment(AppModel.self) private var model

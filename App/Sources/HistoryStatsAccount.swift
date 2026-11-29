@@ -531,6 +531,7 @@ struct AdvancedChartsCard: View {
 struct AccountView: View {
     @Environment(AppModel.self) private var model
     @State private var csvURL: URL?
+    @State private var importing = false
     @State private var confirmSignOut = false
     @State private var confirmDelete = false
     @State private var deleteError: String?
@@ -600,6 +601,7 @@ struct AccountView: View {
                 } else {
                     Button { csvURL = model.exportCsvFile() } label: { row(tr("Prepare CSV export"), tr("Every set you've logged, for Sheets, Excel or Numbers")) }
                 }
+                Button { importing = true } label: { row(tr("Import workouts (CSV)"), tr("From another app's export, or an Ironcue export")) }
             }
 
             Section(tr("Sign-in")) {
@@ -665,6 +667,7 @@ struct AccountView: View {
             .listRowBackground(Color.clear)
         }
         .navigationTitle(tr("Account"))
+        .csvImport(isPresented: $importing)
         .sheet(item: $doc) { LegalDocSheet(doc: $0) }
         .sheet(isPresented: $showSafety) { SafetySheet() }
         .sheet(isPresented: $showHealthCheck) {

@@ -40,6 +40,11 @@ public struct BProfile: Equatable, Sendable {
     public var displayName: String?, createdAt: Int64?
 }
 
+/// The Ironcue program you follow, and your one-time 7-day program trial.
+public struct BProgram: Equatable, Sendable { public var id: String, daysPerWeek: Int, startedAt: Int64, completed: Int, together: Bool }
+
+public struct BTrial: Equatable, Sendable { public var programId: String, startedAt: Int64 }
+
 public struct Backup: Equatable, Sendable {
     public var createdAt: Int64
     public var platform: String
@@ -50,6 +55,8 @@ public struct Backup: Equatable, Sendable {
     public var feedback: [BFeedback]
     public var routines: [BRoutine]
     public var deleted: Set<String>
+    public var program: BProgram? = nil
+    public var trial: BTrial? = nil
 
     public static let format = "ironcue-backup"
     public static let formatVersion = 1
@@ -81,10 +88,14 @@ public enum BackupMerge {
         /// Set only when this phone has no profile yet (a fresh install restoring its backup).
         public var profile: BProfile?
         public var tombstones: Set<String>
+        /// The program to follow: the backup's when this phone has none, or more progress on the same program.
+        public var program: BProgram? = nil
+        /// The trial already used (so a reinstall doesn't give a second one).
+        public var trial: BTrial? = nil
 
         public var isEmpty: Bool {
             addExercises.isEmpty && addWorkouts.isEmpty && deleteWorkouts.isEmpty && addBody.isEmpty && deleteBody.isEmpty
-                && addFeedback.isEmpty && addRoutines.isEmpty && deleteRoutines.isEmpty && profile == nil
+                && addFeedback.isEmpty && addRoutines.isEmpty && deleteRoutines.isEmpty && profile == nil && program == nil && trial == nil
         }
     }
 
@@ -124,9 +135,18 @@ public enum BackupMerge {
             $0.name.lowercased()
         }
 
+        var program: BProgram? = nil
+        if let r = remote.program {
+            if let l = local.program {
+                if l.id == r.id && l.startedAt == r.startedAt && r.completed > l.completed { program = r }
+            } else if local.profile == nil {
+                program = r
+            }
+        }
         return Plan(addExercises: addExercises, addWorkouts: addWorkouts, deleteWorkouts: deleteWorkouts, addBody: addBody,
                     deleteBody: deleteBody, addFeedback: addFeedback, addRoutines: addRoutines, deleteRoutines: deleteRoutines,
-                    profile: local.profile == nil ? remote.profile : nil, tombstones: trimTombstones(tomb))
+                    profile: local.profile == nil ? remote.profile : nil, tombstones: trimTombstones(tomb),
+                    program: program, trial: local.trial == nil ? remote.trial : nil)
     }
 
     /// Keeps the newest tombstones (by the time in their key) when there are too many.
@@ -151,6 +171,10 @@ public enum BackupCodec {
              "bodyweightKg": n(p.bodyweightKg), "sessionMinutes": n(p.sessionMinutes), "useLbs": p.useLbs, "sex": n(p.sex),
              "age": n(p.age), "displayName": n(p.displayName), "createdAt": n(p.createdAt)]
         } ?? NSNull()
+        o["program"] = b.program.map { p -> [String: Any] in
+            ["id": p.id, "daysPerWeek": p.daysPerWeek, "startedAt": p.startedAt, "completed": p.completed, "together": p.together]
+        } ?? NSNull()
+        o["trial"] = b.trial.map { ["programId": $0.programId, "startedAt": $0.startedAt] as [String: Any] } ?? NSNull()
         o["exercises"] = b.exercises.map {
             ["name": $0.name, "muscle": $0.muscle, "equip": $0.equip, "compound": $0.compound, "incrementKg": $0.incrementKg, "custom": $0.custom] as [String: Any]
         }
@@ -226,7 +250,15 @@ public enum BackupCodec {
                     return BRoutineItem(exercise: ex, sets: sets, reps: reps)
                 })
             },
-            deleted: Set((o["deleted"] as? [Any] ?? []).compactMap { $0 as? String })
+            deleted: Set((o["deleted"] as? [Any] ?? []).compactMap { $0 as? String }),
+            program: (o["program"] as? [String: Any]).flatMap { p in
+                guard let id = p["id"] as? String, let d = int(p["daysPerWeek"]), let s = lng(p["startedAt"]) else { return nil }
+                return BProgram(id: id, daysPerWeek: d, startedAt: s, completed: int(p["completed"]) ?? 0, together: p["together"] as? Bool ?? false)
+            },
+            trial: (o["trial"] as? [String: Any]).flatMap { t in
+                guard let id = t["programId"] as? String, let s = lng(t["startedAt"]) else { return nil }
+                return BTrial(programId: id, startedAt: s)
+            }
         )
     }
 
@@ -290,7 +322,9 @@ extension RepWiseStore {
             },
             exercises: exList, workouts: workouts,
             body: data.body.map { BBody(metric: $0.metric.rawValue, value: $0.value, takenAt: $0.takenAt) },
-            feedback: feedback, routines: routines, deleted: data.deleted)
+            feedback: feedback, routines: routines, deleted: data.deleted,
+            program: data.program.map { BProgram(id: $0.id, daysPerWeek: $0.daysPerWeek, startedAt: $0.startedAt, completed: $0.completed, together: $0.together) },
+            trial: data.trial.map { BTrial(programId: $0.programId, startedAt: $0.startedAt) })
     }
 
     /// Applies a backup to this phone. Returns how many workouts were added.
@@ -346,6 +380,10 @@ extension RepWiseStore {
                                        displayName: p.displayName, createdAt: p.createdAt)
                 Units.lbs = p.useLbs
             }
+            if let p = plan.program {
+                data.program = ActiveProgram(id: p.id, daysPerWeek: p.daysPerWeek, startedAt: p.startedAt, completed: p.completed, together: p.together)
+            }
+            if let t = plan.trial { data.trial = ProgramTrial(programId: t.programId, startedAt: t.startedAt) }
         }
         data.deleted = plan.tombstones
         save()

@@ -31,6 +31,8 @@ public struct ProgramSlot: Equatable, Sendable {
     public var repMax: Int
     public var rir: Int
     public var primary: Bool
+    /** Part of the stronger partner's bonus block. (repMin = 0 means: use your own rep range for your goal.) */
+    public var bonus: Bool = false
 }
 
 public struct ProgramDay: Equatable, Sendable {
@@ -96,15 +98,33 @@ public struct TrainingProgram: Equatable, Sendable, Identifiable {
     }
 }
 
-/// The program you're following.
+/// The program you're following. `together` = following your crew's program (same exercises, each at
+/// your own level; stronger partners get a bonus block).
 public struct ActiveProgram: Codable, Equatable, Sendable {
     public var id: String
     public var daysPerWeek: Int
     public var startedAt: Int64
     public var completed: Int
-    public init(id: String, daysPerWeek: Int, startedAt: Int64, completed: Int = 0) {
-        self.id = id; self.daysPerWeek = daysPerWeek; self.startedAt = startedAt; self.completed = completed
+    public var together: Bool
+    public init(id: String, daysPerWeek: Int, startedAt: Int64, completed: Int = 0, together: Bool = false) {
+        self.id = id; self.daysPerWeek = daysPerWeek; self.startedAt = startedAt; self.completed = completed; self.together = together
     }
+    enum CodingKeys: String, CodingKey { case id, daysPerWeek, startedAt, completed, together }
+    public init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        daysPerWeek = try c.decode(Int.self, forKey: .daysPerWeek)
+        startedAt = try c.decode(Int64.self, forKey: .startedAt)
+        completed = try c.decodeIfPresent(Int.self, forKey: .completed) ?? 0
+        together = try c.decodeIfPresent(Bool.self, forKey: .together) ?? false
+    }
+}
+
+/// A free 7-day try of one Pro program (one per person).
+public struct ProgramTrial: Codable, Equatable, Sendable {
+    public var programId: String
+    public var startedAt: Int64
+    public init(programId: String, startedAt: Int64) { self.programId = programId; self.startedAt = startedAt }
 }
 
 public struct ProgramProgress: Sendable {
@@ -131,6 +151,10 @@ public struct ProgramDayPlan: Sendable {
     public let week: Int
     public let weeks: Int?
     public let phaseName: String?
+    /// Extra exercises at the end for the stronger partner when following together.
+    public var bonusCount: Int = 0
+    /// "Join their workout": an extra session that doesn't move your program on.
+    public var joined: Bool = false
 }
 
 /// Quick-start quiz answers.
@@ -476,6 +500,60 @@ public enum ProgramCatalog {
     /// Free users can follow the free programs; Pro unlocks all.
     public static func canUse(_ program: TrainingProgram, pro: Bool) -> Bool { pro || program.free }
 
+    public static let trialDays = 7
+    private static let dayMs: Int64 = 24 * 3_600_000
+
+    /// Whether you can follow `program` right now: Pro, a free program, your 7-day trial of it,
+    /// or following it together with a crew whose owner has Pro.
+    public static func canFollow(_ program: TrainingProgram, pro: Bool, trial: ProgramTrial?, now: Int64, crewUnlocked: Bool = false) -> Bool {
+        canUse(program, pro: pro) || crewUnlocked || trialActive(trial, program.id, now: now)
+    }
+
+    public static func trialActive(_ trial: ProgramTrial?, _ programId: String, now: Int64) -> Bool {
+        guard let trial, trial.programId == programId else { return false }
+        return now - trial.startedAt < Int64(trialDays) * dayMs
+    }
+
+    /// Whole days left in the trial (0 when over).
+    public static func trialDaysLeft(_ trial: ProgramTrial?, now: Int64) -> Int {
+        guard let trial else { return 0 }
+        return max(0, Int(((trial.startedAt + Int64(trialDays) * dayMs) - now + dayMs - 1) / dayMs))
+    }
+
+    /// The trial can be used once, on any Pro program.
+    public static func canStartTrial(_ program: TrainingProgram, pro: Bool, trial: ProgramTrial?) -> Bool { !pro && !program.free && trial == nil }
+
+    /// Free users preview a Pro program: the first day in full, the other days by name only.
+    public static func previewFullDays(_ program: TrainingProgram, pro: Bool) -> Int { canUse(program, pro: pro) ? Int.max : 1 }
+
+    private static func rank(_ e: Experience) -> Int { switch e { case .beginner: return 0; case .intermediate: return 1; case .advanced: return 2 } }
+    private static func rank(_ l: ProgramLevel) -> Int { switch l { case .beginner, .returning: return 0; case .all, .intermediate: return 1 } }
+
+    /// Two extra exercises per day type (when not already in the day).
+    private static let bonusSlots: [DayType: [ProgramSlot]] = [
+        .upper: [s(3, 8, 12, "Incline Dumbbell Press", "Dumbbell Bench Press"), s(3, 12, 15, "Face Pull", "Dumbbell Lateral Raise", rir: 1)],
+        .lower: [s(3, 8, 12, "Bulgarian Split Squat", "Reverse Lunge"), s(3, 10, 15, "Lying Leg Curl", "Seated Leg Curl", "Sliding Leg Curl", rir: 1)],
+        .push: [s(3, 8, 12, "Dips", "Close-Grip Bench Press"), s(3, 10, 12, "Overhead Dumbbell Extension", "Cable Pushdown", rir: 1)],
+        .pull: [s(3, 6, 10, "Chin-Up", "Lat Pulldown"), s(2, 8, 12, "Barbell Curl", "Dumbbell Curl", rir: 1)],
+        .legs: [s(3, 10, 12, "Leg Press", "Goblet Squat"), s(3, 10, 15, "Seated Leg Curl", "Lying Leg Curl", rir: 1)],
+        .fullBody: [s(3, 8, 12, "Incline Dumbbell Press", "Dumbbell Bench Press"), s(3, 8, 12, "Bulgarian Split Squat", "Reverse Lunge")],
+    ]
+
+    /// "Join their workout": your partner's exercises today, with your own weights and rep range.
+    /// Logged as an extra session; your own program waits.
+    public static func joinPlan(partnerName: String, exercises: [(String, Int?)]) -> ProgramDayPlan {
+        var seen = Set<String>()
+        let unique = exercises.filter { seen.insert($0.0.lowercased()).inserted }.prefix(10)
+        let slots = unique.enumerated().map { i, e in
+            ProgramSlot(names: [e.0], sets: min(6, max(1, e.1 ?? 3)), repMin: 0, repMax: 0, rir: 2, primary: i < 2)
+        }
+        let day = ProgramDay(tr("{0}'s workout", partnerName), .fullBody, slots)
+        var p = ProgramDayPlan(programId: "join", programName: tr("Joined {0}", partnerName), day: day, slots: slots, deload: false,
+                               week: 1, weeks: nil, phaseName: nil)
+        p.joined = true
+        return p
+    }
+
     public static func start(_ program: TrainingProgram, daysPerWeek: Int, now: Int64) -> ActiveProgram {
         ActiveProgram(id: program.id, daysPerWeek: program.dayOptions.contains(daysPerWeek) ? daysPerWeek : program.dayOptions[0], startedAt: now)
     }
@@ -509,8 +587,16 @@ public enum ProgramCatalog {
             if easier { t.sets = max(2, t.sets - 1) }
             return t
         }
-        return ProgramDayPlan(programId: program.id, programName: program.name, day: pr.day, slots: slots, deload: pr.deload,
-                              week: pr.week, weeks: pr.weeks, phaseName: pr.phase?.name)
+        // Following together: a stronger partner gets a short bonus block so they aren't undertrained.
+        var bonus: [ProgramSlot] = []
+        if active.together && rank(experience) > rank(program.level) {
+            let inDay = Set(pr.day.slots.flatMap(\.names))
+            bonus = (bonusSlots[pr.day.dayType] ?? []).filter { !inDay.contains($0.names[0]) }.map { var b = $0; b.bonus = true; return b }
+        }
+        var plan = ProgramDayPlan(programId: program.id, programName: program.name, day: pr.day, slots: slots + bonus, deload: pr.deload,
+                                  week: pr.week, weeks: pr.weeks, phaseName: pr.phase?.name)
+        plan.bonusCount = bonus.count
+        return plan
     }
 
     /// One finished program workout.

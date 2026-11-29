@@ -206,6 +206,18 @@ final class PartnerModel {
     }
 
     /// Synced program: split nil turns it off. The rotation starts on this week's Monday.
+    /// Picks the crew's program (everyone starts at week 1), or nil to stop.
+    func setCrewProgram(_ programId: String?, daysPerWeek: Int, then: (() -> Void)? = nil) {
+        guard crew != nil else { return }
+        act { t in
+            switch await IroncueAPI.setCrewProgram(t, programId: programId, daysPerWeek: daysPerWeek) {
+            case .ok: await self.refresh(); then?()
+            case .rejected: self.failed()
+            case .offline: self.offline()
+            }
+        }
+    }
+
     func setSync(split: SyncSplit?, days: Set<Int>) {
         guard crew != nil else { return }
         let f = DateFormatter()
