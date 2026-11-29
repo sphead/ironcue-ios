@@ -32,6 +32,7 @@ struct RepWiseApp: App {
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @State private var splashDone = false
+    @State private var gaveUpOnBackup = false
     @AppStorage(AppTheme.key) private var theme = AppTheme.system.rawValue
     @AppStorage(AppLanguage.key) private var language = AppLanguage.system.rawValue
     /// Bumped after a language change so every screen is rebuilt with the new text.
@@ -46,7 +47,22 @@ struct RootView: View {
             case .signIn: SignInView()
             case .safety: ConsentView()
             case .healthCheck: HealthCheckView()
-            case .details: DetailsView()
+            case .details:
+                // Returning on a new or reinstalled phone: restore setup answers from the backup instead of asking again.
+                if model.lookingForBackup && !gaveUpOnBackup {
+                    VStack(spacing: 16) {
+                        ProgressView()
+                        Text(tr("Looking for your backup…")).font(Typo.body).foregroundStyle(Brand.muted)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Brand.page)
+                    .task {
+                        try? await Task.sleep(for: .seconds(12))
+                        gaveUpOnBackup = true
+                    }
+                } else {
+                    DetailsView()
+                }
             case .main: MainTabs()
             }
             if !splashDone {
@@ -69,10 +85,12 @@ struct RootView: View {
             if phase == .active {
                 Task { await partner.refresh() }
                 model.refreshServerPro()
+                model.backup.syncSoon()   // bring in changes from other phones
                 partner.startPolling()
             }
             if phase == .background {
                 partner.stopPolling()
+                model.backup.syncSoon()   // back up what was done in this visit
                 model.refreshNotifications()
                 WidgetBridge.save(plan: model.plan, goal: model.weekGoal, inProgress: model.active != nil)
             }

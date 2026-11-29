@@ -592,6 +592,8 @@ struct AccountView: View {
 
             Section(tr("Apple Health")) { AppleHealthRows() }
 
+            Section(tr("Backup")) { BackupRows() }
+
             Section(tr("Your data")) {
                 if let url = csvURL {
                     ShareLink(item: url) { row(tr("Export my workouts (CSV)"), tr("Every set you've logged, for Sheets, Excel or Numbers")) }
@@ -704,5 +706,57 @@ struct AccountView: View {
             Text(title).font(Typo.label).foregroundStyle(Brand.ink)
             if let subtitle { Text(subtitle).font(Typo.small).foregroundStyle(Brand.muted) }
         }
+    }
+}
+
+
+/// Account → Backup: automatic backup to your Ironcue account (same as Android).
+struct BackupRows: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let b = model.backup
+        if model.account == nil {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tr("Sign in to back up")).font(Typo.label).foregroundStyle(Brand.ink)
+                Text(tr("Keep your workouts safe if you lose or change your phone")).font(Typo.small).foregroundStyle(Brand.muted)
+            }
+        } else {
+            Toggle(isOn: Binding(get: { b.enabled }, set: { b.setEnabled($0) })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(tr("Back up automatically")).font(Typo.label).foregroundStyle(Brand.ink)
+                    Text(status(b)).font(Typo.small)
+                        .foregroundStyle(b.enabled && b.problem != nil && !b.running ? Brand.down : Brand.muted)
+                }
+            }
+            if b.enabled {
+                Button { b.syncSoon() } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(tr("Back up now")).font(Typo.label).foregroundStyle(Brand.ink)
+                        Text(tr("Also brings in workouts from your other phones")).font(Typo.small).foregroundStyle(Brand.muted)
+                    }
+                }
+                .disabled(b.running)
+            }
+            if b.restoredWorkouts > 0 {
+                Text(tr("Restored {0} workouts from your backup.", b.restoredWorkouts)).font(Typo.small).foregroundStyle(Brand.up)
+            }
+        }
+    }
+
+    private func status(_ b: BackupManager) -> String {
+        if !b.enabled { return tr("Off. Your workouts are only on this phone.") }
+        if b.running { return tr("Backing up…") }
+        if let p = b.problem { return p }
+        if let t = b.lastSyncAt {
+            let mins = Int(Date().timeIntervalSince(t) / 60)
+            let when: String
+            if mins < 1 { when = tr("just now") }
+            else if mins < 60 { when = tr("{0} min ago", mins) }
+            else if mins < 24 * 60 { when = tr("{0} h ago", mins / 60) }
+            else { when = t.formatted(.dateTime.day().month(.abbreviated)) }
+            return tr("Backed up {0}", when)
+        }
+        return tr("Your workouts will be backed up to your account.")
     }
 }

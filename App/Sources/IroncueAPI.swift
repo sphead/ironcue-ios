@@ -14,7 +14,7 @@ enum IroncueAPI {
         case offline
     }
 
-    struct Session { let token: String; let userId: String; let name: String? }
+    struct Session { let token: String; let userId: String; let name: String?; var termsVersion: String? = nil }
     struct CrewSync: Hashable { let split: String; let days: [Int]; let anchor: String; let by: String? }
     struct Member: Hashable, Identifiable { let id: String; let name: String; let since: Int64 }
     /// A training partner is a crew of two; with a Pro owner a crew can have up to 6.
@@ -53,9 +53,76 @@ enum IroncueAPI {
         await call("POST", "/v1/auth/apple", nil, ["idToken": idToken, "name": name ?? "", "device": device]) { o in
             let user = o["user"] as? [String: Any]
             guard let token = o["token"] as? String else { return nil }
-            return Session(token: token, userId: user?["id"] as? String ?? "", name: user?["name"] as? String)
+            return Session(token: token, userId: user?["id"] as? String ?? "", name: user?["name"] as? String,
+                           termsVersion: user?["termsVersion"] as? String)
         }
     }
+
+    /// Records on the account that this version of the terms was accepted.
+    static func acceptTerms(_ t: String, version: String) async -> Result<Void> {
+        await call("PUT", "/v1/me/terms", t, ["version": version]) { _ in () }
+    }
+
+    // MARK: backup (same format as Android; the server stores the gzip file as-is)
+
+    struct BackupMeta { let version: Int; let updatedAt: Int64 }
+    enum Upload { case saved(Int), conflict }
+
+    /// nil = no backup yet.
+    static func backupMeta(_ t: String) async -> Result<BackupMeta?> {
+        await call("GET", "/v1/backup/meta", t, nil) { o -> BackupMeta?? in
+            guard let b = o["backup"] as? [String: Any] else { return .some(nil) }
+            guard let v = (b["version"] as? NSNumber)?.intValue else { return nil }
+            return .some(BackupMeta(version: v, updatedAt: (b["updatedAt"] as? NSNumber)?.int64Value ?? 0))
+        }
+    }
+
+    /// The gzip backup and its version.
+    static func downloadBackup(_ t: String) async -> Result<(Int, Data)> {
+        var r = URLRequest(url: base.appendingPathComponent("/v1/backup"))
+        r.setValue("Bearer \(t)", forHTTPHeaderField: "authorization")
+        do {
+            let (data, resp) = try await transfer.data(for: r)
+            guard let h = resp as? HTTPURLResponse else { return .offline }
+            guard (200..<300).contains(h.statusCode) else { return .rejected(h.statusCode) }
+            guard let v = (h.value(forHTTPHeaderField: "x-backup-version")).flatMap(Int.init) else { return .rejected(-1) }
+            return .ok((v, data))
+        } catch {
+            return .offline
+        }
+    }
+
+    static func uploadBackup(_ t: String, base version: Int, gz: Data, device: String) async -> Result<Upload> {
+        var r = URLRequest(url: base.appendingPathComponent("/v1/backup"))
+        r.httpMethod = "PUT"
+        r.setValue("Bearer \(t)", forHTTPHeaderField: "authorization")
+        r.setValue("application/gzip", forHTTPHeaderField: "content-type")
+        r.setValue(String(version), forHTTPHeaderField: "x-backup-base")
+        r.setValue("ios", forHTTPHeaderField: "x-platform")
+        r.setValue(String(device.unicodeScalars.filter { (32...126).contains($0.value) }.prefix(60).map(Character.init)), forHTTPHeaderField: "x-device")
+        do {
+            let (data, resp) = try await transfer.upload(for: r, from: gz)
+            guard let h = resp as? HTTPURLResponse else { return .offline }
+            let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+            switch h.statusCode {
+            case 200..<300:
+                guard let v = (o["version"] as? NSNumber)?.intValue else { return .rejected(-1) }
+                return .ok(.saved(v))
+            case 409: return .ok(.conflict)
+            default: return .rejected(h.statusCode)
+            }
+        } catch {
+            return .offline
+        }
+    }
+
+    /// Longer timeouts for backup files.
+    private static let transfer: URLSession = {
+        let c = URLSessionConfiguration.ephemeral
+        c.timeoutIntervalForRequest = 60
+        c.waitsForConnectivity = false
+        return URLSession(configuration: c)
+    }()
 
     static func me(_ t: String) async -> Result<String> {
         await call("GET", "/v1/me", t, nil) { ($0["user"] as? [String: Any])?["id"] as? String }

@@ -117,11 +117,13 @@ public struct AppData: Codable, Sendable {
     public var program: ActiveProgram?
     /// The workout started from today's program day; finishing it moves the program on by one.
     public var programWorkoutId: Int64?
+    /// Deletions to pass on through the backup ("w:<startedAt>", "b:<metric>:<takenAt>", "r:<id>").
+    public var deleted: Set<String> = []
     public init() {}
 
     enum CodingKeys: String, CodingKey {
         case profile, workouts, feedback, account, signInSkipped, legal, nextId, customExercises, block, goals, pro, routines, body
-        case program, programWorkoutId
+        case program, programWorkoutId, deleted
     }
 
     public init(from decoder: Decoder) throws {
@@ -141,6 +143,7 @@ public struct AppData: Codable, Sendable {
         body = try c.decodeIfPresent([BodyEntry].self, forKey: .body) ?? []
         program = try c.decodeIfPresent(ActiveProgram.self, forKey: .program)
         programWorkoutId = try c.decodeIfPresent(Int64.self, forKey: .programWorkoutId)
+        deleted = try c.decodeIfPresent(Set<String>.self, forKey: .deleted) ?? []
     }
 }
 
@@ -275,6 +278,7 @@ public final class RepWiseStore {
     }
 
     public func deleteBody(_ id: Int64) {
+        if let b = data.body.first(where: { $0.id == id }) { tombstone("b:\(b.metric.rawValue):\(b.takenAt)") }
         data.body.removeAll { $0.id == id }
         save()
     }
@@ -744,6 +748,7 @@ public final class RepWiseStore {
     }
 
     public func deleteWorkout(_ id: Int64) {
+        if let w = workout(id), w.finishedAt != nil { tombstone(BackupMerge.workoutKey(w.startedAt)) }
         data.workouts.removeAll { $0.id == id }
         save()
     }

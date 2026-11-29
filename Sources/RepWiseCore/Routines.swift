@@ -62,7 +62,10 @@ extension RepWiseStore {
         if let i = data.routines.firstIndex(where: { $0.id == r.id && r.id != 0 }) {
             data.routines[i] = clean
         } else {
-            clean.id = newId()
+            // A time-based id, unique across phones (same as Android), so backups can match routines.
+            var id = clock()
+            while data.routines.contains(where: { $0.id == id }) { id += 1 }
+            clean.id = id
             data.routines.append(clean)
         }
         save()
@@ -70,6 +73,7 @@ extension RepWiseStore {
     }
 
     public func deleteRoutine(_ id: Int64) {
+        tombstone(BackupMerge.routineKey(id))
         data.routines.removeAll { $0.id == id }
         save()
     }

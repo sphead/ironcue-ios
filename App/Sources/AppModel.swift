@@ -90,11 +90,41 @@ final class AppModel {
     private(set) var restTotal: TimeInterval = 90
 
     var exercises: [ExerciseInfo] { store.exercises }
+
+    /// Automatic backup to your Ironcue account (while signed in).
+    let backup = BackupManager()
+
+    // MARK: backup and terms on the account
+
+    func backupSnapshot() -> Backup { store.backupSnapshot(forUpload: true) }
+
+    /// Brings in a backup (another phone, or this one before a reinstall). Returns how many workouts were added.
+    func mergeBackup(_ b: Backup) -> Int {
+        let n = store.mergeBackup(b)
+        refresh()
+        return n
+    }
+
+    /// Signed in, backup on, and the first look for a backup hasn't finished: hold the setup questions briefly.
+    var lookingForBackup: Bool { account != nil && SessionKeychain.token != nil && backup.enabled && !backup.checked }
+
+    /// Saves the terms acceptance on the account (once per version), so a reinstall doesn't ask again.
+    func syncTerms() {
+        guard account != nil, let t = SessionKeychain.token, legal.termsAccepted,
+              UserDefaults.standard.string(forKey: "termsSyncedVersion") != LegalText.version else { return }
+        Task {
+            if case .ok = await IroncueAPI.acceptTerms(t, version: LegalText.version) {
+                UserDefaults.standard.set(LegalText.version, forKey: "termsSyncedVersion")
+            }
+        }
+    }
     var useLbs: Bool { profile?.useLbs == true }
 
     init(store: RepWiseStore = RepWiseStore(fileURL: RepWiseStore.defaultURL())) {
         self.store = store
+        backup.model = self
         refresh()
+        syncTerms()
     }
 
     func exercise(_ id: Int64) -> ExerciseInfo? { store.exercise(id) }
@@ -119,6 +149,7 @@ final class AppModel {
         streak = store.streak()
         recap = store.monthlyRecap()
         replan()
+        backup.changed()
     }
 
     private func replan() {
@@ -203,6 +234,16 @@ final class AppModel {
             case .ok(let s):
                 self.serverSignInProblem = nil
                 await partner.didSignIn(token: s.token, userId: s.userId)
+                if s.termsVersion == LegalText.version {
+                    // Accepted on this account before (another phone or an earlier install): don't ask again.
+                    UserDefaults.standard.set(LegalText.version, forKey: "termsSyncedVersion")
+                    if !self.legal.termsAccepted { self.acceptTerms() }
+                } else {
+                    UserDefaults.standard.removeObject(forKey: "termsSyncedVersion")
+                    self.syncTerms()
+                }
+                self.backup.reset()
+                self.backup.syncSoon()   // restores a previous backup on a new or reinstalled phone
                 self.refreshServerPro()
             case .rejected(let code):
                 self.serverSignInProblem = tr("The Ironcue server didn't accept the sign-in (code {0}). Sign out and try again.", String(code))
@@ -223,7 +264,8 @@ final class AppModel {
         }
         await partner?.reset()
         UserDefaults.standard.removeObject(forKey: "serverProUntil")
-        await MainActor.run { serverPro = false; deleteAllData() }
+        UserDefaults.standard.removeObject(forKey: "termsSyncedVersion")
+        await MainActor.run { backup.reset(); serverPro = false; deleteAllData() }
         return nil
     }
 
@@ -252,17 +294,20 @@ final class AppModel {
     }
     func skipSignIn() { store.skipSignIn(); refresh() }
     func signOut() {
-        store.signOut()
-        refresh()
-        guard let partner else { return }
+        guard let partner else { store.signOut(); refresh(); return }
         Task {
+            await backup.sync()   // last backup before signing out
+            backup.reset()
+            UserDefaults.standard.removeObject(forKey: "termsSyncedVersion")
+            store.signOut()
+            refresh()
             if let t = SessionKeychain.token { _ = await IroncueAPI.signOut(t) }
             await partner.reset()
         }
         UserDefaults.standard.removeObject(forKey: "serverProUntil")
         serverPro = false
     }
-    func acceptTerms() { store.acceptTerms(); refresh() }
+    func acceptTerms() { store.acceptTerms(); refresh(); syncTerms() }
     func completeHealthCheck(clearanceAdvised: Bool) { store.completeHealthCheck(clearanceAdvised: clearanceAdvised); refresh() }
     func retakeHealthCheck() { store.resetHealthCheck(); refresh() }
 
