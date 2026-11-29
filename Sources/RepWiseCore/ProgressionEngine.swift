@@ -104,14 +104,29 @@ public enum ProgressionEngine {
             let f = d.muscles.map { freshness($0, lastTrained, now) }
             return f.reduce(0, +) / Double(f.count)
         }
-        let day = options.forcedDay ?? dayOptions(profile.daysPerWeek).max { avgFresh($0) < avgFresh($1) }!
+        let program = options.programDay
+        let day = program?.day.dayType ?? options.forcedDay ?? dayOptions(profile.daysPerWeek).max { avgFresh($0) < avgFresh($1) }!
         let readiness = roundToInt(avgFresh(day) * 100)
 
         // ---- exercise selection (equipment + areas to avoid today)
         let equipmentOk = exercises.filter { profile.equipment.allows($0.equipType) }
         let available = equipmentOk.filter { !SessionPlanner.loadsAvoided($0, avoid) }
         var picks: [(ExerciseInfo, Bool)] = [] // exercise, isPrimary
-        for m in day.muscles {
+        var slotFor: [Int64: ProgramSlot] = [:]
+        if let program {
+            for slot in program.slots {
+                let taken = Set(picks.map { $0.0.id })
+                let free = available.filter { !taken.contains($0.id) }
+                var ex = slot.names.lazy.compactMap { n in free.first { $0.name == n } }.first
+                if ex == nil, let pat = ExerciseCatalog.byName[slot.names[0]]?.pattern {
+                    let same = free.filter { $0.pattern == pat }
+                    if !same.isEmpty { ex = pickPrimary(same, history) }
+                }
+                guard let ex else { continue }
+                picks.append((ex, slot.primary))
+                slotFor[ex.id] = slot
+            }
+        } else { for m in day.muscles {
             if picks.count >= maxExercises { break }
             let taken = Set(picks.map { $0.0.id })
             let candidates = available.filter { $0.muscle == m && !taken.contains($0.id) }
@@ -123,11 +138,12 @@ public enum ProgressionEngine {
                let acc = pickAccessory(candidates.filter { $0.id != first.id }, history) {
                 picks.append((acc, false))
             }
-        }
+        } }
 
         // ---- user swaps ("equipment taken" / preference)
         let chosen: [(ExerciseInfo, Bool, ExerciseInfo?)] = picks.map { ex, primary in
             if let toId = options.swaps[ex.id], let to = available.first(where: { $0.id == toId }) {
+                if let slot = slotFor[ex.id] { slotFor[to.id] = slot }
                 return (to, primary, ex)
             }
             return (ex, primary, nil)
@@ -137,7 +153,8 @@ public enum ProgressionEngine {
         let target = weeklyTarget(profile.goal)
         var bumped = Set<Muscle>()
         var items: [PlannedExercise] = chosen.map { ex, primary, swappedFrom in
-            let sch = scheme(profile.goal, profile.experience, compound: ex.isCompound)
+            let sch = slotFor[ex.id].map { Scheme($0.repMin, $0.repMax, $0.sets, $0.rir) }
+                ?? scheme(profile.goal, profile.experience, compound: ex.isCompound)
             let exHistory = history[ex.id] ?? []
             var planned: PlannedExercise
             if let from = swappedFrom, exHistory.isEmpty {
@@ -150,7 +167,7 @@ public enum ProgressionEngine {
             planned.details = explain(ex, sch, exHistory, personal[ex.id])
 
             let done = weeklySets[ex.muscle] ?? 0
-            if hasAnyHistory && !bumped.contains(ex.muscle) && done < target / 2 && !planned.sets.isEmpty {
+            if program == nil && hasAnyHistory && !bumped.contains(ex.muscle) && done < target / 2 && !planned.sets.isEmpty {
                 bumped.insert(ex.muscle)
                 planned.sets.append(planned.sets.last!)
                 planned.reason += tr(" {0} volume is low this week ({1} hard sets vs ~{2}) → +1 set.", ex.muscle.label, done, target)
@@ -260,6 +277,21 @@ public enum ProgressionEngine {
             notes.append(Programs.note(blk))
         }
 
+        // ---- program lighter week: same as a block's lighter week
+        if program?.deload == true && !options.feelingOff {
+            items = items.map { p in
+                var q = p
+                let step = stepOf(p.exercise)
+                q.sets = Array(p.sets.prefix(max(2, p.sets.count - 1))).map { s in
+                    var t = s
+                    if let w = s.weightKg, w > 0 { t.weightKg = max(step, roundTo(w * 0.9, step)) }
+                    return t
+                }
+                return q
+            }
+            notes.append(tr("Lighter week: about 10% lighter and one set fewer, so you recover and come back stronger."))
+        }
+
         // ---- areas to avoid today: no scores, no history, no diagnosis; just skip and point to a professional
         if !avoid.isEmpty {
             let areas = Joint.allCases.filter { avoid.contains($0) }.map { $0.label.lowercased() }.joined(separator: tr(" and "))
@@ -288,6 +320,8 @@ public enum ProgressionEngine {
             firstNote = options.starting != nil
                 ? tr("First session: weights are estimated from people with your build and experience, set light on purpose. Ironcue calibrates from what you log.")
                 : tr("First session: choose weights that leave 2–3 reps in the tank. Ironcue calibrates from what you log.")
+        } else if let program {
+            firstNote = programNote(program)
         } else {
             firstNote = options.syncedWith.map { tr("{0} day for you and {1}: your programs are synced. Weights are your own.", day.label, $0) }
                 ?? tr("{0} day picked because those muscles are the most recovered ({1}% fresh).", day.label, readiness)
@@ -298,7 +332,16 @@ public enum ProgressionEngine {
         }
         if hasAnyHistory && readiness < 60 { notes.append(tr("Recovery is still low. Consider a lighter session or a rest day.")) }
         if items.isEmpty { notes.append(tr("No exercises fit your equipment and the areas you're avoiding today. Consider a rest day.")) }
-        return WorkoutPlan(day: day, readinessPct: readiness, items: items, notes: notes, estimatedMinutes: minutes)
+        if !hasAnyHistory, let program { notes.insert(programNote(program), at: 1) }
+        return WorkoutPlan(day: day, readinessPct: readiness, items: items, notes: notes, estimatedMinutes: minutes, program: program)
+    }
+
+    /// "Push Pull Legs, week 3 of 12: Pull. The program sets the exercises; I set your weights."
+    public static func programNote(_ p: ProgramDayPlan) -> String {
+        let at = p.weeks.map { tr("{0}, week {1} of {2}: {3}.", p.programName, p.week, $0, p.day.title) }
+            ?? tr("{0}: {1}.", p.programName, p.day.title)
+        let phase = p.phaseName.map { " \($0)." } ?? ""
+        return at + phase + tr(" The program sets the exercises; I set your weights.")
     }
 
     /// Prescription for an exercise you've never done, converted from the one it replaces.

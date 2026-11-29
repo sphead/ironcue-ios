@@ -17,6 +17,14 @@ struct SessionChoices: Equatable {
 
 private let restNotificationId = "ironcue.rest"
 
+struct ProgramView {
+    let program: TrainingProgram
+    let active: ActiveProgram
+    let progress: ProgramProgress
+    /// A Pro program while Pro is off: kept, but the coach picks your days until you're Pro again.
+    let locked: Bool
+}
+
 struct ChatLine: Identifiable, Equatable {
     let id = UUID()
     let fromUser: Bool
@@ -115,6 +123,7 @@ final class AppModel {
 
     private func replan() {
         var options = choices.options
+        options.programDay = store.programDayToday(pro: pro)
         if let today = syncedToday() {
             options.forcedDay = today.day
             options.syncedWith = partnerSync?.name
@@ -488,6 +497,19 @@ final class AppModel {
     @discardableResult func addSampleWorkouts() -> Int { let n = store.addSampleWorkouts(); refresh(); return n }
     func removeSampleWorkouts() { store.removeSampleWorkouts(); refresh() }
     func startBlock(weeks: Int) { store.startBlock(weeks: weeks); refresh() }
+
+    // MARK: Ironcue programs
+
+    /// The program you follow and where you are in it.
+    var programView: ProgramView? {
+        guard let a = store.data.program, let p = ProgramCatalog.byId(a.id) else { return nil }
+        return ProgramView(program: p, active: a, progress: ProgramCatalog.progress(p, a), locked: !ProgramCatalog.canUse(p, pro: pro))
+    }
+    /// Starts (or switches to) a program; false when Pro is needed.
+    @discardableResult func startProgram(_ p: TrainingProgram, daysPerWeek: Int) -> Bool {
+        let ok = store.startProgram(p, daysPerWeek: daysPerWeek, pro: pro); refresh(); return ok
+    }
+    func stopProgram() { store.stopProgram(); refresh() }
     func endBlock() { store.endBlock(); refresh() }
     /// target is in the unit the user sees.
     func addGoal(exerciseId: Int64, targetDisplay: Double, deadline: Date) {

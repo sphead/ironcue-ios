@@ -113,10 +113,15 @@ public struct AppData: Codable, Sendable {
     public var routines: [Routine] = []
     /// Body weight and measurements log.
     public var body: [BodyEntry] = []
+    /// The Ironcue program you follow (nil = the coach picks each day).
+    public var program: ActiveProgram?
+    /// The workout started from today's program day; finishing it moves the program on by one.
+    public var programWorkoutId: Int64?
     public init() {}
 
     enum CodingKeys: String, CodingKey {
         case profile, workouts, feedback, account, signInSkipped, legal, nextId, customExercises, block, goals, pro, routines, body
+        case program, programWorkoutId
     }
 
     public init(from decoder: Decoder) throws {
@@ -134,6 +139,8 @@ public struct AppData: Codable, Sendable {
         pro = try c.decodeIfPresent(Bool.self, forKey: .pro) ?? false
         routines = try c.decodeIfPresent([Routine].self, forKey: .routines) ?? []
         body = try c.decodeIfPresent([BodyEntry].self, forKey: .body) ?? []
+        program = try c.decodeIfPresent(ActiveProgram.self, forKey: .program)
+        programWorkoutId = try c.decodeIfPresent(Int64.self, forKey: .programWorkoutId)
     }
 }
 
@@ -351,7 +358,7 @@ public final class RepWiseStore {
         var o = options
         o.minutes = profile.sessionMinutes
         o.starting = startingEstimates
-        o.block = data.pro ? blockStatus : nil
+        o.block = data.pro && o.programDay == nil ? blockStatus : nil
         return ProgressionEngine.generate(profile: profile.coach, exercises: exercises, history: h,
                                           personal: personal, options: o, now: clock())
     }
@@ -395,12 +402,13 @@ public final class RepWiseStore {
     @discardableResult
     public func startFromPlan(_ plan: WorkoutPlan) -> Int64 {
         if let active = activeWorkout { return active.id }
-        var w = Workout(id: newId(), title: "\(plan.day.label) day", startedAt: clock())
+        var w = Workout(id: newId(), title: plan.title, startedAt: clock())
         for (order, item) in plan.items.enumerated() {
             for (i, s) in item.sets.enumerated() { w.sets.append(entity(item.exercise.id, order, i, s, item.supersetGroup)) }
             w.notes[item.exercise.id] = item.reason
         }
         data.workouts.append(w)
+        data.programWorkoutId = plan.program != nil ? w.id : nil
         save()
         return w.id
     }
@@ -508,12 +516,15 @@ public final class RepWiseStore {
     public func finishWorkout() -> Celebration? {
         guard let id = activeWorkout?.id, let i = data.workouts.firstIndex(where: { $0.id == id }) else { return nil }
         let before = completedSets
+        let fromProgram = data.programWorkoutId == id
+        if fromProgram { data.programWorkoutId = nil }
         data.workouts[i].sets.removeAll { !$0.completed }
         if data.workouts[i].sets.isEmpty {
             data.workouts.remove(at: i)
             save()
             return nil
         }
+        if fromProgram, let p = data.program { data.program = ProgramCatalog.advance(p) }
         let now = clock()
         data.workouts[i].finishedAt = now
         save()
@@ -637,6 +648,28 @@ public final class RepWiseStore {
 
     public func endBlock() { data.block = nil; save() }
 
+    // MARK: Ironcue programs
+
+    /// Today's program workout, or nil when the coach picks (no program, a Pro program without Pro, or finished).
+    public func programDayToday(pro: Bool) -> ProgramDayPlan? {
+        guard let a = data.program, let p = ProgramCatalog.byId(a.id), ProgramCatalog.canUse(p, pro: pro),
+              !ProgramCatalog.progress(p, a).finished else { return nil }
+        return ProgramCatalog.dayPlan(p, a, experience: data.profile?.experience ?? .intermediate)
+    }
+
+    /// Starts (or switches to) a program. Your history and weights carry over. Returns false when Pro is needed.
+    @discardableResult
+    public func startProgram(_ program: TrainingProgram, daysPerWeek: Int, pro: Bool) -> Bool {
+        guard ProgramCatalog.canUse(program, pro: pro) else { return false }
+        data.block = nil
+        data.program = ProgramCatalog.start(program, daysPerWeek: daysPerWeek, now: clock())
+        data.programWorkoutId = nil
+        save()
+        return true
+    }
+
+    public func stopProgram() { data.program = nil; data.programWorkoutId = nil; save() }
+
     public var blockStatus: BlockStatus? { data.block.flatMap { Programs.status($0, clock()) } }
 
     public func addGoal(exerciseId: Int64, targetKg: Double, deadline: Int64) {
@@ -715,5 +748,10 @@ public final class RepWiseStore {
         save()
     }
 
-    public func discardActiveWorkout() { if let id = activeWorkout?.id { deleteWorkout(id) } }
+    public func discardActiveWorkout() {
+        if let id = activeWorkout?.id {
+            if data.programWorkoutId == id { data.programWorkoutId = nil }
+            deleteWorkout(id)
+        }
+    }
 }

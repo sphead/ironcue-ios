@@ -13,6 +13,7 @@ struct CoachView: View {
     @State private var showAccount = false
     @State private var showAsk = false
     @State private var showPro = false
+    @State private var showPrograms = false
     @State private var editingRoutine: Routine?
 
     private var editable: Bool { model.active == nil }
@@ -44,6 +45,7 @@ struct CoachView: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: $showAccount) { AccountView() }
             .navigationDestination(isPresented: $showPro) { ProView() }
+            .navigationDestination(isPresented: $showPrograms) { ProgramsView() }
         }
         .sheet(isPresented: $showAsk) { AskCoachSheet() }
         .sheet(item: $editingRoutine) { RoutineEditor(initial: $0) }
@@ -99,6 +101,9 @@ struct CoachView: View {
             if model.active == nil { model.startPlannedWorkout() }
             goToWorkout()
         }
+        if model.active == nil {
+            ProgramCoachCard(view: model.programView) { showPrograms = true }
+        }
         if askReminders && model.active == nil {
             ReminderInviteCard(daysPerWeek: model.profile?.daysPerWeek) { askReminders = false }
         }
@@ -152,6 +157,10 @@ struct CoachView: View {
         } else {
             time = tr("It takes about {0} minutes.", p.estimatedMinutes)
         }
+        if let pr = p.program {
+            let at = pr.weeks.map { tr("Week {0} of {1} of {2}.", pr.week, $0, pr.programName) } ?? "\(pr.programName)."
+            return tr("{0} {1} Today is {2}. {3}", hello, at, pr.day.title, time)
+        }
         let day = p.day.label.lowercased()
         let firstSessionNotes = [
             tr("First session: weights are estimated from people with your build and experience, set light on purpose. Ironcue calibrates from what you log."),
@@ -170,7 +179,7 @@ struct CoachView: View {
 
     @ViewBuilder private var programs: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(tr("YOUR PROGRAMS")).font(Typo.caps).foregroundStyle(Brand.muted).padding(.top, 8)
+            Text(tr("YOUR OWN ROUTINES")).font(Typo.caps).foregroundStyle(Brand.muted).padding(.top, 8)
             if model.routines.isEmpty {
                 Text(tr("Build your own routine. The coach fills in the weights from your history and adjusts them as you get stronger."))
                     .font(Typo.small).foregroundStyle(Brand.muted)

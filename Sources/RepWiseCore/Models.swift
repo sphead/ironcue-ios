@@ -272,12 +272,15 @@ public struct SessionOptions: Sendable {
     public var forcedDay: DayType?
     /// Partner's name, for the coach note.
     public var syncedWith: String?
+    /// Today's workout from the Ironcue program you follow (overrides the coach's own day and exercise choice).
+    public var programDay: ProgramDayPlan?
 
     public init(
         minutes: Int? = nil, feelingOff: Bool = false, avoid: Set<Joint> = [], swaps: [Int64: Int64] = [:],
         loadAdjust: [Int64: Int] = [:], starting: StartingEstimates? = nil, block: BlockStatus? = nil,
-        forcedDay: DayType? = nil, syncedWith: String? = nil
+        forcedDay: DayType? = nil, syncedWith: String? = nil, programDay: ProgramDayPlan? = nil
     ) {
+        self.programDay = programDay
         self.block = block
         self.forcedDay = forcedDay
         self.syncedWith = syncedWith
@@ -374,4 +377,9 @@ public struct WorkoutPlan: Sendable {
     public var items: [PlannedExercise]
     public var notes: [String]
     public var estimatedMinutes: Int
+    /// Set when today's workout comes from an Ironcue program.
+    public var program: ProgramDayPlan? = nil
+
+    /// "Push day", or the program day's own name ("Upper A").
+    public var title: String { program?.day.title ?? tr("{0} day", day.label) }
 }

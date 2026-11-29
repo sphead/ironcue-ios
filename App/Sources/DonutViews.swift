@@ -134,7 +134,7 @@ struct TodayHero: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(inProgress ? tr("IN PROGRESS") : tr("TODAY · ABOUT {0} MIN", plan.estimatedMinutes))
                         .font(Typo.caps).foregroundStyle(Color(hex: 0xC9DAFF))
-                    Text(plan.items.isEmpty ? tr("Rest day") : tr("{0} day", plan.day.label))
+                    Text(plan.items.isEmpty ? tr("Rest day") : plan.title)
                         .font(Typo.jakarta(24, .heavy)).foregroundStyle(.white)
                     HStack(spacing: 6) {
                         ForEach(Array(plan.day.muscles.prefix(3)), id: \.self) { m in

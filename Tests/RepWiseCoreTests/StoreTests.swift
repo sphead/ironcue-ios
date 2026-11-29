@@ -85,6 +85,38 @@ final class StoreTests: EngineTestCase {
         XCTAssertEqual(1, s.stats().totalWorkouts)
     }
 
+    func testProgramAdvancesOnlyWhenItsWorkoutIsFinished() {
+        let s = makeStore()
+        onboard(s)
+        let ul = ProgramCatalog.byId("upper_lower_12")!
+        XCTAssertFalse(s.startProgram(ul, daysPerWeek: 4, pro: false))
+        let ppl = ProgramCatalog.byId("push_pull_legs")!
+        XCTAssertTrue(s.startProgram(ppl, daysPerWeek: 3, pro: false))
+        var o = SessionOptions(); o.programDay = s.programDayToday(pro: false)
+        let plan = s.generatePlan(o)!
+        XCTAssertEqual("Push", plan.title)
+        s.startFromPlan(plan)
+        XCTAssertEqual("Push", s.activeWorkout?.title)
+        // Discarded: no progress
+        s.discardActiveWorkout()
+        XCTAssertEqual(0, s.data.program?.completed)
+        s.startFromPlan(plan)
+        var set = s.activeWorkout!.sets[0]
+        set.weightKg = 40; set.reps = 8; set.completed = true
+        s.updateSet(set)
+        s.finishWorkout()
+        XCTAssertEqual(1, s.data.program?.completed)
+        XCTAssertEqual("Pull", s.programDayToday(pro: false)?.day.englishTitle)
+        // A free workout doesn't count
+        now += day
+        s.startEmpty(); s.addExercise(s.exercises[0].id)
+        var e = s.activeWorkout!.sets[0]; e.weightKg = 20; e.reps = 10; e.completed = true; s.updateSet(e)
+        s.finishWorkout()
+        XCTAssertEqual(1, makeStore().data.program?.completed)
+        s.stopProgram()
+        XCTAssertNil(s.programDayToday(pro: true))
+    }
+
     func testChangingSessionMinutesChangesPlan() {
         let s = makeStore()
         onboard(s)
