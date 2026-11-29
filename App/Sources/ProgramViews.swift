@@ -191,6 +191,9 @@ struct ProgramCoachCard: View {
                         if pr.weeks != nil {
                             ProgressView(value: pr.fraction).tint(c.ink).padding(.top, 4)
                         }
+                        if !v.locked && !pr.finished {
+                            WeekDots(done: pr.dayInWeek - 1, total: pr.daysPerWeek, ink: c.ink).padding(.top, 4)
+                        }
                     }
                     Spacer(minLength: 0)
                     ProgramArtwork(art: v.program.art).frame(width: 84)
@@ -228,11 +231,129 @@ struct ProgramCoachCard: View {
     }
 }
 
+/// This week's program workouts: ✓ done, filled = next, ring = still to come.
+struct WeekDots: View {
+    let done: Int
+    let total: Int
+    let ink: Color
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(tr("This week")).font(Typo.caps).foregroundStyle(ink)
+            ForEach(0..<min(max(total, 1), 7), id: \.self) { i in
+                if i < done {
+                    Circle().fill(ink).frame(width: 18, height: 18)
+                        .overlay(Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(.white))
+                } else if i == done {
+                    Circle().fill(ink.opacity(0.35)).frame(width: 18, height: 18)
+                } else {
+                    Circle().stroke(ink.opacity(0.5), lineWidth: 1.5).frame(width: 18, height: 18)
+                }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tr("{0} of {1} this week", max(done, 0), total))
+    }
+}
+
 // MARK: - Programs screen
+
+/// The Programs tab: Ironcue programs, or your own routines and training block.
+struct ProgramsTab: View {
+    @Environment(AppModel.self) private var model
+    let onStarted: () -> Void
+    @State private var mine = false
+    @State private var showPro = false
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                Picker("", selection: $mine) {
+                    Text(tr("Ironcue programs")).tag(false)
+                    Text(tr("My routines")).tag(true)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 16).padding(.vertical, 8)
+                if mine {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 10) {
+                            RoutinesSection(onStarted: onStarted, openPro: { showPro = true })
+                            Text(tr("TRAINING BLOCK")).font(Typo.caps).foregroundStyle(Brand.muted).padding(.top, 12)
+                            if model.pro {
+                                ProgramCard()
+                            } else {
+                                LockedCard(title: tr("Training blocks"), blurb: tr("4–8 week blocks: build, a lighter week, then a test week.")) { showPro = true }
+                            }
+                        }
+                        .padding(16)
+                    }
+                    .background(Brand.page)
+                } else {
+                    ProgramsView(onStarted: onStarted)
+                }
+            }
+            .background(Brand.page)
+            .navigationTitle(tr("Programs"))
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(isPresented: $showPro) { ProView() }
+        }
+    }
+}
+
+/// Your own routines (free; the coach fills in and adjusts the weights).
+struct RoutinesSection: View {
+    @Environment(AppModel.self) private var model
+    let onStarted: () -> Void
+    let openPro: () -> Void
+    @State private var editingRoutine: Routine?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if model.routines.isEmpty {
+                Text(tr("Build your own routine. The coach fills in the weights from your history and adjusts them as you get stronger."))
+                    .font(Typo.small).foregroundStyle(Brand.muted)
+            }
+            ForEach(model.routines) { r in
+                HStack(spacing: 10) {
+                    Button { editingRoutine = r } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(r.name).font(Typo.label).foregroundStyle(Brand.ink)
+                            Text(tr("{0} exercises · tap to edit", r.items.count)).font(Typo.small).foregroundStyle(Brand.muted)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    Button(tr("Start")) { model.startRoutine(r); onStarted() }
+                        .font(Typo.label)
+                        .buttonStyle(.borderedProminent)
+                        .disabled(model.active != nil)
+                }
+                .padding(14)
+                .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+            }
+            if Routine.canCreate(count: model.routines.count, pro: model.pro) {
+                Button { editingRoutine = Routine() } label: {
+                    Label(model.pro ? tr("New routine") : tr("New routine ({0} of {1} used)", model.routines.count, Routine.freeLimit), systemImage: "plus").font(Typo.label)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.blueBorder, style: StrokeStyle(lineWidth: 1, dash: [5])))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Brand.blue)
+            } else {
+                LockedCard(title: tr("Unlimited routines"),
+                           blurb: tr("Free accounts can keep {0} routines. Go Pro to build as many as you like.", Routine.freeLimit), onUnlock: openPro)
+            }
+        }
+        .sheet(item: $editingRoutine) { RoutineEditor(initial: $0) }
+    }
+}
 
 struct ProgramsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    var onStarted: (() -> Void)? = nil
     @State private var open: ProgramPick?
     @State private var quiz = false
     @State private var confirmStop = false
@@ -278,7 +399,7 @@ struct ProgramsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(isPresented: $showPro) { ProView() }
         .sheet(item: $open) { pick in
-            ProgramDetailSheet(pick: pick, onStarted: { open = nil; dismiss() }, onOpenPro: { open = nil; showPro = true })
+            ProgramDetailSheet(pick: pick, onStarted: { open = nil; if let onStarted { onStarted() } else { dismiss() } }, onOpenPro: { open = nil; showPro = true })
         }
         .sheet(isPresented: $quiz) {
             QuizSheet(experience: model.profile?.experience ?? .intermediate,

@@ -76,6 +76,7 @@ final class PartnerModel {
 
     func refresh() async {
         guard let t = token else { signedIn = false; return }
+        lastLoad = Date()
         signedIn = true
         if myId == nil, case .ok(let id) = await IroncueAPI.me(t) { myId = id; SessionKeychain.userId = id }
         switch await IroncueAPI.crew(t) {
@@ -100,15 +101,36 @@ final class PartnerModel {
         }
     }
 
-    /// While the app is open: look for a new crew session every 30 s.
+    @ObservationIgnored private var lastLoad = Date.distantPast
+    @ObservationIgnored private var focused = false
+
+    /// On app resume: skip the server calls if we loaded less than a minute ago.
+    func refreshIfStale() async {
+        guard Date().timeIntervalSince(lastLoad) > 60 else { return }
+        await refresh()
+    }
+
+    /// The Together tab is on screen: check for sessions every 30 s instead of every 2 min.
+    func setFocused(_ on: Bool) {
+        let was = focused
+        focused = on
+        if on && !was {
+            Task { await refreshIfStale() }
+            if poller != nil { stopPolling(); startPolling() }
+        }
+    }
+
+    /// While the app is open: look for a new crew session (30 s on the Together tab, 2 min elsewhere,
+    /// never while connected to a live session — the socket already pushes updates).
     func startPolling() {
         guard poller == nil, token != nil else { return }
         poller = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(self?.focused == true ? 30 : 120))
             while !Task.isCancelled {
-                if let self, self.crew != nil, let t = self.token, case .ok(let cur) = await IroncueAPI.currentLive(t) {
+                if let self, self.crew != nil, self.live == nil, let t = self.token, case .ok(let cur) = await IroncueAPI.currentLive(t) {
                     self.liveAvailable = cur
                 }
-                try? await Task.sleep(for: .seconds(30))
+                try? await Task.sleep(for: .seconds(self?.focused == true ? 30 : 120))
             }
         }
     }

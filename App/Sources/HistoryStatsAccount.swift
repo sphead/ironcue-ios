@@ -18,7 +18,7 @@ struct HistoryView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        Group {
             Group {
                 if model.history.isEmpty {
                     ContentUnavailableView(tr("Your history"), systemImage: "clock.arrow.circlepath",
@@ -51,7 +51,6 @@ struct HistoryView: View {
                     }
                 }
             }
-            .navigationTitle(tr("Your history"))
             .alert(tr("Delete workout?"), isPresented: Binding(get: { toDelete != nil }, set: { if !$0 { toDelete = nil } })) {
                 Button(tr("Cancel"), role: .cancel) { toDelete = nil }
                 Button(tr("Delete"), role: .destructive) {
@@ -170,7 +169,7 @@ struct HistoryCalendarView: View {
 }
 
 enum ProgressTab: CaseIterable {
-    case overview, strength, muscles, body, goals
+    case overview, strength, muscles, body, goals, badges
     var title: String {
         switch self {
         case .overview: return tr("Overview")
@@ -178,6 +177,7 @@ enum ProgressTab: CaseIterable {
         case .muscles: return tr("Muscles")
         case .body: return tr("Body")
         case .goals: return tr("Goals")
+        case .badges: return tr("Badges")
         }
     }
 }
@@ -194,7 +194,7 @@ struct StatsView: View {
 
     var body: some View {
         let s = model.stats
-        NavigationStack {
+        Group {
             VStack(spacing: 0) {
                 // Five short tabs instead of one long page.
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -217,6 +217,7 @@ struct StatsView: View {
                     VStack(alignment: .leading, spacing: 14) {
                         switch tab {
                         case .overview:
+                            if s.totalWorkouts > 0, let r = model.recap { HighlightsCard(r: r) }
                             HStack(spacing: 10) {
                                 tile(tr("Workouts"), "\(s.totalWorkouts)")
                                 tile(tr("This week"), "\(s.workoutsThisWeek)")
@@ -224,7 +225,9 @@ struct StatsView: View {
                             }
                             if let st = model.streak { StreakCard(s: st) }
                             if let r = s.review { review(r) }
-                            TrophiesCard()
+                            Button { tab = .badges } label: { TrophiesCardLabel() }.buttonStyle(.plain)
+                        case .badges:
+                            TrophiesContent()
                         case .strength:
                             trend(s)
                             if model.pro {
@@ -240,14 +243,13 @@ struct StatsView: View {
                             BodyCard()
                         case .goals:
                             if model.pro {
-                                ProgramCard()
                                 GoalsCard()
                                 if let r = model.recap { RecapCard(r: r) }
                             } else {
                                 if let t = ProTeasers.forecast(s) {
                                     LockedCard(title: tr("Plateau forecast"), blurb: t) { showPro = true }
                                 }
-                                LockedCard(title: tr("Training blocks and goals"), blurb: tr("4–8 week blocks and \"Bench 100 kg by June\" tracking.")) { showPro = true }
+                                LockedCard(title: tr("Strength goals"), blurb: tr("\"Bench 100 kg by June\" tracking.")) { showPro = true }
                                 LockedCard(title: tr("Monthly recap"),
                                            blurb: ProTeasers.recap(model.recap, month: monthName()) ?? tr("Your month in numbers: volume, records, biggest gains.")) { showPro = true }
                             }
@@ -257,7 +259,6 @@ struct StatsView: View {
                 }
             }
             .background(Brand.page)
-            .navigationTitle(tr("Your progress"))
             .navigationDestination(isPresented: $showPro) { ProView() }
         }
     }
@@ -560,6 +561,18 @@ struct AccountView: View {
             }
 
             Section(tr("Training")) {
+                if let p = model.profile {
+                    NavigationLink {
+                        ProfileForm(isOnboarding: false, initial: p)
+                    } label: {
+                        row(tr("Training settings"), tr("Goal, experience, days, equipment, about you"))
+                    }
+                }
+                NavigationLink { PlateCalculatorView() } label: { row(tr("Plate calculator"), tr("Your bar and plates")) }
+                NavigationLink { ProView() } label: { row(tr("Ironcue Pro"), tr("Programs, training blocks, goals, ask the coach, forecasts")) }
+            }
+
+            Section(tr("App")) {
                 HStack {
                     Text(tr("Weight units"))
                     Spacer()
@@ -578,33 +591,18 @@ struct AccountView: View {
                     ForEach(AppLanguage.allCases) { Text($0.label).tag($0.rawValue) }
                 }
                 .pickerStyle(.menu)
-                if let p = model.profile {
-                    NavigationLink {
-                        ProfileForm(isOnboarding: false, initial: p)
-                    } label: {
-                        row(tr("Training settings"), tr("Goal, experience, days, equipment, about you"))
-                    }
-                }
-                NavigationLink { PlateCalculatorView() } label: { row(tr("Plate calculator"), tr("Your bar and plates")) }
-                NavigationLink { ProView() } label: { row(tr("Ironcue Pro"), tr("Training blocks, goals, ask the coach, forecasts")) }
+                NotificationSettingsRows()
+                AppleHealthRows()
             }
 
-            Section(tr("Notifications")) { NotificationSettingsRows() }
-
-            Section(tr("Apple Health")) { AppleHealthRows() }
-
-            Section(tr("Backup")) { BackupRows() }
-
             Section(tr("Your data")) {
+                BackupRows()
                 if let url = csvURL {
                     ShareLink(item: url) { row(tr("Export my workouts (CSV)"), tr("Every set you've logged, for Sheets, Excel or Numbers")) }
                 } else {
                     Button { csvURL = model.exportCsvFile() } label: { row(tr("Prepare CSV export"), tr("Every set you've logged, for Sheets, Excel or Numbers")) }
                 }
                 Button { importing = true } label: { row(tr("Import workouts (CSV)"), tr("From another app's export, or an Ironcue export")) }
-            }
-
-            Section(tr("Sign-in")) {
                 if model.account != nil {
                     Button { confirmSignOut = true } label: { row(tr("Sign out"), tr("Your workouts stay on this iPhone")) }
                 } else {
@@ -612,12 +610,9 @@ struct AccountView: View {
                 }
             }
 
-            Section(tr("Help")) {
+            Section(tr("Help, safety and legal")) {
                 Link(destination: URL(string: "https://ironcue.app/support/")!) { row(tr("Help and FAQ"), "ironcue.app/support") }
                 Link(destination: URL(string: "mailto:\(LegalText.contact)?subject=Ironcue")!) { row(tr("Email support"), LegalText.contact) }
-            }
-
-            Section(tr("Safety and legal")) {
                 Button { showSafety = true } label: { row(tr("When to stop"), tr("Warning signs during exercise")) }
                 Button { showHealthCheck = true } label: { row(tr("Retake health check"), tr("Update your answers if your health has changed")) }
                 Button { doc = .terms } label: { row(tr("Terms of Use"), nil) }

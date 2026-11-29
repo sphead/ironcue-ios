@@ -27,6 +27,18 @@ struct ProgramView {
     var trialDaysLeft: Int? = nil
 }
 
+/// Last plan's headline, shown instantly on the next launch while the coach re-plans.
+struct PlanPreview: Codable, Equatable {
+    let title: String
+    let minutes: Int
+    let exercises: [String]
+
+    static func load() -> PlanPreview? {
+        UserDefaults.standard.data(forKey: "planPreview").flatMap { try? JSONDecoder().decode(PlanPreview.self, from: $0) }
+    }
+    func save() { if let d = try? JSONEncoder().encode(self) { UserDefaults.standard.set(d, forKey: "planPreview") } }
+}
+
 struct ChatLine: Identifiable, Equatable {
     let id = UUID()
     let fromUser: Bool
@@ -51,6 +63,8 @@ final class AppModel {
     private(set) var account: Account?
     private(set) var legal = LegalState()
     private(set) var plan: WorkoutPlan?
+    /// Shown on the Today screen until the first plan of this launch is ready.
+    let planPreview: PlanPreview? = PlanPreview.load()
     private(set) var active: Workout?
     private(set) var history: [HistoryItem] = []
     private(set) var stats = StatsState()
@@ -125,13 +139,18 @@ final class AppModel {
     init(store: RepWiseStore = RepWiseStore(fileURL: RepWiseStore.defaultURL())) {
         self.store = store
         backup.model = self
-        refresh()
+        // First frame fast: the light state now, history, stats and today's plan right after.
+        refresh(light: true)
+        Task { @MainActor in
+            await Task.yield()
+            self.refresh()
+        }
         syncTerms()
     }
 
     func exercise(_ id: Int64) -> ExerciseInfo? { store.exercise(id) }
 
-    private func refresh() {
+    private func refresh(light: Bool = false) {
         let d = store.data
         hasSampleWorkouts = store.hasSampleWorkouts
         routines = store.routines
@@ -143,6 +162,8 @@ final class AppModel {
         Units.lbs = d.profile?.useLbs == true
         stage = store.stage()
         active = store.activeWorkout
+        testPro = d.pro
+        if light { return }
         history = store.historyItems()
         stats = store.stats()
         testPro = d.pro
@@ -162,7 +183,12 @@ final class AppModel {
             options.syncedWith = partnerSync?.name
         }
         plan = store.generatePlan(options)
+        if let p = plan, !choices.feelingOff, choices.avoid.isEmpty, choices.swaps.isEmpty {
+            let pv = PlanPreview(title: p.title, minutes: p.estimatedMinutes, exercises: p.items.map(\.exercise.name))
+            if pv != lastSavedPreview { pv.save(); lastSavedPreview = pv }
+        }
     }
+    @ObservationIgnored private var lastSavedPreview: PlanPreview?
 
     // MARK: synced program & fair fight (partner mode)
 

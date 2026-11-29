@@ -4,11 +4,12 @@ import RepWiseCore
 struct WorkoutView: View {
     @Environment(AppModel.self) private var model
     let goToCoach: () -> Void
+    var onFinished: () -> Void = {}
 
     var body: some View {
         Group {
             if let w = model.active {
-                FocusWorkout(workout: w)
+                FocusWorkout(workout: w, onFinished: onFinished)
             } else {
                 NoActiveWorkout(goToCoach: goToCoach)
             }
@@ -48,6 +49,11 @@ private struct Block: Identifiable {
 private struct FocusWorkout: View {
     @Environment(AppModel.self) private var model
     let workout: Workout
+    let onFinished: () -> Void
+
+    /// Short how-to hints show only for the first few workouts.
+    @AppStorage("workoutsSeen") private var workoutsSeen = 0
+    private var tips: Bool { workoutsSeen < 3 }
 
     @State private var focusId: Int64?
     @State private var showPicker = false
@@ -79,17 +85,6 @@ private struct FocusWorkout: View {
             TimelineView(.periodic(from: .now, by: 1)) { context in header(now: context.date) }
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
-                        if let end = model.restEndsAt, end > context.date {
-                            if focusMode {
-                                RestRing(left: end.timeIntervalSince(context.date), total: model.restTotal,
-                                         onAdd: { model.extendRest(30) }, onSkip: { model.skipRest() })
-                            } else {
-                                CompactRest(left: end.timeIntervalSince(context.date),
-                                            onAdd: { model.extendRest(30) }, onSkip: { model.skipRest() })
-                            }
-                        }
-                    }
                     LiveStripView()
                     if focusMode {
                         focusArea
@@ -111,6 +106,13 @@ private struct FocusWorkout: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
+            }
+            // One rest timer, always in the same place: a bar above the tab bar.
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                if let end = model.restEndsAt, end > context.date {
+                    RestBar(left: end.timeIntervalSince(context.date), total: model.restTotal,
+                            onAdd: { model.extendRest(30) }, onSkip: { model.skipRest() })
+                }
             }
             if let b = bar {
                 HStack {
@@ -153,7 +155,7 @@ private struct FocusWorkout: View {
         }
         .alert(tr("Finish workout?"), isPresented: $confirmFinish) {
             Button(tr("Keep going"), role: .cancel) {}
-            Button(tr("Finish")) { model.finishWorkout() }
+            Button(tr("Finish")) { workoutsSeen += 1; model.finishWorkout(); onFinished() }
         } message: {
             let done = sets.filter(\.completed).count
             Text(done == 0 ? tr("No sets are logged yet, so nothing will be saved.")
@@ -183,13 +185,16 @@ private struct FocusWorkout: View {
                     .background(Focus.control, in: RoundedRectangle(cornerRadius: 12))
             }
             .accessibilityLabel(focusMode ? tr("Show as checklist") : tr("Show one set at a time"))
-            Button { showSafety = true } label: {
-                Image(systemName: "cross.case").foregroundStyle(Focus.text)
+            Menu {
+                Button { showSafety = true } label: { Label(tr("When to stop: safety info"), systemImage: "cross.case") }
+                Button { model.toggleUnits() } label: { Label(model.useLbs ? tr("Show weights in kg") : tr("Show weights in lb"), systemImage: "scalemass") }
+                Button(role: .destructive) { confirmDiscard = true } label: { Label(tr("Discard workout"), systemImage: "trash") }
+            } label: {
+                Image(systemName: "ellipsis").foregroundStyle(Focus.text)
                     .frame(width: 44, height: 44)
                     .background(Focus.control, in: RoundedRectangle(cornerRadius: 12))
             }
-            .accessibilityLabel(tr("When to stop"))
-            UnitSwitch(useLbs: model.useLbs, dark: true) { model.toggleUnits() }
+            .accessibilityLabel(tr("More"))
             Button(tr("Finish")) { confirmFinish = true }
                 .font(Typo.label)
                 .foregroundStyle(Focus.onAccent)
@@ -252,7 +257,7 @@ private struct FocusWorkout: View {
             let upcoming = sets.first { !$0.completed }
             VStack(alignment: .leading, spacing: 10) {
                 Text(tr("{0} done", name)).font(Typo.number(30)).foregroundStyle(Focus.done)
-                Text(tr("All sets logged. Tap a set below to change it, or move on when you're ready.")).font(Typo.body).foregroundStyle(Focus.muted)
+                if tips { Text(tr("All sets logged. Tap a set below to change it, or move on when you're ready.")).font(Typo.body).foregroundStyle(Focus.muted) }
                 if let u = upcoming {
                     PrimaryButton(title: tr("Next: {0}", model.exercise(u.exerciseId)?.name ?? "")) {
                         focusId = u.id; finishedOrder = nil
@@ -271,7 +276,7 @@ private struct FocusWorkout: View {
         } else if !sets.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 Text(tr("All sets done")).font(Typo.number(34)).foregroundStyle(Focus.done)
-                Text(tr("Tap Finish to save. Your coach will plan the next session from this.")).font(Typo.body).foregroundStyle(Focus.muted)
+                if tips { Text(tr("Tap Finish to save. Your coach will plan the next session from this.")).font(Typo.body).foregroundStyle(Focus.muted) }
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -311,7 +316,6 @@ private struct FocusWorkout: View {
                     .background(Focus.control, in: RoundedRectangle(cornerRadius: 12))
             }
             Spacer()
-            Button(tr("Discard")) { confirmDiscard = true }.font(Typo.label).foregroundStyle(Focus.muted)
         }
         .padding(.vertical, 8)
     }
@@ -337,6 +341,39 @@ private struct FocusWorkout: View {
 // MARK: - Rest ring
 
 /// A one-line rest timer for the checklist, so the sets stay on screen.
+private struct RestBar: View {
+    let left: TimeInterval
+    let total: TimeInterval
+    let onAdd: () -> Void
+    let onSkip: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Rectangle().fill(Focus.track)
+                    Rectangle().fill(Focus.accent).frame(width: g.size.width * min(max(left / max(total, 1), 0), 1))
+                }
+            }
+            .frame(height: 4)
+            HStack(spacing: 12) {
+                Text(tr("Rest")).font(Typo.label).foregroundStyle(Focus.muted)
+                Text(fmtDuration(Int(left.rounded(.up)))).font(Typo.number(30)).foregroundStyle(Focus.accent).monospacedDigit()
+                Spacer()
+                Button("+30 s", action: onAdd).font(Typo.label).foregroundStyle(Focus.text).frame(minHeight: 44)
+                Button(tr("Skip"), action: onSkip)
+                    .font(Typo.label).foregroundStyle(Focus.bg)
+                    .padding(.horizontal, 16).frame(minHeight: 44)
+                    .background(Focus.text, in: RoundedRectangle(cornerRadius: 12))
+            }
+            .padding(.leading, 20).padding(.trailing, 12).padding(.vertical, 6)
+        }
+        .background(Focus.card)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(tr("Rest, {0} left", fmtDuration(Int(left.rounded(.up)))))
+    }
+}
+
 private struct CompactRest: View {
     let left: TimeInterval
     let onAdd: () -> Void

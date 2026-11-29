@@ -304,20 +304,26 @@ private func mmss(_ s: Int) -> String { String(format: "%d:%02d", s / 60, s % 60
 struct LiveStripView: View {
     @Environment(PartnerModel.self) private var pm
     @State private var openId: String?
+    @State private var expanded = false
 
     var body: some View {
         if pm.live != nil {
             TimelineView(.periodic(from: .now, by: 1)) { ctx in
                 let others = pm.crewLive(now: ctx.date)
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) {
-                        Text(!pm.liveConnected ? tr("Reconnecting…")
-                             : others.isEmpty ? tr("Waiting for {0} to join", pm.crew.map { $0.othersLabel(pm.myId) }.flatMap { $0.isEmpty ? nil : $0 } ?? tr("your crew"))
-                             : tr("Training together"))
-                            .font(Typo.label).foregroundStyle(Focus.text)
-                        Spacer()
-                        Button(tr("Leave")) { pm.leave(end: false) }.font(Typo.small).foregroundStyle(Focus.muted)
+                    Button { withAnimation(.easeOut(duration: 0.2)) { expanded.toggle() } } label: {
+                        HStack(spacing: 8) {
+                            Text(title(others))
+                                .font(Typo.label).foregroundStyle(Focus.text).lineLimit(1)
+                            Spacer()
+                            Image(systemName: expanded ? "chevron.up" : "chevron.down").foregroundStyle(Focus.muted)
+                        }
+                        .frame(minHeight: 32)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(expanded ? tr("Hide training together") : tr("Show training together"))
+                    if expanded {
                     ForEach(others, id: \.progress.userId) { entry in
                         let p = entry.progress
                         Button { openId = p.userId } label: {
@@ -350,6 +356,9 @@ struct LiveStripView: View {
                             .buttonStyle(.plain)
                             .accessibilityLabel(tr("Send {0}", e))
                         }
+                        Spacer(minLength: 0)
+                        Button(tr("Leave")) { pm.leave(end: false) }.font(Typo.small).foregroundStyle(Focus.muted).frame(minHeight: 44)
+                    }
                     }
                 }
                 .padding(14)
@@ -363,6 +372,19 @@ struct LiveStripView: View {
     }
 
     private struct SheetId: Identifiable { let id: String }
+
+    private func title(_ others: [(progress: LiveProgress, online: Bool)]) -> String {
+        if !pm.liveConnected { return tr("Reconnecting…") }
+        if others.isEmpty {
+            return tr("Waiting for {0} to join", pm.crew.map { $0.othersLabel(pm.myId) }.flatMap { $0.isEmpty ? nil : $0 } ?? tr("your crew"))
+        }
+        if expanded { return tr("Training together") }
+        return others.map { e in
+            let p = e.progress
+            let state = p.finished ? tr("finished") : (p.restLeft.map { tr("resting {0}", mmss($0)) } ?? whereText(p))
+            return "\(p.name) · \(state)"
+        }.joined(separator: "  ·  ")
+    }
 }
 
 /// Someone's whole session: every exercise, each set done (weight × reps), and what's left. Updates live.

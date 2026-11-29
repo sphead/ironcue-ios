@@ -55,11 +55,18 @@ private func dayText(_ ms: Int64) -> String {
 // MARK: - Progress tab card + screen
 
 struct TrophiesCard: View {
+    var body: some View {
+        NavigationLink { TrophiesView() } label: { TrophiesCardLabel() }
+            .buttonStyle(.plain)
+    }
+}
+
+struct TrophiesCardLabel: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         let t = model.trophies
-        NavigationLink { TrophiesView() } label: {
+        Group {
             HStack(spacing: 14) {
                 if let latest = t.earned.first {
                     HexMedal(text: latest.def.medal(), tier: latest.def.tier, size: 56)
@@ -76,19 +83,29 @@ struct TrophiesCard: View {
             }
             .padding(16)
             .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
     }
 }
 
 struct TrophiesView: View {
+    var body: some View {
+        ScrollView { TrophiesContent().padding(16) }
+            .background(Brand.page)
+            .navigationTitle(tr("Records and badges"))
+            .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Badges, what's next and best lifts (also the Badges section of Progress).
+struct TrophiesContent: View {
     @Environment(AppModel.self) private var model
     @State private var open: EarnedBadge?
 
     var body: some View {
         let t = model.trophies
         let best = model.bestLifts
-        ScrollView {
+        Group {
             VStack(alignment: .leading, spacing: 12) {
                 Text(tr("BADGES")).font(Typo.caps).foregroundStyle(Brand.muted)
                 if t.earned.isEmpty {
@@ -142,11 +159,7 @@ struct TrophiesView: View {
                     .background(Brand.card, in: RoundedRectangle(cornerRadius: 14))
                 }
             }
-            .padding(16)
         }
-        .background(Brand.page)
-        .navigationTitle(tr("Records and badges"))
-        .navigationBarTitleDisplayMode(.inline)
         .sheet(item: Binding(get: { open.map { BadgeBox(b: $0) } }, set: { open = $0?.b })) { box in
             BadgeSheet(b: box.b)
         }

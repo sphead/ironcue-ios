@@ -3,9 +3,11 @@ import RepWiseCore
 
 private let timeOptions: [Int?] = [nil, 30, 45, 60, 75]
 
+/// The Today tab: what to do today, how to adjust it, and one note from the coach. No chat.
 struct CoachView: View {
     @Environment(AppModel.self) private var model
     let goToWorkout: () -> Void
+    let openPrograms: () -> Void
 
     @State private var showTime = false
     @State private var showAvoid = false
@@ -13,11 +15,11 @@ struct CoachView: View {
     @State private var showAccount = false
     @State private var showAsk = false
     @State private var showPro = false
-    @State private var showPrograms = false
-    @State private var editingRoutine: Routine?
+    @State private var moreNotes = false
 
     private var editable: Bool { model.active == nil }
     private var minutes: Int? { model.profile?.sessionMinutes }
+    private var painNote: String { tr("Pain that is sharp, sudden, spreading or doesn't go away should be checked by a health professional.") }
 
     @State private var askReminders = !Notifier.settings.asked
 
@@ -27,14 +29,13 @@ struct CoachView: View {
                 header
                 if let p = model.plan {
                     ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 10) {
-                            messages(p)
-                            if editable { programs }
-                        }
+                        LazyVStack(alignment: .leading, spacing: 12) { content(p) }
                             .padding(.horizontal, 16)
                             .padding(.vertical, 14)
                     }
-                    if editable { quickReplies.padding(.bottom, 4) }
+                } else if let pv = model.planPreview {
+                    previewHero(pv).padding(16)
+                    Spacer()
                 } else {
                     Spacer()
                     ProgressView()
@@ -45,10 +46,8 @@ struct CoachView: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: $showAccount) { AccountView() }
             .navigationDestination(isPresented: $showPro) { ProView() }
-            .navigationDestination(isPresented: $showPrograms) { ProgramsView() }
         }
         .sheet(isPresented: $showAsk) { AskCoachSheet() }
-        .sheet(item: $editingRoutine) { RoutineEditor(initial: $0) }
         .sheet(isPresented: $showTime) {
             TimeSheet(current: minutes) { model.setSessionMinutes($0); showTime = false }
                 .presentationDetents([.medium])
@@ -67,59 +66,80 @@ struct CoachView: View {
 
     // MARK: header
 
+    private var hello: String {
+        let hour = Calendar.current.component(.hour, from: Date())
+        return hour < 12 ? tr("Good morning") : (hour < 18 ? tr("Good afternoon") : tr("Good evening"))
+    }
+
+    private var programLine: String {
+        guard let v = model.programView else { return tr("No program · choose one") }
+        if v.locked { return v.program.name }
+        if let _ = v.progress.weeks { return tr("{0} · Week {1} · {2}", v.program.name, v.progress.week, v.progress.day.title) }
+        return tr("{0} · {1}", v.program.name, v.progress.day.title)
+    }
+
     private var header: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                LogoMark(size: 44)
+            HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(tr("Your coach")).font(Typo.title).foregroundStyle(Brand.ink)
-                    Text(tr("Plans adapt to how you lift")).font(Typo.small).foregroundStyle(Brand.muted)
+                    let first = (model.profile?.displayName ?? "").split(separator: " ").first.map(String.init) ?? ""
+                    Text(first.isEmpty ? hello : "\(hello), \(first)").font(Typo.title).foregroundStyle(Brand.ink)
+                    Button(action: openPrograms) {
+                        Text(programLine).font(Typo.small).foregroundStyle(Brand.blue).lineLimit(1)
+                    }
+                    .buttonStyle(.plain)
                 }
                 Spacer()
-                UnitSwitch(useLbs: model.useLbs) { model.toggleUnits() }
+                Button { if model.pro { showAsk = true } else { showPro = true } } label: {
+                    Image(systemName: "bubble.left").font(.title3).foregroundStyle(Brand.ink).frame(width: 44, height: 44)
+                }
+                .accessibilityLabel(tr("Ask the coach"))
                 Button { showAccount = true } label: {
-                    Image(systemName: "person.crop.circle")
-                        .font(.title2)
-                        .foregroundStyle(Brand.ink)
-                        .frame(width: 44, height: 44)
-                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.line))
+                    Image(systemName: "person.crop.circle").font(.title2).foregroundStyle(Brand.ink).frame(width: 44, height: 44)
                 }
                 .accessibilityLabel(tr("Your account"))
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
+            .padding(.leading, 20).padding(.trailing, 12)
+            .padding(.vertical, 10)
             Divider().overlay(Brand.line)
         }
         .background(Brand.card)
     }
 
-    // MARK: chat
+    private func previewHero(_ pv: PlanPreview) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(tr("TODAY")).font(Typo.caps).foregroundStyle(Color(hex: 0xC9DAFF))
+            Text(pv.title).font(Typo.title).foregroundStyle(.white)
+            Text(tr("{0} min", pv.minutes) + " · " + pv.exercises.prefix(4).joined(separator: ", "))
+                .font(Typo.small).foregroundStyle(.white.opacity(0.85))
+            HStack(spacing: 8) {
+                ProgressView().tint(.white).controlSize(.small)
+                Text(tr("Updating today's plan…")).font(Typo.small).foregroundStyle(.white.opacity(0.75))
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Brand.blue, in: RoundedRectangle(cornerRadius: 22))
+    }
+
+    // MARK: content
 
     @ViewBuilder
-    private func messages(_ p: WorkoutPlan) -> some View {
-        TodayHero(plan: p, inProgress: model.active != nil, goal: model.weekGoal) {
-            if model.active == nil { model.startPlannedWorkout() }
-            goToWorkout()
-        }
-        if model.active == nil {
-            ProgramCoachCard(view: model.programView) { showPrograms = true }
+    private func content(_ p: WorkoutPlan) -> some View {
+        let warnings = p.notes.filter { $0.contains(painNote) }
+        let others = p.notes.dropFirst().filter { !warnings.contains($0) }
+        if model.legal.clearanceAdvised {
+            NoteCard(text: tr("Reminder: your health check suggested talking to a doctor before training hard. Until you have, keep the effort light and stop if you feel unwell."), warning: true)
         }
         if askReminders && model.active == nil {
             ReminderInviteCard(daysPerWeek: model.profile?.daysPerWeek) { askReminders = false }
         }
-        if model.legal.clearanceAdvised {
-            CoachBubble(tr("Reminder: your health check suggested talking to a doctor before training hard. Until you have, keep the effort light and stop if you feel unwell."), warning: true)
+        TodayHero(plan: p, inProgress: model.active != nil, goal: model.weekGoal) {
+            if model.active == nil { model.startPlannedWorkout() }
+            goToWorkout()
         }
-        CoachBubble(greeting(p))
-
-        if model.choices.feelingOff { UserBubble(text: tr("I'm feeling off today")) }
-        if !model.choices.avoid.isEmpty {
-            UserBubble(
-                text: tr("Avoiding my {0} today", Joint.allCases.filter { model.choices.avoid.contains($0) }.map { $0.label.lowercased() }.joined(separator: tr(" and "))),
-                hint: editable ? tr("Tap to change") : nil,
-                onTap: editable ? ({ showAvoid = true } as () -> Void) : nil
-            )
-        }
+        if editable { adjustChips }
+        ForEach(warnings, id: \.self) { NoteCard(text: plainLanguage($0), warning: true) }
 
         if !p.items.isEmpty {
             VStack(spacing: 0) {
@@ -136,18 +156,43 @@ struct CoachView: View {
             .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
         }
 
-        // Skip the first note: the greeting already says why this day was picked.
-        ForEach(Array(p.notes.dropFirst().enumerated()), id: \.offset) { _, note in
-            CoachBubble(plainLanguage(note), warning: note.contains(tr("Pain that is sharp, sudden, spreading or doesn't go away should be checked by a health professional.")))
+        // One coach note: why today looks like this. The rest behind "More".
+        VStack(alignment: .leading, spacing: 6) {
+            Text(tr("COACH'S NOTE")).font(Typo.caps).foregroundStyle(Brand.muted)
+            Text(greeting(p)).font(Typo.body).foregroundStyle(Brand.ink)
+            if moreNotes {
+                ForEach(Array(others.enumerated()), id: \.offset) { _, n in Text(plainLanguage(n)).font(Typo.body).foregroundStyle(Brand.ink) }
+                if !p.items.isEmpty {
+                    Text(tr("Tap an exercise to see why I picked it, or to tell me it's too heavy or too light.")).font(Typo.small).foregroundStyle(Brand.muted)
+                }
+            }
+            if !others.isEmpty || !p.items.isEmpty {
+                Button(moreNotes ? tr("Less") : tr("More")) { withAnimation(.easeOut(duration: 0.2)) { moreNotes.toggle() } }
+                    .font(Typo.label).foregroundStyle(Brand.blue).frame(minHeight: 32)
+            }
         }
-        if !p.items.isEmpty {
-            CoachBubble(tr("Tap any exercise to see why I picked it, or to tell me it's too heavy or too light."))
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+    }
+
+    /// Adjust today: replaces the old chat bubbles ("I'm feeling off today").
+    private var adjustChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                QuickReply(label: "⏱ " + (minutes == nil ? tr("Time") : tr("{0} min", minutes!)), selected: minutes != nil) { showTime = true }
+                QuickReply(label: "😮‍💨 " + tr("Feeling off"), selected: model.choices.feelingOff) {
+                    model.choices.feelingOff.toggle()
+                }
+                QuickReply(label: "🚫 " + (model.choices.avoid.isEmpty ? tr("Avoid an area")
+                                          : tr("Avoiding: {0}", Joint.allCases.filter { model.choices.avoid.contains($0) }.map { $0.label.lowercased() }.joined(separator: ", "))),
+                           selected: !model.choices.avoid.isEmpty) { showAvoid = true }
+            }
         }
     }
 
     private func greeting(_ p: WorkoutPlan) -> String {
-        let hour = Calendar.current.component(.hour, from: Date())
-        let hello = hour < 12 ? tr("Morning!") : (hour < 18 ? tr("Hi!") : tr("Evening!"))
         let muscles = p.day.muscles.prefix(2).map { $0.label.lowercased() }.joined(separator: tr(" and "))
         let time: String
         if let m = minutes {
@@ -157,9 +202,10 @@ struct CoachView: View {
         } else {
             time = tr("It takes about {0} minutes.", p.estimatedMinutes)
         }
+        let hello = ""   // the header already says hello
         if let pr = p.program {
             let at = pr.weeks.map { tr("Week {0} of {1} of {2}.", pr.week, $0, pr.programName) } ?? "\(pr.programName)."
-            return tr("{0} {1} Today is {2}. {3}", hello, at, pr.day.title, time)
+            return tr("{0} {1} Today is {2}. {3}", hello, at, pr.day.title, time).trimmingCharacters(in: .whitespaces)
         }
         let day = p.day.label.lowercased()
         let firstSessionNotes = [
@@ -168,71 +214,26 @@ struct CoachView: View {
         ]
         if let n = p.notes.first, firstSessionNotes.contains(n) {
             if p.items.contains(where: { ($0.sets.first?.weightKg ?? 0) > 0 }) {
-                return tr("{0} Here's your first {1} day. I've estimated starting weights from people with your build, kept on the light side. If a set feels easy, go up a step. {2}", hello, day, time)
+                return tr("{0} Here's your first {1} day. I've estimated starting weights from people with your build, kept on the light side. If a set feels easy, go up a step. {2}", hello, day, time).trimmingCharacters(in: .whitespaces)
             }
-            return tr("{0} Here's your first {1} day. Pick weights that feel challenging but leave 2–3 reps in the tank. I'll set the weights for you from next time. {2}", hello, day, time)
+            return tr("{0} Here's your first {1} day. Pick weights that feel challenging but leave 2–3 reps in the tank. I'll set the weights for you from next time. {2}", hello, day, time).trimmingCharacters(in: .whitespaces)
         }
-        return tr("{0} Your {1} are {2}% recovered, so today is {3} day. {4}", hello, muscles, p.readinessPct, day, time)
+        return tr("{0} Your {1} are {2}% recovered, so today is {3} day. {4}", hello, muscles, p.readinessPct, day, time).trimmingCharacters(in: .whitespaces)
     }
+}
 
-    // MARK: your own programs (free; the coach fills in and adjusts the weights)
-
-    @ViewBuilder private var programs: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(tr("YOUR OWN ROUTINES")).font(Typo.caps).foregroundStyle(Brand.muted).padding(.top, 8)
-            if model.routines.isEmpty {
-                Text(tr("Build your own routine. The coach fills in the weights from your history and adjusts them as you get stronger."))
-                    .font(Typo.small).foregroundStyle(Brand.muted)
-            }
-            ForEach(model.routines) { r in
-                HStack(spacing: 10) {
-                    Button { editingRoutine = r } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(r.name).font(Typo.label).foregroundStyle(Brand.ink)
-                            Text(tr("{0} exercises · tap to edit", r.items.count)).font(Typo.small).foregroundStyle(Brand.muted)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    Button(tr("Start")) { model.startRoutine(r); goToWorkout() }
-                        .font(Typo.label)
-                        .buttonStyle(.borderedProminent)
-                }
-                .padding(14)
-                .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
-            }
-            if Routine.canCreate(count: model.routines.count, pro: model.pro) {
-                Button { editingRoutine = Routine() } label: {
-                    Label(model.pro ? tr("New program") : tr("New program ({0} of {1} used)", model.routines.count, Routine.freeLimit), systemImage: "plus").font(Typo.label)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.blueBorder, style: StrokeStyle(lineWidth: 1, dash: [5])))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(Brand.blue)
-            } else {
-                LockedCard(title: tr("Unlimited programs"),
-                           blurb: tr("Free accounts can keep {0} programs. Go Pro to build as many as you like.", Routine.freeLimit)) { showPro = true }
-            }
-        }
-    }
-
-    private var quickReplies: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                QuickReply(label: minutes == nil ? tr("How much time?") : tr("Time: {0} min", minutes!)) { showTime = true }
-                QuickReply(label: model.choices.feelingOff ? tr("Feeling better") : tr("Feeling off"), selected: model.choices.feelingOff) {
-                    model.choices.feelingOff.toggle()
-                }
-                QuickReply(label: model.choices.avoid.isEmpty ? tr("Avoid an area") : tr("Avoiding {0}", model.choices.avoid.count),
-                           selected: !model.choices.avoid.isEmpty) { showAvoid = true }
-                QuickReply(label: tr("Ask the coach")) { if model.pro { showAsk = true } else { showPro = true } }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-        }
+/// A plain note card (amber for safety warnings).
+struct NoteCard: View {
+    let text: String
+    var warning = false
+    var body: some View {
+        Text(text)
+            .font(Typo.body)
+            .foregroundStyle(warning ? Brand.warnInk : Brand.ink)
+            .padding(.horizontal, 14).padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(warning ? Brand.warnBg : Brand.card, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(warning ? Brand.warnBg : Brand.line))
     }
 }
 

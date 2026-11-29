@@ -46,8 +46,8 @@ struct RootView: View {
             switch model.stage {
             case .loading: Brand.page.ignoresSafeArea()
             case .signIn: SignInView()
-            case .safety: ConsentView()
-            case .healthCheck: HealthCheckView()
+            case .safety: ConsentView().setupStep(1, tr("Terms and safety"))
+            case .healthCheck: HealthCheckView().setupStep(2, tr("Health check"))
             case .details:
                 // Returning on a new or reinstalled phone: restore setup answers from the backup instead of asking again.
                 if model.lookingForBackup && !gaveUpOnBackup {
@@ -62,9 +62,9 @@ struct RootView: View {
                         gaveUpOnBackup = true
                     }
                 } else if !importOffered {
-                    ImportOfferView { importOffered = true }
+                    ImportOfferView { importOffered = true }.setupStep(3, tr("Your history"))
                 } else {
-                    DetailsView()
+                    DetailsView().setupStep(4, tr("About you"))
                 }
             case .main: MainTabs()
             }
@@ -86,7 +86,7 @@ struct RootView: View {
         .onAppear { (AppTheme(rawValue: theme) ?? .system).apply() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
-                Task { await partner.refresh() }
+                Task { await partner.refreshIfStale() }
                 model.refreshServerPro()
                 model.backup.syncSoon()   // bring in changes from other phones
                 partner.startPolling()
@@ -109,6 +109,32 @@ struct RootView: View {
             withAnimation(.easeOut(duration: 0.3)) { splashDone = true }
         }
     }
+}
+
+/// "Step 2 of 4 · Health check" with four bars above each setup screen.
+private struct SetupStep: ViewModifier {
+    let step: Int
+    let title: String
+    func body(content: Content) -> some View {
+        content.safeAreaInset(edge: .top, spacing: 0) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(tr("Step {0} of {1} · {2}", step, 4, title)).font(Typo.caps).foregroundStyle(Brand.muted)
+                HStack(spacing: 4) {
+                    ForEach(1...4, id: \.self) { i in
+                        Capsule().fill(i <= step ? Brand.blue : Brand.line).frame(height: 4)
+                    }
+                }
+            }
+            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 8)
+            .background(Brand.page)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(tr("Step {0} of {1} · {2}", step, 4, title))
+        }
+    }
+}
+
+extension View {
+    func setupStep(_ step: Int, _ title: String) -> some View { modifier(SetupStep(step: step, title: title)) }
 }
 
 /// Same look as the system launch screen (blue page + logo), then fades into the app.
@@ -177,29 +203,30 @@ struct LogoMark: View {
     }
 }
 
-enum MainTab: Hashable { case coach, workout, together, history, progress }
+enum MainTab: Hashable { case today, workout, programs, together, progress }
 
 struct MainTabs: View {
     @Environment(AppModel.self) private var model
     @Environment(PartnerModel.self) private var partner
-    @State private var tab: MainTab = .coach
+    @State private var tab: MainTab = .today
     @State private var showPro = false
+    @State private var showHistory = false
 
     var body: some View {
         TabView(selection: $tab) {
-            CoachView(goToWorkout: { tab = .workout })
-                .tabItem { Label(tr("Coach"), systemImage: "bubble.left.and.text.bubble.right") }
-                .tag(MainTab.coach)
-            WorkoutView(goToCoach: { tab = .coach })
+            CoachView(goToWorkout: { tab = .workout }, openPrograms: { tab = .programs })
+                .tabItem { Label(tr("Today"), systemImage: "sun.max") }
+                .tag(MainTab.today)
+            WorkoutView(goToCoach: { tab = .today }, onFinished: { showHistory = true; tab = .progress })
                 .tabItem { Label(tr("Workout"), systemImage: "dumbbell") }
                 .tag(MainTab.workout)
+            ProgramsTab(onStarted: { tab = .today })
+                .tabItem { Label(tr("Programs"), systemImage: "calendar") }
+                .tag(MainTab.programs)
             TogetherView(goToWorkout: { tab = .workout }, openPro: { showPro = true })
                 .tabItem { Label(tr("Together"), systemImage: "person.2.fill") }
                 .tag(MainTab.together)
-            HistoryView()
-                .tabItem { Label(tr("History"), systemImage: "clock.arrow.circlepath") }
-                .tag(MainTab.history)
-            StatsView()
+            ProgressHub(showHistory: $showHistory)
                 .tabItem { Label(tr("Progress"), systemImage: "chart.line.uptrend.xyaxis") }
                 .tag(MainTab.progress)
         }
@@ -207,6 +234,33 @@ struct MainTabs: View {
         // An invite link was opened: go to Together, where the join prompt waits.
         .onChange(of: partner.pendingCode) { _, code in if code != nil { tab = .together } }
         .onAppear { if partner.pendingCode != nil { tab = .together } }
+        // Fewer server calls: check for crew sessions every 30 s only while Together is on screen.
+        .onChange(of: tab) { _, t in partner.setFocused(t == .together) }
         .sheet(isPresented: $showPro) { NavigationStack { ProView() } }
+    }
+}
+
+/// Progress tab: Stats | History in one place.
+struct ProgressHub: View {
+    @Binding var showHistory: Bool
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if showHistory { HistoryView() } else { StatsView() }
+            }
+            .navigationTitle(tr("Progress"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Picker("", selection: $showHistory) {
+                        Text(tr("Stats")).tag(false)
+                        Text(tr("History")).tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 200)
+                }
+            }
+        }
     }
 }

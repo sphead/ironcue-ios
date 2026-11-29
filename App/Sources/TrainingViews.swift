@@ -929,3 +929,22 @@ struct RoutineEditor: View {
         }
     }
 }
+
+/// Top of Progress: this month at a glance.
+struct HighlightsCard: View {
+    let r: MonthlyRecap
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(tr("THIS MONTH").uppercased()).font(Typo.caps).foregroundStyle(Color(hex: 0xC9DAFF))
+            Text(([tr("{0} workouts", r.workouts)] + (r.records > 0 ? [tr("{0} records", r.records)] : [])).joined(separator: " · "))
+                .font(Typo.title).foregroundStyle(.white)
+            if let b = r.bestLift, b.now > b.before {
+                Text(tr("+{0} estimated max on {1}", Units.w(b.now - b.before), b.name)).font(Typo.body).foregroundStyle(.white)
+            }
+            Text(Date().formatted(.dateTime.month(.wide))).font(Typo.small).foregroundStyle(Color(hex: 0xDBE6FF))
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Brand.blue, in: RoundedRectangle(cornerRadius: 18))
+    }
+}
