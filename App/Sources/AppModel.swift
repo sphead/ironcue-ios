@@ -456,7 +456,7 @@ final class AppModel {
         if let partner, let summary {
             let sets = summary["sets"] as? Int ?? 0, volume = summary["volumeKg"] as? Double ?? 0
             Task { @MainActor in
-                if partner.live != nil { partner.sendFinish(sets: sets, volumeKg: volume); partner.leave(end: false) }
+                if partner.live != nil { partner.sendFinish(sets: sets, volumeKg: volume); partner.leaveAfterWorkout() }
                 partner.postSummary(summary)
             }
         }
@@ -481,6 +481,8 @@ final class AppModel {
     }
 
     func discardWorkout() {
+        // A discarded workout also leaves the train-together session (and closes it if you were the last one in it).
+        if let partner, partner.live != nil { Task { @MainActor in partner.leaveAfterWorkout() } }
         store.discardActiveWorkout()
         restEndsAt = nil
         cancelRestNotification()

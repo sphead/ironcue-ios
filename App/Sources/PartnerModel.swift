@@ -314,7 +314,11 @@ final class PartnerModel {
     private func dropped(_ task: URLSessionWebSocketTask, _ s: IroncueAPI.LiveSession, _ t: String) {
         liveConnected = false
         let code = (task.response as? HTTPURLResponse)?.statusCode ?? 0
-        if [401, 404, 410].contains(code) { leave(end: false); return }
+        if [401, 404, 410].contains(code) || task.closeCode.rawValue == 4001 {   // session over or not ours
+            leave(end: false)
+            if liveAvailable?.id == s.id { liveAvailable = nil }
+            return
+        }
         guard live?.id == s.id else { return }
         let wait = [1.0, 2.0, 5.0, 10.0][min(attempt, 3)]
         attempt += 1
@@ -350,6 +354,13 @@ final class PartnerModel {
     }
 
     /// Leaves on this phone; `end` also closes the session for both.
+    /// Your workout is over (finished or discarded): leave the session. If nobody else is still in it,
+    /// close it too, so it doesn't linger and block a new one.
+    func leaveAfterWorkout() {
+        guard live != nil else { return }
+        leave(end: !online.contains { $0 != myId })
+    }
+
     func leave(end: Bool) {
         let s = live
         defaults.removeObject(forKey: "partnerJoined")

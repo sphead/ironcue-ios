@@ -43,6 +43,10 @@ struct TogetherView: View {
                                      : tr("Starts today's workout and invites your crew. Each of you does your own workout with your own weights, and you see each other's sets live."))
                                     .font(Typo.body).foregroundStyle(Brand.muted)
                                 PrimaryButton(title: tr("Start training together"), enabled: !pm.busy) { model.startTrainTogether(then: goToWorkout) }
+                            } else if pm.live != nil && model.active == nil {
+                                // In a session without a workout (it was discarded or finished): leave, so a new one can start.
+                                Text(tr("You're still in the train-together session, but your workout has ended.")).font(Typo.headline)
+                                PrimaryButton(title: tr("Leave the session")) { pm.leaveAfterWorkout() }
                             } else if pm.live != nil {
                                 Text(tr("You're training together now.")).font(Typo.headline)
                                 PrimaryButton(title: tr("Back to the workout")) { goToWorkout() }
