@@ -202,7 +202,7 @@ struct ProgramCoachCard: View {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(tr("Follow a program")).font(Typo.bodyBold).foregroundStyle(Brand.ink)
-                        Text(tr("Pick a proven plan. The coach still sets every weight for you.")).font(Typo.small).foregroundStyle(Brand.muted)
+                        Text(tr("Pick a proven plan. The coach still suggests every weight for you.")).font(Typo.small).foregroundStyle(Brand.muted)
                             .multilineTextAlignment(.leading)
                     }
                     Spacer(minLength: 0)
@@ -257,7 +257,7 @@ struct ProgramsView: View {
                     .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.blueBorder))
                 }
                 .buttonStyle(.plain)
-                Text(tr("Every program is our own. It sets the days, exercises, sets and reps; the coach sets your weights and adapts them each session."))
+                Text(tr("Every program is our own. It sets the days, exercises, sets and reps; the coach suggests your weights and adapts them each session."))
                     .font(Typo.small).foregroundStyle(Brand.muted)
                 LazyVGrid(columns: columns, spacing: 10) {
                     ForEach(ProgramCatalog.all) { p in
@@ -266,6 +266,7 @@ struct ProgramsView: View {
                         }
                     }
                 }
+                SafetyNote().padding(.top, 6)
             }
             .padding(16)
         }
@@ -353,6 +354,7 @@ struct ProgramDetailSheet: View {
                 }
                 Text(tr("Your weights carry over from your history. If you can't do an exercise, the coach swaps in the same movement."))
                     .font(Typo.small).foregroundStyle(Brand.muted)
+                SafetyNote()
 
                 if !ProgramCatalog.canUse(p, pro: model.pro) {
                     PrimaryButton(title: tr("Unlock with Pro"), action: onOpenPro)
@@ -387,6 +389,20 @@ struct ProgramDetailSheet: View {
 
     private func start(_ p: TrainingProgram, _ d: Int) {
         if model.startProgram(p, daysPerWeek: d) { onStarted() } else { onOpenPro() }
+    }
+}
+
+/// Programs and weights are suggestions: lift to your own capacity.
+struct SafetyNote: View {
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "info.circle").foregroundStyle(Brand.blueInk)
+            Text(tr("Programs and weights are suggestions. Lift what feels right for your body today, and stop if anything hurts.")).font(Typo.small).foregroundStyle(Brand.blueInk)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Brand.blueSoft, in: RoundedRectangle(cornerRadius: 12))
     }
 }
 

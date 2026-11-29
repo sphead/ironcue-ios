@@ -1,7 +1,7 @@
 import Foundation
 
 /// Ironcue programs: our own ready-made plans. A program sets the structure (which days, which
-/// exercises, sets and rep ranges, how it changes week by week); the coach still sets every weight
+/// exercises, sets and rep ranges, how it changes week by week); the coach still suggests every weight
 /// from your history and adapts each day. Same rules as Android ProgramCatalog.kt.
 ///
 /// Progress counts finished program workouts, not calendar weeks, so a missed week never skips a day.

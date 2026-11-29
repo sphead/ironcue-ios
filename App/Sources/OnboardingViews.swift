@@ -18,7 +18,7 @@ struct IntroSlides: View {
     @State private var page = 0
 
     private var slides: [(icon: String, title: String, body: String)] { [
-        ("dumbbell.fill", tr("Your coach sets every weight"), tr("Ironcue tells you exactly what to lift today, how many reps, and how long to rest. And why.")),
+        ("dumbbell.fill", tr("Your coach suggests every weight"), tr("Ironcue suggests what to lift today, how many reps, and how long to rest. And why.")),
         ("slider.horizontal.3", tr("Adapts to your day"), tr("Tired, short on time or the gym is packed? Today's workout adjusts, and your progress keeps going.")),
         ("person.2.fill", tr("Train together, see progress"), tr("Link up with your training partner, share a weekly goal, and watch your strength climb.")),
     ] }

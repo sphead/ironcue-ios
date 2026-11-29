@@ -336,12 +336,12 @@ public enum ProgressionEngine {
         return WorkoutPlan(day: day, readinessPct: readiness, items: items, notes: notes, estimatedMinutes: minutes, program: program)
     }
 
-    /// "Push Pull Legs, week 3 of 12: Pull. The program sets the exercises; I set your weights."
+    /// "Push Pull Legs, week 3 of 12: Pull. The program sets the exercises; I suggest your weights."
     public static func programNote(_ p: ProgramDayPlan) -> String {
         let at = p.weeks.map { tr("{0}, week {1} of {2}: {3}.", p.programName, p.week, $0, p.day.title) }
             ?? tr("{0}: {1}.", p.programName, p.day.title)
         let phase = p.phaseName.map { " \($0)." } ?? ""
-        return at + phase + tr(" The program sets the exercises; I set your weights.")
+        return at + phase + tr(" The program sets the exercises; I suggest your weights.")
     }
 
     /// Prescription for an exercise you've never done, converted from the one it replaces.
