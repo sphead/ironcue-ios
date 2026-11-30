@@ -146,7 +146,9 @@ private struct FocusWorkout: View {
             }
         }
         .sheet(isPresented: $showSafety) { SafetySheet() }
-        .sheet(item: $howTo) { HowToSheet(name: $0.name) }
+        .sheet(item: $howTo) { h in
+            if let ex = model.exercises.first(where: { $0.name == h.name }) { ExercisePage(exercise: ex) } else { HowToSheet(name: h.name) }
+        }
         .sheet(item: $platesFor) { PlatesSheet(weightKg: $0.kg) }
         .sheet(isPresented: $showCustom) {
             CustomExerciseSheet { name, muscle, equip, compound in
@@ -214,8 +216,12 @@ private struct FocusWorkout: View {
                 sets.first { $0.supersetGroup == g && $0.exerciseId != f.exerciseId }.flatMap { model.exercise($0.exerciseId)?.name }
             }
             let next = nextSet(after: f)
+            if let note = model.adjustNote, note.order == f.order {
+                Text("💡 " + note.text).font(Typo.body).foregroundStyle(Focus.accent)
+            }
             FocusCard(
                 set: f,
+                finding: !f.completed && !block.contains { $0.completed } && (f.targetWeightKg ?? 0) > 0 && model.isFindingWeight(f.exerciseId),
                 exercise: model.exercise(f.exerciseId),
                 setNumber: (block.firstIndex { $0.id == f.id } ?? 0) + 1,
                 setCount: block.count,
@@ -446,6 +452,7 @@ func needsSpotter(_ ex: ExerciseInfo) -> Bool {
 
 private struct FocusCard: View {
     let set: WorkoutSet
+    let finding: Bool
     let exercise: ExerciseInfo?
     let setNumber: Int
     let setCount: Int
@@ -467,13 +474,14 @@ private struct FocusCard: View {
 
     enum Field: String, Identifiable { case weight, reps; var id: String { rawValue } }
 
-    init(set: WorkoutSet, exercise: ExerciseInfo?, setNumber: Int, setCount: Int, partner: String?, note: String?,
+    init(set: WorkoutSet, finding: Bool = false, exercise: ExerciseInfo?, setNumber: Int, setCount: Int, partner: String?, note: String?,
          nextLabel: String?, onSwap: @escaping () -> Void, onLog: @escaping (WorkoutSet) -> Void, onUndo: @escaping () -> Void,
          warmups: [WarmupSet] = [], onHowTo: @escaping () -> Void = {}, onPlates: @escaping (Double) -> Void = { _ in }) {
         self.warmups = warmups
         self.onHowTo = onHowTo
         self.onPlates = onPlates
         self.set = set
+        self.finding = finding
         self.exercise = exercise
         self.setNumber = setNumber
         self.setCount = setCount
@@ -502,6 +510,10 @@ private struct FocusCard: View {
                     if let partner {
                         Text(tr("Back to back with {0}. Rest after both.", partner)).font(Typo.small).foregroundStyle(Focus.muted)
                     }
+                    if finding {
+                        Text(tr("First time: this set finds your weight. It's set light on purpose. Do the reps, tell me how many more you could have done, and I'll set the rest."))
+                            .font(Typo.small).foregroundStyle(Focus.accent).padding(.top, 4)
+                    }
                     if let ex = exercise, needsSpotter(ex) {
                         Label(LegalText.spotter, systemImage: "exclamationmark.triangle.fill")
                             .font(Typo.small)
@@ -520,7 +532,7 @@ private struct FocusCard: View {
 
             HStack(spacing: 8) {
                 if let ex = exercise, ExerciseHowTo.forName(ex.name) != nil {
-                    DarkChip(label: tr("How to"), icon: "info.circle", action: onHowTo)
+                    DarkChip(label: tr("About"), icon: "info.circle", action: onHowTo)
                 }
                 if exercise?.equipType == .barbell && weight > 0 {
                     DarkChip(label: tr("Plates"), icon: "circle.grid.2x1") { onPlates(weight) }
@@ -787,9 +799,12 @@ struct ExercisePicker: View {
                 Button(tr("+ Create your own exercise"), action: onCreate).font(Typo.label)
                 ForEach(filtered) { ex in
                 Button { onPick(ex) } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(ex.name + (ex.id >= 100_000 ? " (yours)" : "")).font(Typo.label)
-                        Text("\(ex.muscle.label) · \(ex.equipType.label)").font(Typo.small).foregroundStyle(.secondary)
+                    HStack(spacing: 12) {
+                        ExerciseThumb(name: ex.name)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(ex.name + (ex.id >= 100_000 ? " " + tr("(yours)") : "")).font(Typo.label).foregroundStyle(Brand.ink)
+                            Text("\(ex.muscle.label) · \(ex.equipType.label)").font(Typo.small).foregroundStyle(.secondary)
+                        }
                     }
                 }
                 }

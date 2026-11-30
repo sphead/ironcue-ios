@@ -10,6 +10,7 @@ struct RepWiseApp: App {
         // The language setting (default: follow the phone) before anything builds text.
         AppLanguage.apply(UserDefaults.standard.string(forKey: AppLanguage.key))
         Plates.setup = PlatePrefs.load()
+        _ = Telemetry.shared
         let m = AppModel()
         let p = PartnerModel()
         m.partner = p
@@ -87,6 +88,7 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 Task { await partner.refreshIfStale() }
+                Telemetry.shared.appOpened()
                 model.refreshServerPro()
                 model.backup.syncSoon()   // bring in changes from other phones
                 partner.startPolling()

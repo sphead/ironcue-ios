@@ -427,10 +427,45 @@ final class AppModel {
     func updateSet(_ s: WorkoutSet) { store.updateSet(s); refresh() }
 
     /// Logs a set (completes it) and starts the rest timer.
+    /// (exercise position, message) after the coach changed the rest of an exercise mid-workout.
+    private(set) var adjustNote: (order: Int, text: String)?
+
+    /// First time doing this exercise (nothing logged in an earlier workout): its first set finds your weight.
+    func isFindingWeight(_ exerciseId: Int64) -> Bool {
+        let current = active?.id
+        return !completedSets.contains { $0.exerciseId == exerciseId && $0.workoutId != current }
+    }
+
+    /// Your history with one exercise, for the exercise page.
+    func exerciseStats(_ exerciseId: Int64) -> ExerciseStats { ExerciseDetail.compute(completedSets, exerciseId: exerciseId) }
+
+    /// After a set: set the remaining sets of that exercise from how it went (only sets you haven't changed).
+    private func adjustRemaining(after logged: WorkoutSet) {
+        guard let w = active, let tReps = logged.targetReps, let planned = logged.targetWeightKg, logged.weightKg > 0,
+              let ex = exercise(logged.exerciseId) else { return }
+        let same = w.sets.filter { $0.order == logged.order && $0.id != logged.id }
+        let finding = !same.contains { $0.completed } && isFindingWeight(logged.exerciseId)
+        guard let next = InSession.nextWeight(loggedKg: logged.weightKg, loggedReps: logged.reps, loggedRir: logged.rir,
+                                              targetReps: tReps, targetRir: logged.targetRir ?? 2, plannedKg: planned,
+                                              step: ProgressionEngine.stepOf(ex), finding: finding) else { return }
+        let todo = same.filter { !$0.completed && $0.targetWeightKg != nil && $0.weightKg == $0.targetWeightKg }
+        guard !todo.isEmpty else { return }
+        for var t in todo {
+            t.weightKg = next
+            t.targetWeightKg = next
+            store.updateSet(t)
+        }
+        let text = next < planned ? tr("That looked hard, so I lowered your next sets to {0}.", Units.w(next))
+            : finding ? tr("Found your weight: next sets at {0}.", Units.w(next))
+            : tr("That looked easy, so I raised your next sets to {0}.", Units.w(next))
+        adjustNote = (logged.order, text)
+    }
+
     func logSet(_ s: WorkoutSet) {
         var t = s
         t.completed = true
         store.updateSet(t)
+        adjustRemaining(after: t)
         let compound = exercise(s.exerciseId)?.isCompound == true
         let rest: TimeInterval = s.supersetGroup != nil ? 60 : (compound ? 150 : 90)
         restTotal = rest
@@ -474,6 +509,7 @@ final class AppModel {
         let started = active.map { Date(timeIntervalSince1970: Double($0.startedAt) / 1000) }
         celebration = store.finishWorkout()
         if celebration != nil, let started { HealthSync.saveWorkout(start: started, end: Date()) }
+        if celebration != nil { Telemetry.shared.workoutFinished() }
         restEndsAt = nil
         cancelRestNotification()
         choices = SessionChoices()

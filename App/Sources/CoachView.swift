@@ -16,6 +16,7 @@ struct CoachView: View {
     @State private var showAsk = false
     @State private var showPro = false
     @State private var moreNotes = false
+    @State private var about: ExerciseInfo?
 
     private var editable: Bool { model.active == nil }
     private var minutes: Int? { model.profile?.sessionMinutes }
@@ -48,6 +49,7 @@ struct CoachView: View {
             .navigationDestination(isPresented: $showPro) { ProView() }
         }
         .sheet(isPresented: $showAsk) { AskCoachSheet() }
+        .sheet(item: $about) { ExercisePage(exercise: $0) }
         .sheet(isPresented: $showTime) {
             TimeSheet(current: minutes) { model.setSessionMinutes($0); showTime = false }
                 .presentationDetents([.medium])
@@ -133,6 +135,8 @@ struct CoachView: View {
         }
         if askReminders && model.active == nil {
             ReminderInviteCard(daysPerWeek: model.profile?.daysPerWeek) { askReminders = false }
+        } else if Telemetry.shared.choice == nil && model.active == nil {
+            ShareUsageCard()
         }
         TodayHero(plan: p, inProgress: model.active != nil, goal: model.weekGoal) {
             if model.active == nil { model.startPlannedWorkout() }
@@ -146,7 +150,8 @@ struct CoachView: View {
                 ForEach(Array(p.items.enumerated()), id: \.element.exercise.id) { i, item in
                     PlanRow(item: item, adjusted: model.choices.loadAdjust[item.exercise.id] ?? 0, editable: editable,
                             onFeedback: { model.giveFeedback(item.exercise.id, $0) },
-                            onSwap: { swapFor = item })
+                            onSwap: { swapFor = item },
+                            onAbout: { about = item.exercise })
                     if i < p.items.count - 1 { Divider().overlay(Brand.divider) }
                 }
             }
@@ -309,6 +314,7 @@ struct PlanRow: View {
     let editable: Bool
     let onFeedback: (FeedbackKind) -> Void
     let onSwap: () -> Void
+    var onAbout: () -> Void = {}
     @State private var open = false
 
     private var setsSummary: String {
@@ -320,7 +326,8 @@ struct PlanRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button { withAnimation(.easeOut(duration: 0.2)) { open.toggle() } } label: {
-                HStack(alignment: .center) {
+                HStack(alignment: .center, spacing: 12) {
+                    ExerciseThumb(name: item.exercise.name, size: 40)
                     VStack(alignment: .leading, spacing: 2) {
                         if let g = item.supersetGroup {
                             Text(tr("BACK TO BACK · PAIR {0}", String(UnicodeScalar(UInt8(64 + g))))).font(Typo.caps).foregroundStyle(Brand.blue)
@@ -353,6 +360,8 @@ struct PlanRow: View {
                     ForEach(item.details, id: \.self) { line in
                         Text("• \(plainLanguage(line))").font(Typo.small).foregroundStyle(Brand.muted)
                     }
+                    Button(tr("How to do it, your records and history →"), action: onAbout)
+                        .font(Typo.label).foregroundStyle(Brand.blue).frame(minHeight: 36)
                     if editable {
                         HStack(spacing: 8) {
                             SmallAction(label: tr("Too heavy")) { onFeedback(.tooHeavy) }
@@ -488,5 +497,25 @@ struct SwapSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
+    }
+}
+
+/// Asked once on the Today screen. Nothing is sent until the user says yes.
+struct ShareUsageCard: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(tr("Help make Ironcue better?")).font(Typo.headline).foregroundStyle(Brand.blueInk)
+            Text(tr("Share anonymous usage numbers (which days you open the app and how many workouts you finish) and crash reports. Never your workouts, weights, body or health data, and never linked to your account. Change it any time in Account."))
+                .font(Typo.small).foregroundStyle(Brand.blueInk)
+            HStack(spacing: 8) {
+                Button(tr("Yes, share")) { Telemetry.shared.setChoice(true) }.buttonStyle(.borderedProminent)
+                Button(tr("No thanks")) { Telemetry.shared.setChoice(false) }.buttonStyle(.borderless)
+            }
+            .font(Typo.label)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Brand.blueSoft, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.blueBorder))
     }
 }

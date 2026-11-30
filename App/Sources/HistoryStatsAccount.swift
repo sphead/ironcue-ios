@@ -593,6 +593,12 @@ struct AccountView: View {
                 .pickerStyle(.menu)
                 NotificationSettingsRows()
                 AppleHealthRows()
+                Toggle(isOn: Binding(get: { Telemetry.shared.choice == .yes }, set: { Telemetry.shared.setChoice($0) })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(tr("Share usage and crash reports")).font(Typo.body)
+                        Text(tr("Anonymous. Turning it off deletes what was sent.")).font(Typo.small).foregroundStyle(Brand.muted)
+                    }
+                }
             }
 
             Section(tr("Your data")) {

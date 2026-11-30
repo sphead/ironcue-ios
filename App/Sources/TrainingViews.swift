@@ -878,12 +878,15 @@ struct RoutineEditor: View {
                 }
                 Section {
                     ForEach(routine.items.indices, id: \.self) { i in
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(name(routine.items[i].exerciseId)).font(Typo.label)
-                            Stepper(tr("{0} sets", routine.items[i].sets), value: $routine.items[i].sets, in: Routine.setRange)
-                            Stepper(tr("{0} reps", routine.items[i].reps), value: $routine.items[i].reps, in: Routine.repRange)
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 12) {
+                                ExerciseThumb(name: name(routine.items[i].exerciseId))
+                                Text(name(routine.items[i].exerciseId)).font(Typo.label)
+                            }
+                            StepperRow(label: tr("Sets"), value: $routine.items[i].sets, range: Routine.setRange)
+                            StepperRow(label: tr("Reps"), value: $routine.items[i].reps, range: Routine.repRange)
                         }
-                        .padding(.vertical, 4)
+                        .padding(.vertical, 6)
                     }
                     .onDelete { routine.items.remove(atOffsets: $0) }
                     .onMove { routine.items.move(fromOffsets: $0, toOffset: $1) }
@@ -900,11 +903,11 @@ struct RoutineEditor: View {
                 }
                 if routine.id != 0 {
                     Section {
-                        Button(tr("Delete program"), role: .destructive) { confirmDelete = true }
+                        Button(tr("Delete routine"), role: .destructive) { confirmDelete = true }
                     }
                 }
             }
-            .navigationTitle(routine.id == 0 ? tr("New program") : tr("Edit program"))
+            .navigationTitle(routine.id == 0 ? tr("New routine") : tr("Edit routine"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } }
@@ -920,7 +923,7 @@ struct RoutineEditor: View {
                     picking = false
                 })
             }
-            .alert(tr("Delete this program?"), isPresented: $confirmDelete) {
+            .alert(tr("Delete this routine?"), isPresented: $confirmDelete) {
                 Button(tr("Cancel"), role: .cancel) {}
                 Button(tr("Delete"), role: .destructive) { model.deleteRoutine(routine.id); dismiss() }
             } message: {

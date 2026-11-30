@@ -56,7 +56,7 @@ What Ironcue stores, and where. Everything you enter stays on your phone, in the
 Body areas you choose to avoid for a session are kept only in memory for that session and are never saved.
 - Whether you completed the health check and accepted these terms (not your individual answers).
 
-Our server never receives your workouts, training profile, body measurements or health information. We do not sell your data, do not show ads, and do not use analytics or tracking SDKs.
+Without an account, nothing you log leaves your phone. If you sign in, your training data is backed up to your Ironcue account (you can turn backup off); health-check answers are never sent. We do not sell your data, do not show ads, and do not use third-party analytics or tracking SDKs. Only if you agree, the app sends anonymous usage numbers (a random install ID, the days you use the app and how many workouts you finish) and crash reports; turn this off any time in Account → App.
 
 Purchases and notifications. Ironcue Pro is sold through the App Store, which processes the payment; we never see your card details. If you're signed in, the app also asks our server whether your Ironcue account has Pro (for example, bought on Android). Reminders, the weekly recap and the rest-timer alert are scheduled on your phone and can be turned off in Account → Notifications. The home-screen widget shows today's workout and your weekly goal.
 
