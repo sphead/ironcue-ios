@@ -20,6 +20,7 @@ targets:
     platform: iOS
     sources:
       - path: App/Sources
+      - path: Shared
       - path: App/Resources
         excludes:
           - "*.entitlements"
@@ -57,6 +58,7 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIRequiresFullScreen: true
         ITSAppUsesNonExemptEncryption: false
+        NSSupportsLiveActivities: true
         CFBundleURLTypes:
           - CFBundleURLName: com.ironcue.app.join
             CFBundleURLSchemes: [ironcue]
@@ -76,6 +78,7 @@ targets:
     platform: iOS
     sources:
       - path: Widget
+      - path: Shared
         excludes:
           - "*.entitlements"
     entitlements:

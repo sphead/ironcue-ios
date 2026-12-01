@@ -76,8 +76,17 @@ struct RootView: View {
         .id(textVersion)
         // Crew invite links: ironcue://join/CODE (from the ironcue.app/join page).
         .onOpenURL { url in
+            if url.scheme == "ironcue", url.host == "routine" {
+                let code = url.lastPathComponent.uppercased()
+                if code.range(of: "^[A-HJ-NP-Z2-9]{8}$", options: .regularExpression) != nil { model.pendingShareCode = code }
+                return
+            }
             guard url.scheme == "ironcue", url.host == "join" else { return }
             partner.setPendingCode(url.lastPathComponent)
+        }
+        .sheet(isPresented: Binding(get: { model.pendingShareCode != nil && model.celebration == nil },
+                                    set: { if !$0 { model.pendingShareCode = nil } })) {
+            if let code = model.pendingShareCode { SharedRoutineSheet(code: code) }
         }
         .environment(\.locale, language == AppLanguage.system.rawValue ? .autoupdatingCurrent : Locale(identifier: language))
         .animation(.easeOut(duration: 0.25), value: model.stage)

@@ -120,11 +120,20 @@ public struct ActiveProgram: Codable, Equatable, Sendable {
     }
 }
 
-/// A free 7-day try of one Pro program (one per person).
+/// A free try of one Pro program (one per person): its first `ProgramCatalog.trialWorkouts` workouts.
 public struct ProgramTrial: Codable, Equatable, Sendable {
     public var programId: String
     public var startedAt: Int64
-    public init(programId: String, startedAt: Int64) { self.programId = programId; self.startedAt = startedAt }
+    public var workouts: Int
+    public init(programId: String, startedAt: Int64, workouts: Int = 0) {
+        self.programId = programId; self.startedAt = startedAt; self.workouts = workouts
+    }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        programId = try c.decode(String.self, forKey: .programId)
+        startedAt = try c.decode(Int64.self, forKey: .startedAt)
+        workouts = try c.decodeIfPresent(Int.self, forKey: .workouts) ?? 0
+    }
 }
 
 public struct ProgramProgress: Sendable {
@@ -500,10 +509,13 @@ public enum ProgramCatalog {
     /// Free users can follow the free programs; Pro unlocks all.
     public static func canUse(_ program: TrainingProgram, pro: Bool) -> Bool { pro || program.free }
 
-    public static let trialDays = 7
+    /// The trial counts workouts, not days: people who train twice a week get the same trial as daily lifters…
+    public static let trialWorkouts = 5
+    /// …but it doesn't last forever.
+    public static let trialMaxDays = 60
     private static let dayMs: Int64 = 24 * 3_600_000
 
-    /// Whether you can follow `program` right now: Pro, a free program, your 7-day trial of it,
+    /// Whether you can follow `program` right now: Pro, a free program, your free trial of it (first 5 workouts),
     /// or following it together with a crew whose owner has Pro.
     public static func canFollow(_ program: TrainingProgram, pro: Bool, trial: ProgramTrial?, now: Int64, crewUnlocked: Bool = false) -> Bool {
         canUse(program, pro: pro) || crewUnlocked || trialActive(trial, program.id, now: now)
@@ -511,13 +523,13 @@ public enum ProgramCatalog {
 
     public static func trialActive(_ trial: ProgramTrial?, _ programId: String, now: Int64) -> Bool {
         guard let trial, trial.programId == programId else { return false }
-        return now - trial.startedAt < Int64(trialDays) * dayMs
+        return trial.workouts < trialWorkouts && now - trial.startedAt < Int64(trialMaxDays) * dayMs
     }
 
-    /// Whole days left in the trial (0 when over).
-    public static func trialDaysLeft(_ trial: ProgramTrial?, now: Int64) -> Int {
+    /// Free workouts left in the trial (0 when over).
+    public static func trialWorkoutsLeft(_ trial: ProgramTrial?) -> Int {
         guard let trial else { return 0 }
-        return max(0, Int(((trial.startedAt + Int64(trialDays) * dayMs) - now + dayMs - 1) / dayMs))
+        return max(0, trialWorkouts - trial.workouts)
     }
 
     /// The trial can be used once, on any Pro program.

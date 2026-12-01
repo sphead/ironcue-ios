@@ -225,7 +225,7 @@ struct ProgramCoachCard: View {
         if v.locked { return tr("Part of Pro. The coach picks your days until you renew.") }
         if pr.finished { return tr("Program complete. Pick your next one.") }
         var s = pr.weeks.map { tr("Week {0} of {1} · next: {2}", pr.week, $0, pr.day.title) } ?? tr("Next: {0}", pr.day.title)
-        if let d = v.trialDaysLeft { s += " · " + tr("Free trial: {0} days left", d) }
+        if let d = v.trialWorkoutsLeft { s += " · " + tr("Free trial: {0} workouts left", d) }
         if v.active.together { s += " · " + tr("with your crew") }
         return s
     }
@@ -323,6 +323,7 @@ struct RoutinesSection: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    ShareRoutineButton(routine: r)
                     Button(tr("Start")) { model.startRoutine(r); onStarted() }
                         .font(Typo.label)
                         .buttonStyle(.borderedProminent)
@@ -493,9 +494,9 @@ struct ProgramDetailSheet: View {
                 SafetyNote()
 
                 if !canFollow && model.canTry(p) {
-                    PrimaryButton(title: tr("Try free for 7 days")) { start(p, chosen, trial: true) }
+                    PrimaryButton(title: tr("Try your first 5 workouts free")) { start(p, chosen, trial: true) }
                     SecondaryButton(title: tr("Unlock with Pro"), action: onOpenPro)
-                    Text(tr("One free trial of any Pro program. After 7 days the coach goes back to picking your days unless you have Pro."))
+                    Text(tr("One free trial of any Pro program: its first 5 workouts. After that the coach goes back to picking your days unless you have Pro."))
                         .font(Typo.small).foregroundStyle(Brand.muted)
                 } else if !canFollow {
                     PrimaryButton(title: tr("Unlock with Pro"), action: onOpenPro)

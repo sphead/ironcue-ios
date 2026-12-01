@@ -119,7 +119,7 @@ public struct AppData: Codable, Sendable {
     public var programWorkoutId: Int64?
     /// Deletions to pass on through the backup ("w:<startedAt>", "b:<metric>:<takenAt>", "r:<id>").
     public var deleted: Set<String> = []
-    /// The one-time 7-day trial of a Pro program (kept after it ends, so it isn't offered again).
+    /// The one-time free trial (first 5 workouts) of a Pro program (kept after it ends, so it isn't offered again).
     public var trial: ProgramTrial?
     public init() {}
 
@@ -162,6 +162,8 @@ public struct Celebration: Sendable {
     public var records: [PersonalRecord]
     public var share: ShareSummary
     public var badges: [EarnedBadge] = []
+    /// Totals, change since last time, XP and level for the post-workout summary.
+    public var facts: WorkoutFacts? = nil
 }
 
 public struct GoalView: Identifiable, Sendable {
@@ -532,7 +534,14 @@ public final class RepWiseStore {
             save()
             return nil
         }
-        if fromProgram, let p = data.program { data.program = ProgramCatalog.advance(p) }
+        if fromProgram, let p = data.program {
+            data.program = ProgramCatalog.advance(p)
+            // A workout of the program on trial uses up one of the free trial workouts.
+            if var t = data.trial, t.programId == p.id, t.workouts < ProgramCatalog.trialWorkouts {
+                t.workouts += 1
+                data.trial = t
+            }
+        }
         let now = clock()
         data.workouts[i].finishedAt = now
         save()
@@ -552,7 +561,8 @@ public final class RepWiseStore {
         let goal = data.profile?.daysPerWeek ?? 3
         let badges = Achievements.newlyEarned(before: Achievements.compute(before, infos: infos, weeklyGoal: goal),
                                               after: Achievements.compute(before + logged, infos: infos, weeklyGoal: goal))
-        return Celebration(records: records, share: summary, badges: badges)
+        let facts = WorkoutSummary.compute(workout: logged, history: before, infos: infos, records: records.count)
+        return Celebration(records: records, share: summary, badges: badges, facts: facts)
     }
 
     // MARK: past workouts (edit after the fact)
@@ -670,7 +680,7 @@ public final class RepWiseStore {
     }
 
     /// Starts (or switches to) a program. Your history and weights carry over. Returns false when Pro is needed.
-    /// `trial` uses the one-time 7-day trial; `together` follows your crew's program (from `startedAt`).
+    /// `trial` uses the one-time free trial (first 5 workouts); `together` follows your crew's program (from `startedAt`).
     @discardableResult
     public func startProgram(_ program: TrainingProgram, daysPerWeek: Int, pro: Bool, trial: Bool = false, together: Bool = false,
                              crewUnlocked: Bool = false, startedAt: Int64? = nil) -> Bool {

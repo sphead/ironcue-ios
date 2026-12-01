@@ -217,6 +217,7 @@ struct StatsView: View {
                     VStack(alignment: .leading, spacing: 14) {
                         switch tab {
                         case .overview:
+                            if s.totalWorkouts > 0 { LevelCard(level: model.xpLevel) }
                             if s.totalWorkouts > 0, let r = model.recap { HighlightsCard(r: r) }
                             HStack(spacing: 10) {
                                 tile(tr("Workouts"), "\(s.totalWorkouts)")

@@ -122,9 +122,12 @@ final class CsvImportTests: EngineTestCase {
         let t = ProgramTrial(programId: ul.id, startedAt: 0)
         XCTAssertTrue(ProgramCatalog.canStartTrial(ul, pro: false, trial: nil))
         XCTAssertFalse(ProgramCatalog.canStartTrial(ul, pro: false, trial: t))
-        XCTAssertTrue(ProgramCatalog.canFollow(ul, pro: false, trial: t, now: 6 * day))
-        XCTAssertEqual(ProgramCatalog.trialDaysLeft(t, now: 6 * day + 1), 1)
-        XCTAssertFalse(ProgramCatalog.canFollow(ul, pro: false, trial: t, now: 7 * day))
+        XCTAssertTrue(ProgramCatalog.canFollow(ul, pro: false, trial: t, now: 20 * day))
+        var t4 = t; t4.workouts = 4
+        XCTAssertEqual(ProgramCatalog.trialWorkoutsLeft(t4), 1)
+        var t5 = t; t5.workouts = 5
+        XCTAssertFalse(ProgramCatalog.canFollow(ul, pro: false, trial: t5, now: day))
+        XCTAssertFalse(ProgramCatalog.canFollow(ul, pro: false, trial: t, now: 61 * day))
         XCTAssertTrue(ProgramCatalog.canFollow(ul, pro: false, trial: nil, now: 0, crewUnlocked: true))
 
         var a = ProgramCatalog.start(fs, daysPerWeek: 3, now: 0)

@@ -184,42 +184,51 @@ struct CustomExerciseSheet: View {
 
 struct CelebrationSheet: View {
     let celebration: Celebration
+    @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @State private var open: EarnedBadge?
+    @State private var posting = false
+    @State private var community = false
 
     private var title: String {
         let c = celebration
+        if let f = c.facts, f.leveledUp { return tr("🎉 Level {0}!", f.levelAfter.level) }
         if !c.badges.isEmpty && !c.records.isEmpty { return tr("🎉 New records and badges!") }
         if !c.badges.isEmpty { return c.badges.count == 1 ? tr("🎉 New badge!") : tr("🎉 New badges!") }
         if !c.records.isEmpty { return tr("🎉 New personal {0}!", c.records.count == 1 ? tr("record") : tr("records")) }
-        return tr("Workout saved")
+        return tr("Workout done")
     }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    if celebration.records.isEmpty && celebration.badges.isEmpty {
-                        Text("\(celebration.share.title) · \(celebration.share.subtitle)").font(Typo.body)
-                        Text(tr("Nice work. Your coach has updated the next session.")).font(Typo.small).foregroundStyle(Brand.muted)
-                    } else {
-                        ForEach(celebration.badges, id: \.def.id) { b in
-                            HStack(spacing: 12) {
-                                HexMedal(text: b.def.medal(), tier: b.def.tier, size: 52)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(b.def.title()).font(Typo.bodyBold).foregroundStyle(Brand.ink)
-                                    Text(b.def.description()).font(Typo.small).foregroundStyle(Brand.muted)
-                                }
-                                Spacer(minLength: 0)
-                                ShareImageButton(title: b.def.title(), compact: true) { StoryCard(kind: .badge(b)) }
+                    Text("\(celebration.share.title) · \(celebration.share.subtitle)").font(Typo.bodyBold)
+                    ForEach(model.celebrationStory, id: \.self) { Text($0).font(Typo.body) }
+                    if let f = celebration.facts { LevelCard(level: f.levelAfter, gained: f.xpGained) }
+                    ForEach(celebration.badges, id: \.def.id) { b in
+                        HStack(spacing: 12) {
+                            HexMedal(text: b.def.medal(), tier: b.def.tier, size: 52)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(b.def.title()).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                                Text(b.def.description()).font(Typo.small).foregroundStyle(Brand.muted)
                             }
+                            Spacer(minLength: 0)
+                            ShareImageButton(title: b.def.title(), compact: true) { StoryCard(kind: .badge(b)) }
                         }
-                        ForEach(celebration.records, id: \.self) { r in
-                            Text("★ \(r.text)").font(Typo.bodyBold)
-                        }
-                        Text(tr("Your coach has updated the next session.")).font(Typo.small).foregroundStyle(Brand.muted)
                     }
-                    ShareCardButton(summary: celebration.share)
+                    ForEach(celebration.records, id: \.self) { r in
+                        Text("★ \(r.text)").font(Typo.bodyBold)
+                    }
+                    Text(tr("Your coach has updated the next session.")).font(Typo.small).foregroundStyle(Brand.muted)
+                    ShareCardButton(summary: storyShare)
+                    if model.postSummary != nil && model.account != nil {
+                        Button {
+                            if model.socialProfile?.isPublic == true { posting = true } else { community = true }
+                        } label: {
+                            Label(tr("Post to feed"), systemImage: "person.2").frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                    }
                 }
                 .padding(20)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -227,8 +236,18 @@ struct CelebrationSheet: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("Done")) { dismiss() } } }
+            .task { await model.loadSocial() }
+            .sheet(isPresented: $posting) { if let s = model.postSummary { PostWorkoutSheet(summary: s) } }
+            .sheet(isPresented: $community) { CommunityView() }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    /// The share image with the story lines on it.
+    private var storyShare: ShareSummary {
+        var s = celebration.share
+        s.lines = Array((model.celebrationStory + s.lines).prefix(6))
+        return s
     }
 }
 
@@ -414,6 +433,18 @@ struct ProView: View {
                     .font(Typo.small).foregroundStyle(Brand.muted)
                     .frame(maxWidth: .infinity)
                     .multilineTextAlignment(.center)
+            }
+            if let life = purchases.lifetime {
+                Button {
+                    buying = true
+                    Task { await purchases.buy(life); buying = false }
+                } label: {
+                    Text(tr("Pro for life · {0}", life.displayPrice)).font(Typo.label).frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .disabled(buying)
+                Text(tr("Pay once, no subscription.")).font(Typo.small).foregroundStyle(Brand.muted)
+                    .frame(maxWidth: .infinity).multilineTextAlignment(.center)
             }
         }
     }

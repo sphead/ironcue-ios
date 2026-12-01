@@ -10,10 +10,13 @@ import RepWiseCore
 final class Purchases {
     static let monthlyId = "com.ironcue.app.pro.monthly"
     static let yearlyId = "com.ironcue.app.pro.yearly"
+    /// Pro for life: a non-consumable in-app purchase (pay once).
+    static let lifetimeId = "com.ironcue.app.pro.lifetime"
 
     enum Status { case loading, ready, unavailable }
 
     private(set) var products: [Product] = []
+    private(set) var lifetime: Product?
     private(set) var status: Status = .loading
     private(set) var entitled = false
     /// Free-trial eligibility per product id (Apple gives one trial per subscription group).
@@ -36,7 +39,9 @@ final class Purchases {
     func load() async {
         await refreshEntitlement()
         do {
-            let list = try await Product.products(for: [Self.yearlyId, Self.monthlyId])
+            let all = try await Product.products(for: [Self.yearlyId, Self.monthlyId, Self.lifetimeId])
+            lifetime = all.first { $0.id == Self.lifetimeId }
+            let list = all.filter { $0.id != Self.lifetimeId }
             products = list.sorted { ($0.subscription?.subscriptionPeriod.unit == .year ? 0 : 1) < ($1.subscription?.subscriptionPeriod.unit == .year ? 0 : 1) }
             var trials: [String: Int] = [:]
             for p in products {
@@ -75,7 +80,7 @@ final class Purchases {
         do {
             try await AppStore.sync()
             await refreshEntitlement()
-            message = entitled ? tr("Pro restored on this iPhone.") : tr("No Ironcue Pro subscription found for this Apple Account.")
+            message = entitled ? tr("Pro restored on this iPhone.") : tr("No Ironcue Pro purchase found for this Apple Account.")
         } catch {
             message = tr("Couldn't reach the App Store. Check your connection and try again.")
         }
@@ -85,7 +90,7 @@ final class Purchases {
         var active = false
         for await result in Transaction.currentEntitlements {
             if case .verified(let t) = result, t.revocationDate == nil,
-               t.productID == Self.monthlyId || t.productID == Self.yearlyId {
+               t.productID == Self.monthlyId || t.productID == Self.yearlyId || t.productID == Self.lifetimeId {
                 active = true
             }
         }

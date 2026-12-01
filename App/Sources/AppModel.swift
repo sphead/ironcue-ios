@@ -24,7 +24,7 @@ struct ProgramView {
     /// A Pro program while Pro is off: kept, but the coach picks your days until you're Pro again.
     let locked: Bool
     /// In the free 7-day trial: days left.
-    var trialDaysLeft: Int? = nil
+    var trialWorkoutsLeft: Int? = nil
 }
 
 /// Last plan's headline, shown instantly on the next launch while the coach re-plans.
@@ -99,6 +99,12 @@ final class AppModel {
     private(set) var streak: Streak?
     private(set) var recap: MonthlyRecap?
     var celebration: Celebration?
+    /// The post-workout story: a few plain sentences about what you did.
+    private(set) var celebrationStory: [String] = []
+    /// The finished workout, ready to post to the public feed.
+    private(set) var postSummary: [String: Any]?
+    /// XP and level: every workout counts.
+    var xpLevel: Xp.Level { Xp.level(Xp.fromHistory(completedSets)) }
     private(set) var chat: [ChatLine] = []
     private(set) var chatSuggestions: [String] = CoachQA.starters
 
@@ -146,9 +152,45 @@ final class AppModel {
             self.refresh()
         }
         syncTerms()
+        // Done / +30 s / Skip from the lock screen.
+        NotificationCenter.default.addObserver(forName: WorkoutActivityAction.notification, object: nil, queue: .main) { [weak self] n in
+            let raw = n.object as? String ?? ""
+            Task { @MainActor in self?.onLockScreenAction(WorkoutActivityAction(rawValue: raw)) }
+        }
     }
 
     func exercise(_ id: Int64) -> ExerciseInfo? { store.exercise(id) }
+
+    // MARK: Lock-screen workout (Live Activity)
+
+    /// The next set to do in the workout in progress.
+    private var currentSet: WorkoutSet? {
+        active?.sets.filter { !$0.completed }.sorted { ($0.order, $0.index) < ($1.order, $1.index) }.first
+    }
+
+    private func updateLiveActivity() {
+        guard let w = active else { LiveWorkout.end(); return }
+        let rest = restEndsAt.flatMap { $0 > Date() ? $0 : nil }
+        var state = WorkoutActivityAttributes.ContentState(exercise: tr("All sets done"), detail: tr("Finish the workout in the app."),
+                                                           restEndsAt: rest, canLog: false)
+        if let s = currentSet {
+            let total = w.sets.filter { $0.order == s.order }.count
+            let load = s.weightKg > 0 ? "\(Units.w(s.weightKg)) × \(s.reps)" : tr("{0} reps", s.reps)
+            state = .init(exercise: exercise(s.exerciseId)?.name ?? tr("Exercise"),
+                          detail: tr("Set {0} of {1} · {2}", s.index + 1, total, load), restEndsAt: rest, canLog: true)
+        }
+        LiveWorkout.update(title: w.title, state: state)
+    }
+
+    private func onLockScreenAction(_ a: WorkoutActivityAction?) {
+        switch a {
+        case .done: if let s = currentSet { logSet(s) }
+        case .add30: extendRest(30)
+        case .skip: skipRest()
+        case nil: break
+        }
+        updateLiveActivity()
+    }
 
     private func refresh(light: Bool = false) {
         let d = store.data
@@ -163,6 +205,7 @@ final class AppModel {
         stage = store.stage()
         active = store.activeWorkout
         testPro = d.pro
+        updateLiveActivity()
         if light { return }
         history = store.historyItems()
         stats = store.stats()
@@ -497,17 +540,29 @@ final class AppModel {
         restEndsAt = base.addingTimeInterval(seconds)
         restTotal += seconds
         scheduleRestNotification()
+        updateLiveActivity()
     }
 
     func skipRest() {
         restEndsAt = nil
         cancelRestNotification()
+        updateLiveActivity()
     }
 
     func finishWorkout() {
         let summary = active.flatMap(partnerSummary)
         let started = active.map { Date(timeIntervalSince1970: Double($0.startedAt) / 1000) }
+        // Who was in the live session with you (before leaving it below).
+        var togetherWith: [String] = []
+        if let partner, partner.live != nil, let crew = partner.crew {
+            togetherWith = crew.members.filter { $0.id != partner.myId && partner.online.contains($0.id) }
+                .map { String($0.name.split(separator: " ").first ?? "") }
+        }
         celebration = store.finishWorkout()
+        if let c = celebration {
+            celebrationStory = Self.story(c.facts, togetherWith: togetherWith)
+            if var s = summary { s["records"] = Array(c.records.prefix(10).map(\.text)); postSummary = s } else { postSummary = nil }
+        }
         if celebration != nil, let started { HealthSync.saveWorkout(start: started, end: Date()) }
         if celebration != nil { Telemetry.shared.workoutFinished() }
         restEndsAt = nil
@@ -619,6 +674,58 @@ final class AppModel {
     func removeSampleWorkouts() { store.removeSampleWorkouts(); refresh() }
     func startBlock(weeks: Int) { store.startBlock(weeks: weeks); refresh() }
 
+    static func story(_ f: WorkoutFacts?, togetherWith: [String]) -> [String] {
+        guard let f else { return [] }
+        var out: [String] = []
+        let total = Units.whole(f.volumeKg)
+        if f.volumeKg <= 0 {
+            out.append(tr("{0} sets done.", f.sets))
+        } else if let pct = f.changePct {
+            if pct > 0 { out.append(tr("You lifted {0} in total, {1}% more than last time.", total, pct)) }
+            else if pct < 0 { out.append(tr("You lifted {0} in total, {1}% less than last time. Easier days are part of the plan.", total, -pct)) }
+            else { out.append(tr("You lifted {0} in total, the same as last time.", total)) }
+        } else {
+            out.append(tr("You lifted {0} in total.", total))
+        }
+        if !f.topMuscles.isEmpty {
+            out.append(tr("Most of the work: {0}.", f.topMuscles.map { $0.label.lowercased() }.joined(separator: tr(" and "))))
+        }
+        if !togetherWith.isEmpty { out.append(tr("You trained together with {0}.", togetherWith.joined(separator: ", "))) }
+        return out
+    }
+
+    // MARK: Community and share links
+
+    /// Your public profile, if you made one.
+    var socialProfile: SocialAPI.Profile?
+    var blockedUsers: [String] = []
+    /// A shared-routine link that was opened (its code), waiting to be shown.
+    var pendingShareCode: String?
+
+    func loadSocial() async {
+        if case .ok(let (p, blocked)) = await SocialAPI.me() { socialProfile = p; blockedUsers = blocked }
+    }
+
+    /// Shares a routine as a link. Returns the link, or nil when it failed.
+    func shareRoutineLink(_ r: Routine) async -> String? {
+        let items = r.items.compactMap { i in canonicalName(i.exerciseId).map { ($0, i.sets, i.reps) } }
+        if case .ok(let url) = await SocialAPI.shareRoutine(name: r.name, items: items) { return url }
+        return nil
+    }
+
+    /// Saves a shared routine as one of yours. nil on success, otherwise a message.
+    func importShared(_ shared: SocialAPI.SharedRoutine) -> String? {
+        var byName: [String: Int64] = [:]
+        for e in exercises { byName[(canonicalName(e.id) ?? e.name).lowercased()] = e.id }
+        let items = shared.items.compactMap { i -> RoutineItem? in
+            guard let id = byName[i.name.lowercased()] else { return nil }
+            return RoutineItem(exerciseId: id, sets: min(max(i.sets, Routine.setRange.lowerBound), Routine.setRange.upperBound),
+                               reps: min(max(i.reps, Routine.repRange.lowerBound), Routine.repRange.upperBound))
+        }
+        if items.isEmpty { return tr("None of these exercises are in your exercise list.") }
+        return saveRoutine(Routine(name: String(shared.name.prefix(40)), items: items))
+    }
+
     // MARK: Ironcue programs
 
     /// Following this crew's program together, in a crew whose owner has Pro: Pro programs are included.
@@ -634,7 +741,7 @@ final class AppModel {
         let inTrial = !pro && !p.free && ProgramCatalog.trialActive(store.data.trial, p.id, now: now)
         return ProgramView(program: p, active: a, progress: ProgramCatalog.progress(p, a),
                            locked: !store.canFollow(p, pro: pro, crewUnlocked: crewUnlocked),
-                           trialDaysLeft: inTrial ? ProgramCatalog.trialDaysLeft(store.data.trial, now: now) : nil)
+                           trialWorkoutsLeft: inTrial ? ProgramCatalog.trialWorkoutsLeft(store.data.trial) : nil)
     }
     func canFollow(_ p: TrainingProgram) -> Bool { store.canFollow(p, pro: pro, crewUnlocked: store.data.program?.id == p.id && crewUnlocked) }
     func canTry(_ p: TrainingProgram) -> Bool { ProgramCatalog.canStartTrial(p, pro: pro, trial: store.data.trial) }

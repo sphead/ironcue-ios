@@ -40,10 +40,13 @@ public struct BProfile: Equatable, Sendable {
     public var displayName: String?, createdAt: Int64?
 }
 
-/// The Ironcue program you follow, and your one-time 7-day program trial.
+/// The Ironcue program you follow, and your one-time program trial (first 5 workouts).
 public struct BProgram: Equatable, Sendable { public var id: String, daysPerWeek: Int, startedAt: Int64, completed: Int, together: Bool }
 
-public struct BTrial: Equatable, Sendable { public var programId: String, startedAt: Int64 }
+public struct BTrial: Equatable, Sendable {
+    public var programId: String, startedAt: Int64, workouts: Int = 0
+    public init(programId: String, startedAt: Int64, workouts: Int = 0) { self.programId = programId; self.startedAt = startedAt; self.workouts = workouts }
+}
 
 public struct Backup: Equatable, Sendable {
     public var createdAt: Int64
@@ -174,7 +177,7 @@ public enum BackupCodec {
         o["program"] = b.program.map { p -> [String: Any] in
             ["id": p.id, "daysPerWeek": p.daysPerWeek, "startedAt": p.startedAt, "completed": p.completed, "together": p.together]
         } ?? NSNull()
-        o["trial"] = b.trial.map { ["programId": $0.programId, "startedAt": $0.startedAt] as [String: Any] } ?? NSNull()
+        o["trial"] = b.trial.map { ["programId": $0.programId, "startedAt": $0.startedAt, "workouts": $0.workouts] as [String: Any] } ?? NSNull()
         o["exercises"] = b.exercises.map {
             ["name": $0.name, "muscle": $0.muscle, "equip": $0.equip, "compound": $0.compound, "incrementKg": $0.incrementKg, "custom": $0.custom] as [String: Any]
         }
@@ -257,7 +260,7 @@ public enum BackupCodec {
             },
             trial: (o["trial"] as? [String: Any]).flatMap { t in
                 guard let id = t["programId"] as? String, let s = lng(t["startedAt"]) else { return nil }
-                return BTrial(programId: id, startedAt: s)
+                return BTrial(programId: id, startedAt: s, workouts: int(t["workouts"]) ?? 0)
             }
         )
     }
@@ -324,7 +327,7 @@ extension RepWiseStore {
             body: data.body.map { BBody(metric: $0.metric.rawValue, value: $0.value, takenAt: $0.takenAt) },
             feedback: feedback, routines: routines, deleted: data.deleted,
             program: data.program.map { BProgram(id: $0.id, daysPerWeek: $0.daysPerWeek, startedAt: $0.startedAt, completed: $0.completed, together: $0.together) },
-            trial: data.trial.map { BTrial(programId: $0.programId, startedAt: $0.startedAt) })
+            trial: data.trial.map { BTrial(programId: $0.programId, startedAt: $0.startedAt, workouts: $0.workouts) })
     }
 
     /// Applies a backup to this phone. Returns how many workouts were added.
@@ -383,7 +386,7 @@ extension RepWiseStore {
             if let p = plan.program {
                 data.program = ActiveProgram(id: p.id, daysPerWeek: p.daysPerWeek, startedAt: p.startedAt, completed: p.completed, together: p.together)
             }
-            if let t = plan.trial { data.trial = ProgramTrial(programId: t.programId, startedAt: t.startedAt) }
+            if let t = plan.trial { data.trial = ProgramTrial(programId: t.programId, startedAt: t.startedAt, workouts: t.workouts) }
         }
         data.deleted = plan.tombstones
         save()

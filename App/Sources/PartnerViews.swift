@@ -11,6 +11,7 @@ struct TogetherView: View {
     @State private var code = ""
     @State private var confirmLeave = false
     @State private var removing: IroncueAPI.Member?
+    @State private var community = false
 
     var body: some View {
         let pm = partnerModel
@@ -90,6 +91,10 @@ struct TogetherView: View {
                 }
             }
             .navigationTitle(tr("Together"))
+            .toolbar {
+                if pm.signedIn { ToolbarItem(placement: .primaryAction) { Button(tr("Community")) { community = true } } }
+            }
+            .sheet(isPresented: $community) { CommunityView() }
             .task { await pm.refresh() }
             .refreshable { await pm.refresh() }
             .alert(tr("Leave the crew?"), isPresented: $confirmLeave) {

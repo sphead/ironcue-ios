@@ -6,7 +6,7 @@ import Foundation
 /// review it before public release. Placeholders in [BRACKETS] must be filled in.
 /// Bump `version` whenever the text materially changes: users are asked to accept again.
 public enum LegalText {
-    public static let version = "2026-12-06"
+    public static let version = "2026-12-08"
     public static let minAge = 18
     public static let owner = "Seemant Kumar Chandel"
     public static let contact = "support@ironcue.app"
@@ -41,6 +41,8 @@ Ironcue Terms of Use (version \(version)). DRAFT, pending legal review.
 8. Changes. We may update these terms. If the changes are material, the app will ask you to accept them again.
 
 9. Governing law. These terms are governed by the laws of the Province of Québec and the federal laws of Canada applicable there, without limiting any consumer protection rights you have where you live.
+
+10. Community rules. If you use the public profile, feed or share links, you must not post anything offensive, sexual, hateful, harassing, threatening, misleading or dangerous, other people's personal information, advertising or links. We have zero tolerance for objectionable content or abusive users. You can report any post or profile and block anyone. We review reports within 24 hours and may remove content or ban accounts without notice. You're responsible for what you post. Lifetime Pro is a one-time purchase that gives Pro for as long as Ironcue offers Pro, on the account you bought it with.
 """
 
     static let privacyEn = """
@@ -65,6 +67,10 @@ Apple Health (optional). If you turn it on in Account, Ironcue saves your finish
 Sign in with Apple (optional). If you sign in with Apple, Apple shares a user identifier and, if you choose, your name and email address (which may be a private relay address). The app sends them, with Apple's sign-in token, to our server (api.ironcue.app), which checks the token with Apple and creates your Ironcue account. The server stores your name, email address, Apple's identifier for your account and a record of each sign-in (date, expiry and device type; the sign-in key is stored only in hashed form), and which version of these terms you accepted and when (so a reinstall doesn't ask again). Backup (on while you're signed in; turn it off in Account → Backup): the app backs up your training profile (including sex, age and bodyweight if you entered them), workouts, your own programs and exercises, body log, weight feedback and a list of what you deleted, so you can restore them on a new or reinstalled iPhone, or on Android. It isn't used for anything else. Turning backup off stops new backups; deleting your account removes what's stored. Health-check answers, Apple Health data and notification settings are not backed up. The server is hosted for us by Cloudflare, and this data may be stored outside Québec and Canada, including in the United States. Sign-ins expire after 180 days; your account is kept until you delete it with Account → Delete account and all data, or by emailing \(contact). Apple's own privacy policy applies to your Apple Account.
 
 Training partners and crews (optional). You can train with a partner, or with a crew of up to 6 people if the crew's owner has Ironcue Pro. You join with an invite link or code that works for 7 days. Everyone in the crew can see each member's name, a summary of each workout they finish while in the crew (title, date, duration, number of sets, total weight lifted, best set per exercise and new records) and the crew's weekly goal. Your body log, training profile and health information are never shared. If you train together live, the sets you log (exercise, set number, weight and reps), rest timers, finishing and cheers are sent to the others in the session as they happen; they're kept on our server only for that session and erased automatically within 12 hours. If your crew syncs programs, the shared training days and split are kept with the crew. For the fair fight, your phone sends a monthly score (your average % improvement, how many lifts were compared and how many workouts you did), not your weights. You can leave at any time in the Together tab, and the crew's owner can remove members; leaving or being removed deletes your shared summaries and scores, and a crew that drops to one person closes. If the owner leaves, the longest-standing member becomes the owner.
+
+Public profile and feed (optional, off unless you turn it on). If you create a public profile, anyone using Ironcue can see your username, display name, the workouts you choose to post (title, date, duration, number of sets, total weight lifted, best set per exercise, new records) and an optional caption of up to 140 characters, plus who follows you and how many likes your posts get. Nothing is posted automatically: you choose each post. We keep your posts, follows, likes, blocks and reports with your account. Reports are reviewed by us and may lead to a post being removed or a profile being banned. Turning the public profile off deletes your profile, posts, likes and follows.
+
+Shared routines. When you share a routine or program, its name, exercises, sets and reps are stored under a short link that anyone with the link can open, along with your display name if you have a public profile. Links are deleted with your account.
 
 On-device estimates. Starting-weight suggestions are calculated on your phone by a small model built from public, anonymous powerlifting competition results (OpenPowerlifting). Your data is not sent anywhere to do this.
 

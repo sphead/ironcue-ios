@@ -77,6 +77,13 @@ struct TodayWidgetView: View {
 }
 
 @main
+struct IroncueWidgets: WidgetBundle {
+    var body: some Widget {
+        IroncueWidget()
+        WorkoutLiveActivity()
+    }
+}
+
 struct IroncueWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "IroncueToday", provider: TodayProvider()) { TodayWidgetView(entry: $0) }
