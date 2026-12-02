@@ -44,6 +44,8 @@ public struct WorkoutFacts: Sendable {
     public let xpGained: Int
     public let levelBefore: Xp.Level
     public let levelAfter: Xp.Level
+    /// Sets per muscle, most first (top 3), for the muscle bar on posts.
+    public var muscleSets: [(Muscle, Int)] = []
     public var changePct: Int? {
         guard let p = previousVolumeKg, p > 0, volumeKg > 0 else { return nil }
         return Int(((volumeKg - p) / p * 100).rounded())
@@ -74,10 +76,14 @@ public enum WorkoutSummary {
         }
         var counts: [Muscle: Int] = [:]
         for s in done { if let m = infos[s.exerciseId]?.muscle { counts[m, default: 0] += 1 } }
-        let muscles = counts.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key.rawValue < $1.key.rawValue }.prefix(2).map(\.key)
+        let order = Muscle.allCases
+        let sorted = counts.sorted { $0.value != $1.value ? $0.value > $1.value : order.firstIndex(of: $0.key)! < order.firstIndex(of: $1.key)! }
+        let muscles = sorted.prefix(2).map(\.key)
         let before = Xp.fromHistory(history)
         let gained = Xp.forWorkout(sets: done.count, records: records)
-        return WorkoutFacts(sets: done.count, volumeKg: volume, previousVolumeKg: prevVolume, topMuscles: Array(muscles),
-                            xpGained: gained, levelBefore: Xp.level(before), levelAfter: Xp.level(before + gained))
+        var facts = WorkoutFacts(sets: done.count, volumeKg: volume, previousVolumeKg: prevVolume, topMuscles: Array(muscles),
+                                 xpGained: gained, levelBefore: Xp.level(before), levelAfter: Xp.level(before + gained))
+        facts.muscleSets = sorted.prefix(3).map { ($0.key, $0.value) }
+        return facts
     }
 }

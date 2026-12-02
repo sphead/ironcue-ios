@@ -25,84 +25,240 @@ private func postDate(_ ms: Int64) -> String {
     Date(timeIntervalSince1970: Double(ms) / 1000).formatted(date: .abbreviated, time: .omitted)
 }
 
-// MARK: - Community feed
+// MARK: - The Community tab (Feed · Boards · Challenges · Crew)
 
-/// The public feed: Following and Discover, opt-in profile, report and block.
-struct CommunityView: View {
+enum CommunitySection: String, CaseIterable, Identifiable {
+    case feed, boards, challenges, crew
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .feed: return tr("Feed")
+        case .boards: return tr("Boards")
+        case .challenges: return tr("Challenges")
+        case .crew: return tr("Crew")
+        }
+    }
+}
+
+private let avatarColors: [Color] = [Color(hex: 0x0F766E), Color(hex: 0x9333EA), Color(hex: 0xC2410C), Color(hex: 0xBE185D),
+                                     Color(hex: 0xB45309), Color(hex: 0x2563EB), Color(hex: 0x4D7C0F)]
+
+struct Avatar: View {
+    let name: String
+    var size: CGFloat = 40
+    var body: some View {
+        let letter = name.trimmingCharacters(in: .whitespaces).first.map { String($0).uppercased() } ?? "?"
+        var h = 0
+        for u in name.lowercased().unicodeScalars { h = (h &* 31 &+ Int(u.value)) & 0x7fffffff }
+        return Text(letter).font(.system(size: size * 0.4, weight: .bold)).foregroundStyle(.white)
+            .frame(width: size, height: size).background(avatarColors[h % avatarColors.count], in: Circle())
+            .accessibilityHidden(true)
+    }
+}
+
+private func muscleLabel(_ key: String) -> String { Muscle(rawValue: key.uppercased())?.label ?? key.capitalized }
+private func programName(_ id: String?) -> String? { id.flatMap { ProgramCatalog.byId($0)?.name } }
+
+private func reasonText(_ p: SocialAPI.Person) -> String {
+    switch p.reason {
+    case "crew": return tr("In your crew")
+    case "program": return programName(p.programId).map { tr("Also on {0}", $0) } ?? tr("On the same program")
+    case "gym": return tr("Trains at your gym")
+    case "friends": return (p.count ?? 1) == 1 ? tr("Followed by 1 person you follow") : tr("Followed by {0} people you follow", p.count ?? 1)
+    case "level": return tr("Similar level and schedule")
+    default: return p.level.map { tr("Level {0}", $0) } ?? ""
+    }
+}
+
+private struct UserRef: Identifiable { let id: String }
+private struct CodeRef: Identifiable { let id: String }
+
+struct CommunityTab: View {
+    var goToWorkout: () -> Void = {}
+    var openPro: () -> Void = {}
+    var openPrograms: () -> Void = {}
     @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    @State private var discover = false
-    @State private var posts: [SocialAPI.Post] = []
-    @State private var loading = false
-    @State private var error: String?
+    @Environment(PartnerModel.self) private var partner
+    @State private var section: CommunitySection = .feed
+    @State private var search = false
     @State private var editProfile = false
     @State private var openUser: String?
-    @State private var reload = 0
 
     var body: some View {
         NavigationStack {
-            List {
-                if model.account == nil {
-                    Text(tr("Sign in (Account) to see the community and share your workouts.")).foregroundStyle(Brand.muted)
-                } else {
-                    Picker("", selection: $discover) {
-                        Text(tr("Following")).tag(false)
-                        Text(tr("Discover")).tag(true)
+            VStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 10) {
+                    if model.account != nil {
+                        Button { search = true } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "magnifyingglass")
+                                Text(tr("Search people and routines"))
+                                Spacer()
+                            }
+                            .foregroundStyle(Brand.muted).padding(.horizontal, 12).frame(minHeight: 44)
+                            .background(Brand.card, in: RoundedRectangle(cornerRadius: 12))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.line))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Picker("", selection: $section) {
+                        ForEach(CommunitySection.allCases) { Text($0.label).tag($0) }
                     }
                     .pickerStyle(.segmented)
-                    .listRowSeparator(.hidden)
-                    if model.socialProfile?.isPublic != true {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(tr("Share your workouts with the community")).font(Typo.bodyBold).foregroundStyle(Brand.blueInk)
-                            Text(tr("Pick a username to post workouts and follow people. Your profile stays off until you turn it on, and you choose every post."))
-                                .font(Typo.small).foregroundStyle(Brand.blueInk)
-                            Button(tr("Set up my profile")) { editProfile = true }.buttonStyle(.borderedProminent)
-                        }
-                        .listRowBackground(Brand.blueSoft)
-                    }
-                    if loading { ProgressView().frame(maxWidth: .infinity) }
-                    if let error { Text(error).foregroundStyle(Brand.muted) }
-                    if !loading && error == nil && posts.isEmpty {
-                        Text(discover ? tr("No posts yet. Be the first: finish a workout and tap Post.")
-                             : tr("Follow people from Discover to see their workouts here."))
-                            .foregroundStyle(Brand.muted)
-                    }
-                    ForEach(posts) { p in
-                        PostRow(post: p, onUser: { openUser = p.username }, onChanged: { reload += 1 }, onLike: {
-                            guard let i = posts.firstIndex(where: { $0.id == p.id }) else { return }
-                            posts[i].liked.toggle()
-                            posts[i].likes += posts[i].liked ? 1 : -1
-                            let on = posts[i].liked
-                            Task { _ = await SocialAPI.like(p.id, on) }
-                        })
+                }
+                .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 4)
+                Group {
+                    switch section {
+                    case .crew:
+                        TogetherView(goToWorkout: goToWorkout, openPro: openPro, embedded: true)
+                    case .feed where model.account != nil:
+                        FeedSection(openUser: { openUser = $0 }, setUp: { editProfile = true }, openSearch: { search = true }, goToWorkout: goToWorkout)
+                    case .boards where model.account != nil:
+                        BoardsSection(openUser: { openUser = $0 }, openSettings: { editProfile = true })
+                    case .challenges where model.account != nil:
+                        ChallengesSection()
+                    default:
+                        SignedOutCard()
                     }
                 }
+                .frame(maxHeight: .infinity, alignment: .top)
             }
-            .listStyle(.plain)
+            .background(Brand.page)
             .navigationTitle(tr("Community"))
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarTitleDisplayMode(.large)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(tr("Done")) { dismiss() } }
                 if model.account != nil {
                     ToolbarItem(placement: .primaryAction) {
-                        Button(model.socialProfile?.isPublic == true ? "@\(model.socialProfile!.username)" : tr("Your profile")) { editProfile = true }
+                        Button { editProfile = true } label: {
+                            Text(String((model.socialProfile?.displayName ?? model.account?.name ?? "?").prefix(1)).uppercased())
+                                .font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
+                                .frame(width: 34, height: 34).background(Brand.blue, in: Circle())
+                        }
+                        .accessibilityLabel(tr("Your profile"))
                     }
                 }
             }
-            .task { await model.loadSocial() }
-            .task(id: "\(discover)-\(reload)-\(model.account != nil)") { await load() }
-            .refreshable { await load() }
-            .sheet(isPresented: $editProfile, onDismiss: { reload += 1 }) { ProfileEditor() }
-            .sheet(item: Binding(get: { openUser.map(UserRef.init) }, set: { openUser = $0?.id }), onDismiss: { reload += 1 }) { u in
-                UserPageView(username: u.id)
+            .task(id: model.account != nil) {
+                guard model.account != nil else { return }
+                await model.loadSocial()
+                await model.loadChallenges()
+                await model.syncCommunity()
+            }
+            .sheet(isPresented: $search) {
+                SearchSheet(openUser: { u in search = false; openUser = u }, openPrograms: { search = false; openPrograms() })
+            }
+            .sheet(isPresented: $editProfile) { ProfileEditor() }
+            .sheet(item: Binding(get: { openUser.map(UserRef.init) }, set: { openUser = $0?.id })) { u in
+                UserPageView(username: u.id, openPrograms: { openUser = nil; openPrograms() }, goToWorkout: { openUser = nil; goToWorkout() })
             }
         }
+        .onChange(of: partner.pendingCode) { _, c in if c != nil { section = .crew } }
+        .onAppear { if partner.pendingCode != nil { section = .crew } }
+    }
+}
+
+private struct SignedOutCard: View {
+    var body: some View {
+        ScrollView {
+            Card {
+                Text(tr("Sign in to see the community")).font(Typo.headline)
+                Text(tr("Follow people, see boards and join monthly challenges. Your workouts stay private unless you post them."))
+                    .font(Typo.body).foregroundStyle(Brand.muted)
+                Text(tr("Sign in with Apple from Account to use partner mode.")).font(Typo.small).foregroundStyle(Brand.muted)
+            }
+            .padding(16)
+        }
+    }
+}
+
+// MARK: - Feed
+
+private struct FeedSection: View {
+    var openUser: (String) -> Void
+    var setUp: () -> Void
+    var openSearch: () -> Void
+    var goToWorkout: () -> Void
+    @Environment(AppModel.self) private var model
+    @State private var forYou = false
+    @State private var posts: [SocialAPI.Post] = []
+    @State private var suggested: [SocialAPI.Person] = []
+    @State private var loading = false
+    @State private var error: String?
+    @State private var reload = 0
+    @State private var copying: SocialAPI.Post?
+
+    var body: some View {
+        List {
+            Picker("", selection: $forYou) {
+                Text(tr("Following")).tag(false)
+                Text(tr("For you")).tag(true)
+            }
+            .pickerStyle(.segmented)
+            .listRowSeparator(.hidden)
+            if model.socialProfile?.isPublic != true {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(tr("Share your workouts with the community")).font(Typo.bodyBold).foregroundStyle(Brand.blueInk)
+                    Text(tr("Pick a username to post workouts and follow people. Your profile stays off until you turn it on, and you choose every post."))
+                        .font(Typo.small).foregroundStyle(Brand.blueInk)
+                    Button(tr("Set up my profile"), action: setUp).buttonStyle(.borderedProminent)
+                }
+                .listRowBackground(Brand.blueSoft)
+            }
+            if !suggested.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text(tr("Suggested for you")).font(Typo.bodyBold)
+                        Spacer()
+                        Button(tr("See all"), action: openSearch).font(Typo.label)
+                    }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(suggested) { p in
+                                VStack(spacing: 4) {
+                                    Button { openUser(p.username) } label: { Avatar(name: p.displayName) }.buttonStyle(.plain)
+                                    Text(p.displayName).font(Typo.label).lineLimit(1)
+                                    Text(reasonText(p)).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(2)
+                                        .multilineTextAlignment(.center).frame(height: 34)
+                                    Button(tr("Follow")) {
+                                        suggested.removeAll { $0.username == p.username }
+                                        Task { _ = await SocialAPI.follow(p.username, true) }
+                                    }
+                                    .buttonStyle(.borderedProminent).controlSize(.small)
+                                }
+                                .padding(10).frame(width: 132)
+                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.line))
+                            }
+                        }
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            if loading { ProgressView().frame(maxWidth: .infinity) }
+            if let error { Text(error).foregroundStyle(Brand.muted) }
+            if !loading && error == nil && posts.isEmpty {
+                Text(forYou ? tr("No posts yet. Be the first: finish a workout and tap Post.") : tr("Follow people from Discover to see their workouts here."))
+                    .foregroundStyle(Brand.muted)
+            }
+            ForEach(posts) { p in
+                StoryPostRow(post: p, onUser: { openUser(p.username) }, onChanged: { reload += 1 }, onCopy: { copying = p }, onLike: {
+                    guard let i = posts.firstIndex(where: { $0.id == p.id }) else { return }
+                    posts[i].liked.toggle()
+                    posts[i].likes = max(0, posts[i].likes + (posts[i].liked ? 1 : -1))
+                    let on = posts[i].liked
+                    Task { _ = await SocialAPI.like(p.id, on) }
+                })
+            }
+        }
+        .listStyle(.plain)
+        .task(id: "\(forYou)-\(reload)") { await load() }
+        .task(id: reload) { if case .ok(let list) = await SocialAPI.suggestions() { suggested = Array(list.prefix(6)) } }
+        .refreshable { reload += 1 }
+        .sheet(item: $copying) { p in CopyWorkoutSheet(post: p, goToWorkout: goToWorkout) }
     }
 
     private func load() async {
-        guard model.account != nil else { return }
         loading = true; error = nil
-        switch await SocialAPI.feed(discover: discover) {
+        switch await SocialAPI.feed(discover: forYou) {
         case .ok(let list): posts = list
         case .failed(let m, _): posts = []; error = m
         }
@@ -110,25 +266,42 @@ struct CommunityView: View {
     }
 }
 
-private struct UserRef: Identifiable { let id: String }
+private func storyLine(_ p: SocialAPI.Post) -> String {
+    let w = p.workout
+    let title = w.title.isEmpty ? tr("their workout") : w.title
+    if w.volumeKg <= 0 { return tr("{0} sets on {1}.", w.sets, title) }
+    let total = Units.whole(w.volumeKg)
+    guard let pct = p.extras.changePct, pct != 0 else { return tr("Lifted {0} on {1}.", total, title) }
+    return pct > 0 ? tr("Lifted {0} on {1}, {2}% more than last time.", total, title, pct)
+                   : tr("Lifted {0} on {1}, {2}% less than last time.", total, title, -pct)
+}
 
-struct PostRow: View {
+private let muscleShades: [Color] = [Color(hex: 0x2563EB), Color(hex: 0x60A5FA), Color(hex: 0xBFDBFE)]
+
+/// Story style: one plain sentence, a bar of sets per muscle, records, like and Copy workout.
+struct StoryPostRow: View {
     @Environment(AppModel.self) private var model
     let post: SocialAPI.Post
     var onUser: () -> Void
     var onChanged: () -> Void
+    var onCopy: () -> Void
     var onLike: () -> Void
     @State private var reporting = false
     @State private var confirmBlock = false
 
     var body: some View {
         let w = post.workout
-        VStack(alignment: .leading, spacing: 6) {
+        let muscles = Array(post.extras.muscles.prefix(3))
+        let total = max(1, muscles.reduce(0) { $0 + $1.sets })
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Button(action: onUser) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(post.displayName).font(Typo.bodyBold).foregroundStyle(Brand.ink)
-                        Text("@\(post.username) · \(postDate(post.createdAt))").font(Typo.small).foregroundStyle(Brand.muted)
+                    HStack(spacing: 10) {
+                        Avatar(name: post.displayName, size: 36)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(post.displayName).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1)
+                            Text("@\(post.username) · \(postDate(post.createdAt))").font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
+                        }
                     }
                 }
                 .buttonStyle(.plain)
@@ -146,15 +319,25 @@ struct PostRow: View {
                 .accessibilityLabel(tr("More"))
             }
             if !post.caption.isEmpty { Text(post.caption).font(Typo.body) }
-            Text(w.title).font(Typo.headline)
-            Text(tr("{0} min · {1} sets · {2}", w.minutes, w.sets, Units.whole(w.volumeKg))).font(Typo.small).foregroundStyle(Brand.muted)
-            ForEach(Array(w.exercises.prefix(4).enumerated()), id: \.offset) { _, e in
-                Text("\(e.name) · \(e.best)").font(Typo.small)
+            Text(storyLine(post)).font(Typo.bodyBold)
+            if !muscles.isEmpty {
+                GeometryReader { g in
+                    HStack(spacing: 2) {
+                        ForEach(Array(muscles.enumerated()), id: \.offset) { i, m in
+                            Rectangle().fill(muscleShades[i]).frame(width: max(4, (g.size.width - 4) * CGFloat(m.sets) / CGFloat(total)))
+                        }
+                    }
+                }
+                .frame(height: 10).clipShape(Capsule())
+                .accessibilityHidden(true)
+                Text(muscles.map { "\(muscleLabel($0.key)) \($0.sets)" }.joined(separator: " · ") + " " + tr("sets"))
+                    .font(Typo.small).foregroundStyle(Brand.muted)
             }
+            Text(tr("{0} min · {1} sets", w.minutes, w.sets)).font(Typo.small).foregroundStyle(Brand.muted)
             ForEach(Array(w.records.prefix(3).enumerated()), id: \.offset) { _, r in
                 Text("★ \(r)").font(Typo.small.weight(.semibold)).foregroundStyle(Brand.blue)
             }
-            HStack(spacing: 6) {
+            HStack(spacing: 4) {
                 Button(action: onLike) {
                     Image(systemName: post.liked ? "heart.fill" : "heart").foregroundStyle(post.liked ? Brand.down : Brand.muted)
                         .frame(width: 44, height: 44)
@@ -163,6 +346,11 @@ struct PostRow: View {
                 .disabled(post.mine)
                 .accessibilityLabel(post.liked ? tr("Unlike") : tr("Like"))
                 Text(post.likes == 1 ? tr("1 like") : tr("{0} likes", post.likes)).font(Typo.small).foregroundStyle(Brand.muted)
+                Spacer()
+                if !post.mine && !w.exercises.isEmpty {
+                    Button(action: onCopy) { Label(tr("Copy workout"), systemImage: "doc.on.doc").font(Typo.label) }
+                        .buttonStyle(.bordered)
+                }
             }
         }
         .padding(.vertical, 6)
@@ -177,6 +365,597 @@ struct PostRow: View {
         } message: {
             Text(tr("You won't see each other's posts or profiles, and any follows between you are removed. You can unblock in your profile."))
         }
+    }
+}
+
+/// Copy a posted workout: their exercises, sets and reps; your own weights.
+struct CopyWorkoutSheet: View {
+    let post: SocialAPI.Post
+    var goToWorkout: () -> Void
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var error: String?
+    @State private var saved = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    ForEach(Array(post.workout.exercises.prefix(20).enumerated()), id: \.offset) { i, e in
+                        let reps = i < post.extras.reps.count && post.extras.reps[i] > 0 ? post.extras.reps[i] : 10
+                        HStack { Text(e.name); Spacer(); Text("\(e.sets) × \(reps)").foregroundStyle(Brand.muted) }
+                    }
+                }
+                Section {
+                    Text(tr("Their weights stay theirs. Your coach picks a starting weight for you from your own history; lift by your own capacity."))
+                        .font(Typo.small).foregroundStyle(Brand.blueInk)
+                    if saved { Text(tr("Saved to My routines (Programs tab).")).font(Typo.small).foregroundStyle(Brand.up) }
+                    if let error { Text(error).font(Typo.small).foregroundStyle(Brand.down) }
+                }
+                Section {
+                    Button(tr("Start now")) {
+                        if let e = model.copyWorkout(post, start: true) { error = e } else { dismiss(); goToWorkout() }
+                    }
+                    if !saved {
+                        Button(tr("Save as routine")) { if let e = model.copyWorkout(post, start: false) { error = e } else { saved = true } }
+                    }
+                }
+            }
+            .navigationTitle(tr("Copy \"{0}\"", post.workout.title.isEmpty ? tr("workout") : post.workout.title))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Done")) { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+// MARK: - Search and suggestions
+
+private struct SearchSheet: View {
+    var openUser: (String) -> Void
+    var openPrograms: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @State private var kind = 0 // 0 people, 1 routines, 2 programs
+    @State private var people: [SocialAPI.Person] = []
+    @State private var routines: [SocialAPI.FoundRoutine] = []
+    @State private var suggested: [SocialAPI.Person] = []
+    @State private var following: [String: Bool] = [:]
+    @State private var loading = false
+    @State private var openRoutine: String?
+
+    private var q: String {
+        var t = query.trimmingCharacters(in: .whitespaces)
+        while t.hasPrefix("@") { t.removeFirst() }
+        return String(t.prefix(40))
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Picker("", selection: $kind) {
+                    Text(tr("People")).tag(0)
+                    Text(tr("Routines")).tag(1)
+                    Text(tr("Programs")).tag(2)
+                }
+                .pickerStyle(.segmented)
+                .listRowSeparator(.hidden)
+                if loading { ProgressView().frame(maxWidth: .infinity) }
+                switch kind {
+                case 0:
+                    if q.count >= 2 {
+                        if !loading && people.isEmpty { Text(tr("No one found.")).foregroundStyle(Brand.muted) }
+                        ForEach(people) { p in personRow(p, detail: p.level.map { tr("Level {0}", $0) } ?? "", isFollowing: following[p.username] ?? p.isFollowing) }
+                    } else {
+                        Section(tr("People you may know")) {
+                            if suggested.isEmpty { Text(tr("Suggestions appear as more people join and post.")).foregroundStyle(Brand.muted) }
+                            ForEach(suggested) { p in personRow(p, detail: reasonText(p), isFollowing: following[p.username] ?? false) }
+                        }
+                    }
+                case 1:
+                    if q.count < 2 {
+                        Text(tr("Type a routine name, like \"push\" or \"legs\".")).foregroundStyle(Brand.muted)
+                    } else if !loading && routines.isEmpty {
+                        Text(tr("No shared routines found.")).foregroundStyle(Brand.muted)
+                    }
+                    ForEach(routines) { r in
+                        Button { openRoutine = r.code } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(r.name).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                                Text(tr("{0} exercises · by @{1}", r.exercises, r.by)).font(Typo.small).foregroundStyle(Brand.muted)
+                            }
+                        }
+                    }
+                default:
+                    ForEach(ProgramCatalog.all.filter { q.isEmpty || $0.name.localizedCaseInsensitiveContains(q) }, id: \.id) { prog in
+                        Button(action: openPrograms) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(prog.name).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                                Text(tr("Open in Programs")).font(Typo.small).foregroundStyle(Brand.link)
+                            }
+                        }
+                    }
+                }
+                Text(tr("Private profiles and people you've blocked never show up in search or suggestions."))
+                    .font(Typo.small).foregroundStyle(Brand.muted).listRowSeparator(.hidden)
+            }
+            .listStyle(.plain)
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: tr("Search people and routines"))
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .navigationTitle(tr("Search"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Done")) { dismiss() } } }
+            .task { if case .ok(let list) = await SocialAPI.suggestions() { suggested = list } }
+            .task(id: "\(q)|\(kind)") { await search() }
+            .sheet(item: Binding(get: { openRoutine.map(CodeRef.init) }, set: { openRoutine = $0?.id })) { c in SharedRoutineSheet(code: c.id) }
+        }
+    }
+
+    private func search() async {
+        people = []; routines = []
+        guard q.count >= 2, kind != 2 else { return }
+        try? await Task.sleep(nanoseconds: 350_000_000) // wait for typing to pause
+        if Task.isCancelled { return }
+        loading = true
+        if kind == 0 { if case .ok(let list) = await SocialAPI.searchPeople(q) { people = list } }
+        else { if case .ok(let list) = await SocialAPI.searchRoutines(q) { routines = list } }
+        loading = false
+    }
+
+    @ViewBuilder
+    private func personRow(_ p: SocialAPI.Person, detail: String, isFollowing: Bool) -> some View {
+        HStack(spacing: 10) {
+            Button { openUser(p.username) } label: {
+                HStack(spacing: 10) {
+                    Avatar(name: p.displayName)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(p.displayName).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1)
+                        Text(["@\(p.username)", detail].filter { !$0.isEmpty }.joined(separator: " · ")).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            Spacer()
+            Button(isFollowing ? tr("Following") : tr("Follow")) {
+                following[p.username] = !isFollowing
+                let on = !isFollowing
+                Task { _ = await SocialAPI.follow(p.username, on) }
+            }
+            .buttonStyle(.bordered)
+            .tint(isFollowing ? Brand.muted : Brand.blue)
+        }
+        .frame(minHeight: 52)
+    }
+}
+
+// MARK: - Boards
+
+private struct BoardsSection: View {
+    var openUser: (String) -> Void
+    var openSettings: () -> Void
+    @Environment(AppModel.self) private var model
+    @State private var improvers = false
+    @State private var scope = "everyone"
+    @State private var board: SocialAPI.Board?
+    @State private var error: String?
+
+    var body: some View {
+        List {
+            Picker("", selection: $improvers) {
+                Text(tr("Most consistent")).tag(false)
+                Text(tr("Biggest improvers")).tag(true)
+            }
+            .pickerStyle(.segmented).listRowSeparator(.hidden)
+            Picker(tr("Who"), selection: $scope) {
+                Text(tr("Everyone")).tag("everyone")
+                Text(tr("Following")).tag("following")
+                Text(tr("My gym")).tag("gym")
+                Text(tr("My level")).tag("level")
+            }
+            .pickerStyle(.segmented).listRowSeparator(.hidden)
+            if board?.onBoards == false {
+                HStack {
+                    Text(model.socialProfile?.isPublic == true
+                         ? tr("You're not on the boards. Turn on \"Show me on boards\" in your profile to join.")
+                         : tr("Make a public profile and turn on \"Show me on boards\" to join."))
+                        .font(Typo.small).foregroundStyle(Brand.blueInk)
+                    Spacer()
+                    Button(tr("Settings"), action: openSettings).buttonStyle(.borderedProminent)
+                }
+                .listRowBackground(Brand.blueSoft)
+            }
+            if scope == "gym" && model.socialProfile?.gym == nil {
+                Text(tr("Add your gym in your profile to see people who train there.")).font(Typo.small).foregroundStyle(Brand.muted)
+            }
+            Section(improvers ? tr("Stronger in 30 days") : tr("Weeks in a row on goal")) {
+                if let error { Text(error).foregroundStyle(Brand.muted) }
+                else if let b = board {
+                    if b.entries.isEmpty { Text(tr("No one here yet. Boards fill up as people opt in.")).foregroundStyle(Brand.muted) }
+                    ForEach(b.entries) { e in
+                        row(rank: e.rank, name: e.displayName, detail: improvers ? "" : tr("Goal {0}×/week", e.goal), value: value(e.value), mine: e.mine) {
+                            openUser(e.username)
+                        }
+                    }
+                    if let you = b.youRank, !b.entries.contains(where: \.mine) {
+                        Text("···").foregroundStyle(Brand.muted).frame(maxWidth: .infinity)
+                        row(rank: you, name: tr("You"), detail: "", value: value(b.youValue ?? 0), mine: true) {}
+                    }
+                } else {
+                    ProgressView()
+                }
+            }
+            if improvers {
+                Text(tr("Ranks the % gain in estimated strength over 30 days, against your own start. A beginner adding 20% beats a strong lifter adding 2%. Impossible jumps are left out."))
+                    .font(Typo.small).foregroundStyle(Brand.blueInk).listRowBackground(Brand.blueSoft)
+            }
+        }
+        .listStyle(.insetGrouped)
+        .task(id: "\(improvers)-\(scope)-\(model.socialProfile?.onBoards == true)") {
+            error = nil
+            switch await SocialAPI.board(improvers: improvers, scope: scope) {
+            case .ok(let b): board = b
+            case .failed(let m, _): error = m
+            }
+        }
+    }
+
+    private func value(_ v: Double) -> String {
+        if improvers {
+            let r = (v * 10).rounded() / 10
+            return "+" + (r == r.rounded() ? String(Int(r)) : String(r)) + "%"
+        }
+        return tr("{0} wk", Int(v))
+    }
+
+    @ViewBuilder
+    private func row(rank: Int, name: String, detail: String, value: String, mine: Bool, open: @escaping () -> Void) -> some View {
+        Button(action: open) {
+            HStack(spacing: 10) {
+                Text("\(rank)").font(.system(size: 15, weight: .heavy)).foregroundStyle(Brand.muted).frame(width: 28)
+                Avatar(name: name, size: 34)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(name).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1)
+                    if !detail.isEmpty { Text(detail).font(Typo.small).foregroundStyle(Brand.muted) }
+                }
+                Spacer()
+                Text(value).font(Typo.bodyBold).foregroundStyle(Brand.link)
+            }
+            .frame(minHeight: 44)
+        }
+        .buttonStyle(.plain)
+        .disabled(mine)
+        .listRowBackground(mine ? Brand.blueSoft : Brand.card)
+    }
+}
+
+// MARK: - Monthly challenges
+
+private func challengeTitle(_ kind: String, _ target: Int) -> String {
+    switch kind {
+    case "workouts": return tr("{0} workouts this month", target)
+    case "sets": return tr("{0} sets this month", target)
+    default: return tr("Set {0} records this month", target)
+    }
+}
+private func challengeBlurb(_ kind: String, _ target: Int) -> String {
+    switch kind {
+    case "workouts": return tr("Any workout counts. Finish {0} to earn this month's badge.", target)
+    case "sets": return tr("Every completed set counts, across all your workouts.")
+    default: return tr("Any new personal record counts: heavier, more reps, or a higher estimated max.")
+    }
+}
+private func badgeLabel(_ id: String) -> String {
+    let parts = id.split(separator: "-")
+    guard parts.count >= 2, let m = Int(parts[1]), (1...12).contains(m) else { return "?" }
+    return DateFormatter().shortMonthSymbols[m - 1].uppercased()
+}
+
+private struct ChallengesSection: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let local = model.monthProgress()
+        ScrollView {
+            VStack(spacing: 12) {
+                if let d = model.communityChallenges {
+                    if let c = d.list.first(where: { $0.kind == "workouts" }) {
+                        let progress = c.joined ? max(c.progress, local[c.kind] ?? 0) : 0
+                        let daysLeft = max(0, (c.endsAt - Int64(Date().timeIntervalSince1970 * 1000)) / 86_400_000)
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Text(tr("THIS MONTH'S CHALLENGE")).font(Typo.small.weight(.bold)).foregroundStyle(Color(hex: 0xC3D4FF))
+                                Spacer()
+                                Text(tr("{0} days left", Int(daysLeft))).font(Typo.small).foregroundStyle(Color(hex: 0xC3D4FF))
+                            }
+                            Text(challengeTitle(c.kind, c.target)).font(.system(size: 22, weight: .heavy)).foregroundStyle(.white)
+                            Text(challengeBlurb(c.kind, c.target)).font(Typo.small).foregroundStyle(Color(hex: 0xE0E7FF))
+                            HStack {
+                                Text(c.joined ? tr("{0} of {1} done", min(progress, c.target), c.target) : tr("Not joined yet")).font(Typo.bodyBold)
+                                Spacer()
+                                Text(tr("{0} joined", c.members)).font(Typo.bodyBold)
+                            }
+                            .foregroundStyle(.white)
+                            if c.joined {
+                                HStack(spacing: 4) {
+                                    ForEach(0..<c.target, id: \.self) { i in
+                                        RoundedRectangle(cornerRadius: 6).fill(i < progress ? Color(hex: 0x8AB4FF) : Color(hex: 0x2E3D66)).frame(height: 26)
+                                    }
+                                }
+                                .accessibilityElement().accessibilityLabel(tr("{0} of {1} done", min(progress, c.target), c.target))
+                            }
+                            if c.following > 0 {
+                                Text(c.following == 1 ? tr("1 person you follow is in it.") : tr("{0} people you follow are in it.", c.following))
+                                    .font(Typo.small).foregroundStyle(Color(hex: 0xE0E7FF))
+                            }
+                            if c.joined {
+                                Button(tr("Leave")) { Task { await model.joinChallenge(c.id, false) } }.foregroundStyle(Color(hex: 0xC3D4FF))
+                            } else {
+                                Button(tr("Join")) { Task { await model.joinChallenge(c.id, true) } }.buttonStyle(.borderedProminent)
+                            }
+                        }
+                        .padding(16)
+                        .background(Color(hex: 0x1E3A8A), in: RoundedRectangle(cornerRadius: 16))
+                    }
+                    Card {
+                        Text(tr("Also this month")).font(Typo.bodyBold)
+                        ForEach(d.list.filter { $0.kind != "workouts" }) { c in
+                            let progress = c.joined ? max(c.progress, local[c.kind] ?? 0) : 0
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(challengeTitle(c.kind, c.target)).font(Typo.bodyBold)
+                                    Text(c.joined ? tr("{0} of {1} · {2} joined", min(progress, c.target), c.target, c.members) : tr("{0} joined", c.members))
+                                        .font(Typo.small).foregroundStyle(Brand.muted)
+                                }
+                                Spacer()
+                                if c.joined {
+                                    Button(tr("Leave")) { Task { await model.joinChallenge(c.id, false) } }.buttonStyle(.bordered)
+                                } else {
+                                    Button(tr("Join")) { Task { await model.joinChallenge(c.id, true) } }.buttonStyle(.borderedProminent)
+                                }
+                            }
+                            .frame(minHeight: 52)
+                        }
+                    }
+                    Card {
+                        Text(tr("Your badges")).font(Typo.bodyBold)
+                        if d.badges.isEmpty {
+                            Text(tr("Finish a challenge to earn its badge.")).font(Typo.small).foregroundStyle(Brand.muted)
+                        } else {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 10) {
+                                    ForEach(d.badges, id: \.self) { id in
+                                        Text(badgeLabel(id)).font(.system(size: 13, weight: .heavy)).foregroundStyle(.white)
+                                            .frame(width: 52, height: 52).background(Color(hex: 0x1E3A8A), in: RoundedRectangle(cornerRadius: 14))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Text(tr("Joining shares only your count for this month (workouts, sets or records), never your workouts."))
+                        .font(Typo.small).foregroundStyle(Brand.muted)
+                } else {
+                    ProgressView().padding(24)
+                }
+            }
+            .padding(16)
+        }
+        .task { await model.loadChallenges() }
+    }
+}
+
+// MARK: - Profile and privacy
+
+struct ProfileEditor: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var username = ""
+    @State private var name = ""
+    @State private var gym = ""
+    @State private var isPublic = true
+    @State private var discoverable = true
+    @State private var onBoards = false
+    @State private var showProgram = true
+    @State private var agreed = false
+    @State private var error: String?
+    @State private var busy = false
+    @State private var confirmDelete = false
+    @State private var loaded = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    HStack(spacing: 2) {
+                        Text("@").foregroundStyle(Brand.muted)
+                        TextField(tr("Username"), text: $username)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                            .onChange(of: username) { _, v in
+                                let clean = String(v.lowercased().filter { ("a"..."z").contains($0) || ("0"..."9").contains($0) || $0 == "_" || $0 == "." }.prefix(20))
+                                if clean != v { username = clean }
+                            }
+                    }
+                    TextField(tr("Display name"), text: $name)
+                        .onChange(of: name) { _, v in if v.count > 40 { name = String(v.prefix(40)) } }
+                    VStack(alignment: .leading, spacing: 2) {
+                        TextField(tr("Gym (optional)"), text: $gym)
+                            .onChange(of: gym) { _, v in if v.count > 40 { gym = String(v.prefix(40)) } }
+                        Text(tr("Just a name you type. Ironcue never uses your location.")).font(Typo.small).foregroundStyle(Brand.muted)
+                    }
+                }
+                Section(tr("Who can find you")) {
+                    toggle(tr("Public profile"), tr("Anyone on Ironcue can see your profile and the workouts you post."), $isPublic, enabled: true)
+                    toggle(tr("Show up in search and suggestions"), tr("People can find you by name, program or gym."), $discoverable, enabled: isPublic)
+                    toggle(tr("Show me on boards"), tr("Most consistent and Biggest improvers. Shares your streak and 30-day change only."), $onBoards, enabled: isPublic)
+                    toggle(tr("Show my program"), tr("Lets people see and start the program you follow."), $showProgram, enabled: isPublic)
+                }
+                if model.socialProfile == nil {
+                    Section {
+                        Toggle(isOn: $agreed) {
+                            Text(tr("I agree to the community rules: no offensive, hateful, sexual or dangerous content, no harassment, no ads or links. Breaking them gets posts removed or accounts banned."))
+                                .font(Typo.small)
+                        }
+                    }
+                }
+                if let error { Text(error).foregroundStyle(Brand.down).font(Typo.small) }
+                if !model.blockedUsers.isEmpty {
+                    Section(tr("Blocked")) {
+                        ForEach(model.blockedUsers, id: \.self) { u in
+                            HStack {
+                                Text("@\(u)")
+                                Spacer()
+                                Button(tr("Unblock")) { Task { _ = await SocialAPI.block(u, false); await model.loadSocial() } }
+                            }
+                        }
+                    }
+                }
+                if model.socialProfile != nil {
+                    Section { Button(tr("Delete my profile and posts"), role: .destructive) { confirmDelete = true } }
+                }
+            }
+            .navigationTitle(tr("Your public profile"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(tr("Save")) { Task { await save() } }.disabled(busy || !(agreed || model.socialProfile != nil))
+                }
+            }
+            .onAppear {
+                guard !loaded else { return }
+                loaded = true
+                if let p = model.socialProfile {
+                    username = p.username; name = p.displayName; isPublic = p.isPublic; agreed = true
+                    discoverable = p.discoverable; onBoards = p.onBoards; showProgram = p.showProgram; gym = p.gym ?? ""
+                } else {
+                    name = String((model.account?.name ?? "").split(separator: " ").first ?? "")
+                }
+            }
+            .alert(tr("Delete your public profile?"), isPresented: $confirmDelete) {
+                Button(tr("Delete"), role: .destructive) {
+                    Task { _ = await SocialAPI.deleteProfile(); model.socialProfile = nil; dismiss() }
+                }
+                Button(tr("Cancel"), role: .cancel) {}
+            } message: {
+                Text(tr("Your profile, posts, likes, follows, board numbers and challenge entries are deleted. Your workouts in the app aren't affected."))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func toggle(_ title: String, _ sub: String, _ on: Binding<Bool>, enabled: Bool) -> some View {
+        Toggle(isOn: Binding(get: { on.wrappedValue && enabled }, set: { on.wrappedValue = $0 })) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                Text(sub).font(Typo.small).foregroundStyle(Brand.muted)
+            }
+        }
+        .disabled(!enabled)
+    }
+
+    private func save() async {
+        guard SocialAPI.validUsername(username) else {
+            error = tr("Usernames are 3–20 letters, numbers, dots or underscores.")
+            return
+        }
+        busy = true; error = nil
+        let trimmedGym = gym.trimmingCharacters(in: .whitespacesAndNewlines)
+        let p = SocialAPI.Profile(username: username, displayName: String(name.trimmingCharacters(in: .whitespaces).prefix(40)), isPublic: isPublic,
+                                  discoverable: discoverable, onBoards: onBoards, showProgram: showProgram, gym: trimmedGym.isEmpty ? nil : trimmedGym)
+        let r = await SocialAPI.setProfile(p)
+        busy = false
+        switch r {
+        case .ok(let saved):
+            model.socialProfile = saved
+            await model.syncCommunity(force: true)
+            dismiss()
+        case .failed(let m, _): error = m
+        }
+    }
+}
+
+struct UserPageView: View {
+    let username: String
+    var openPrograms: () -> Void = {}
+    var goToWorkout: () -> Void = {}
+    @Environment(\.dismiss) private var dismiss
+    @State private var page: SocialAPI.UserPage?
+    @State private var error: String?
+    @State private var reload = 0
+    @State private var reporting = false
+    @State private var copying: SocialAPI.Post?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let p = page {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 14) {
+                            Avatar(name: p.displayName, size: 64)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(p.displayName).font(Typo.title)
+                                let sub = [p.level.map { tr("Level {0}", $0) }, programName(p.programId)].compactMap { $0 }.joined(separator: " · ")
+                                if !sub.isEmpty { Text(sub).foregroundStyle(Brand.muted) }
+                                if let g = p.gym { Text(tr("Trains at {0}", g)).font(Typo.small).foregroundStyle(Brand.muted) }
+                            }
+                        }
+                        HStack {
+                            if let s = p.streak, s > 0 { stat(tr("{0} wk", s), tr("Streak")) }
+                            stat("\(p.followers)", tr("Followers"))
+                            stat("\(p.following)", tr("Following"))
+                            stat("\(p.posts.count)", tr("Posts"))
+                        }
+                        if !p.mine {
+                            HStack {
+                                if p.isFollowing {
+                                    Button(tr("Following")) { Task { _ = await SocialAPI.follow(username, false); reload += 1 } }.buttonStyle(.bordered)
+                                } else {
+                                    Button(tr("Follow")) { Task { _ = await SocialAPI.follow(username, true); reload += 1 } }.buttonStyle(.borderedProminent)
+                                }
+                                if programName(p.programId) != nil {
+                                    Button(tr("See program"), action: openPrograms).buttonStyle(.bordered)
+                                }
+                            }
+                        }
+                    }
+                    .padding(.vertical, 4)
+                    ForEach(p.posts) { post in
+                        StoryPostRow(post: post, onUser: {}, onChanged: { reload += 1 }, onCopy: { copying = post }, onLike: {
+                            Task { _ = await SocialAPI.like(post.id, !post.liked); reload += 1 }
+                        })
+                    }
+                } else {
+                    Text(error ?? tr("Loading…")).foregroundStyle(Brand.muted)
+                }
+            }
+            .listStyle(.plain)
+            .navigationTitle("@\(username)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(tr("Done")) { dismiss() } }
+                if page?.mine == false {
+                    ToolbarItem(placement: .primaryAction) { Button(tr("Report")) { reporting = true } }
+                }
+            }
+            .task(id: reload) {
+                switch await SocialAPI.user(username) {
+                case .ok(let p): page = p
+                case .failed(let m, _): error = m
+                }
+            }
+            .sheet(isPresented: $reporting) {
+                ReportSheet { reason in Task { _ = await SocialAPI.report(postId: nil, username: username, reason: reason) } }
+            }
+            .sheet(item: $copying) { p in CopyWorkoutSheet(post: p, goToWorkout: { dismiss(); goToWorkout() }) }
+        }
+    }
+
+    private func stat(_ v: String, _ l: String) -> some View {
+        VStack(spacing: 1) {
+            Text(v).font(.system(size: 17, weight: .bold))
+            Text(l).font(Typo.small).foregroundStyle(Brand.muted)
+        }
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -215,155 +994,6 @@ struct ReportSheet: View {
             }
         }
         .presentationDetents([.medium])
-    }
-}
-
-struct ProfileEditor: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    @State private var username = ""
-    @State private var name = ""
-    @State private var isPublic = true
-    @State private var agreed = false
-    @State private var error: String?
-    @State private var busy = false
-    @State private var confirmDelete = false
-    @State private var loaded = false
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    HStack(spacing: 2) {
-                        Text("@").foregroundStyle(Brand.muted)
-                        TextField(tr("Username"), text: $username)
-                            .textInputAutocapitalization(.never).autocorrectionDisabled()
-                            .onChange(of: username) { _, v in
-                                let clean = String(v.lowercased().filter { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "." }.prefix(20))
-                                if clean != v { username = clean }
-                            }
-                    }
-                    TextField(tr("Display name"), text: $name)
-                    Toggle(isOn: $isPublic) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(tr("Public"))
-                            Text(tr("Anyone using Ironcue can see your profile and the workouts you post.")).font(Typo.small).foregroundStyle(Brand.muted)
-                        }
-                    }
-                }
-                if model.socialProfile == nil {
-                    Section {
-                        Toggle(isOn: $agreed) {
-                            Text(tr("I agree to the community rules: no offensive, hateful, sexual or dangerous content, no harassment, no ads or links. Breaking them gets posts removed or accounts banned."))
-                                .font(Typo.small)
-                        }
-                    }
-                }
-                if let error { Text(error).foregroundStyle(Brand.down).font(Typo.small) }
-                if !model.blockedUsers.isEmpty {
-                    Section(tr("Blocked")) {
-                        ForEach(model.blockedUsers, id: \.self) { u in
-                            HStack {
-                                Text("@\(u)")
-                                Spacer()
-                                Button(tr("Unblock")) { Task { _ = await SocialAPI.block(u, false); await model.loadSocial() } }
-                            }
-                        }
-                    }
-                }
-                if model.socialProfile != nil {
-                    Section {
-                        Button(tr("Delete my profile and posts"), role: .destructive) { confirmDelete = true }
-                    }
-                }
-            }
-            .navigationTitle(tr("Your public profile"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(tr("Save")) { Task { await save() } }.disabled(busy || !(agreed || model.socialProfile != nil))
-                }
-            }
-            .onAppear {
-                guard !loaded else { return }
-                loaded = true
-                if let p = model.socialProfile { username = p.username; name = p.displayName; isPublic = p.isPublic; agreed = true }
-                else { name = String((model.account?.name ?? "").split(separator: " ").first ?? "") }
-            }
-            .alert(tr("Delete your public profile?"), isPresented: $confirmDelete) {
-                Button(tr("Delete"), role: .destructive) {
-                    Task { _ = await SocialAPI.deleteProfile(); model.socialProfile = nil; dismiss() }
-                }
-                Button(tr("Cancel"), role: .cancel) {}
-            } message: {
-                Text(tr("Your profile, posts, likes and follows are deleted. Your workouts in the app aren't affected."))
-            }
-        }
-    }
-
-    private func save() async {
-        busy = true; error = nil
-        let r = await SocialAPI.setProfile(username: username, displayName: String(name.prefix(40)), isPublic: isPublic)
-        busy = false
-        switch r {
-        case .ok(let p): model.socialProfile = p; dismiss()
-        case .failed(let m, _): error = m
-        }
-    }
-}
-
-struct UserPageView: View {
-    let username: String
-    @Environment(\.dismiss) private var dismiss
-    @State private var page: SocialAPI.UserPage?
-    @State private var error: String?
-    @State private var reload = 0
-    @State private var reporting = false
-
-    var body: some View {
-        NavigationStack {
-            List {
-                if let p = page {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(p.displayName).font(Typo.title)
-                        Text(tr("{0} followers · {1} following", p.followers, p.following)).foregroundStyle(Brand.muted)
-                        if !p.mine {
-                            if p.isFollowing {
-                                Button(tr("Following")) { Task { _ = await SocialAPI.follow(username, false); reload += 1 } }.buttonStyle(.bordered)
-                            } else {
-                                Button(tr("Follow")) { Task { _ = await SocialAPI.follow(username, true); reload += 1 } }.buttonStyle(.borderedProminent)
-                            }
-                        }
-                    }
-                    ForEach(p.posts) { post in
-                        PostRow(post: post, onUser: {}, onChanged: { reload += 1 }, onLike: {
-                            Task { _ = await SocialAPI.like(post.id, !post.liked); reload += 1 }
-                        })
-                    }
-                } else {
-                    Text(error ?? tr("Loading…")).foregroundStyle(Brand.muted)
-                }
-            }
-            .listStyle(.plain)
-            .navigationTitle("@\(username)")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(tr("Done")) { dismiss() } }
-                if page?.mine == false {
-                    ToolbarItem(placement: .primaryAction) { Button(tr("Report")) { reporting = true } }
-                }
-            }
-            .task(id: reload) {
-                switch await SocialAPI.user(username) {
-                case .ok(let p): page = p
-                case .failed(let m, _): error = m
-                }
-            }
-            .sheet(isPresented: $reporting) {
-                ReportSheet { reason in Task { _ = await SocialAPI.report(postId: nil, username: username, reason: reason) } }
-            }
-        }
     }
 }
 

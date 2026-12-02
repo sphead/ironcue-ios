@@ -561,7 +561,16 @@ final class AppModel {
         celebration = store.finishWorkout()
         if let c = celebration {
             celebrationStory = Self.story(c.facts, togetherWith: togetherWith)
-            if var s = summary { s["records"] = Array(c.records.prefix(10).map(\.text)); postSummary = s } else { postSummary = nil }
+            if var s = summary {
+                s["records"] = Array(c.records.prefix(10).map(\.text))
+                if let f = c.facts {
+                    s["muscles"] = f.muscleSets.map { ["key": $0.0.rawValue.lowercased(), "sets": $0.1] as [String: Any] }
+                    if let pct = f.changePct { s["changePct"] = pct }
+                }
+                postSummary = s
+            } else { postSummary = nil }
+            addMonthRecords(c.records.count)
+            Task { await syncCommunity(force: true) }
         }
         if celebration != nil, let started { HealthSync.saveWorkout(start: started, end: Date()) }
         if celebration != nil { Telemetry.shared.workoutFinished() }
@@ -590,7 +599,8 @@ final class AppModel {
             guard let best = d.max(by: { ($0.weightKg, $0.reps) < ($1.weightKg, $1.reps) }) else { return nil }
             let kg = (best.weightKg * 10).rounded() / 10
             let kgText = kg == kg.rounded() ? String(Int(kg)) : String(kg)
-            return ["name": canonicalName(b.sets[0].exerciseId) ?? "", "sets": d.count,
+            let reps = d.map { $0.targetReps ?? $0.reps }.sorted()[d.count / 2]
+            return ["name": canonicalName(b.sets[0].exerciseId) ?? "", "sets": d.count, "reps": min(max(reps, 1), 100),
                     "best": best.weightKg > 0 ? "\(kgText) kg × \(best.reps)" : "\(best.reps) reps"]
         }
         return ["startedAt": w.startedAt, "finishedAt": now, "title": w.title, "minutes": Int((now - w.startedAt) / 60_000),
@@ -724,6 +734,98 @@ final class AppModel {
         }
         if items.isEmpty { return tr("None of these exercises are in your exercise list.") }
         return saveRoutine(Routine(name: String(shared.name.prefix(40)), items: items))
+    }
+
+    // MARK: Community: stats, challenges, copy workout
+
+    var communityChallenges: SocialAPI.Challenges?
+    private var lastStatsSync = Date.distantPast
+
+    private func monthKey(_ d: Date = Date()) -> String {
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
+        let c = cal.dateComponents([.year, .month], from: d)
+        return String(format: "%04d-%02d", c.year!, c.month!)
+    }
+    /// Records set this month (counted when workouts finish), for the records challenge.
+    private func addMonthRecords(_ n: Int) {
+        guard n > 0 else { return }
+        let k = "records_\(monthKey())"
+        UserDefaults.standard.set(UserDefaults.standard.integer(forKey: k) + n, forKey: k)
+    }
+    /// This month's workouts, sets and records (UTC month, like the server).
+    func monthProgress() -> [String: Int] {
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
+        let start = Int64(cal.dateInterval(of: .month, for: Date())!.start.timeIntervalSince1970 * 1000)
+        let rows = completedSets.filter { $0.startedAt >= start && $0.reps > 0 }
+        return ["workouts": Set(rows.map(\.workoutId)).count, "sets": rows.count,
+                "records": UserDefaults.standard.integer(forKey: "records_\(monthKey())")]
+    }
+
+    func loadChallenges() async {
+        if case .ok(let c) = await SocialAPI.challenges() { communityChallenges = c }
+    }
+    func joinChallenge(_ id: String, _ on: Bool) async {
+        if case .ok(let c) = await SocialAPI.joinChallenge(id, on) {
+            communityChallenges = c
+            if on { await syncCommunity(force: true) }
+        }
+    }
+
+    /// Sends the small totals (level, goal, streak, 30-day change, program, challenge counts). The server keeps only
+    /// what the profile's switches allow. At most every 30 minutes unless forced.
+    func syncCommunity(force: Bool = false) async {
+        guard account != nil else { return }
+        if !force && Date().timeIntervalSince(lastStatsSync) < 30 * 60 { return }
+        lastStatsSync = Date()
+        let progress = monthProgress()
+        var joined: [String: Int] = [:]
+        for c in communityChallenges?.list ?? [] where c.joined { joined[c.id] = progress[c.kind] ?? 0 }
+        var stats: [String: Any]?
+        if socialProfile?.isPublic == true {
+            let now = Int64(Date().timeIntervalSince1970 * 1000)
+            let day: Int64 = 86_400_000
+            var starts: [Int64: Int64] = [:]
+            for s in completedSets where s.reps > 0 { starts[s.workoutId] = s.startedAt }
+            let times = Array(starts.values)
+            let goal = min(max(profile?.daysPerWeek ?? 3, 1), 7)
+            let streak = Streaks.compute(times, target: goal, now: now).weeks
+            let improve = FairFight.score(store.history, periodStart: now - 30 * day, periodEnd: now).pct
+            var cal = Calendar(identifier: .gregorian); cal.timeZone = .current
+            var perDay: [Int: Int] = [:]
+            for t in times where t > now - 28 * day {
+                let wd = cal.component(.weekday, from: Date(timeIntervalSince1970: TimeInterval(t) / 1000)) // 1 = Sunday
+                perDay[(wd + 5) % 7, default: 0] += 1                                                   // 0 = Monday
+            }
+            var days = 0
+            for (d, n) in perDay where n >= 2 { days |= 1 << d }
+            stats = [
+                "level": min(max(xpLevel.level, 1), 500), "goal": goal, "days": days, "streak": min(max(streak, 0), 520),
+                "workouts30": min(times.filter { $0 > now - 30 * day }.count, 120),
+                "experience": (profile?.experience.rawValue ?? "INTERMEDIATE").lowercased(),
+                "improvePct": improve.map { $0 as Any } ?? NSNull(),
+                "programId": (store.data.program?.id).map { $0 as Any } ?? NSNull(),
+            ]
+        }
+        if stats == nil && joined.isEmpty { return }
+        _ = await SocialAPI.putStats(stats, challenges: joined)
+    }
+
+    /// Copy a posted workout as your routine; the coach picks your own weights. nil on success, otherwise a message.
+    func copyWorkout(_ post: SocialAPI.Post, start: Bool) -> String? {
+        var byName: [String: Int64] = [:]
+        for e in exercises { byName[(canonicalName(e.id) ?? e.name).lowercased()] = e.id }
+        var items: [RoutineItem] = []
+        for (i, e) in post.workout.exercises.prefix(20).enumerated() {
+            guard let id = byName[e.name.lowercased()] else { continue }
+            let reps = i < post.extras.reps.count && post.extras.reps[i] > 0 ? post.extras.reps[i] : 10
+            items.append(RoutineItem(exerciseId: id, sets: min(max(e.sets, Routine.setRange.lowerBound), Routine.setRange.upperBound),
+                                     reps: min(max(reps, Routine.repRange.lowerBound), Routine.repRange.upperBound)))
+        }
+        if items.isEmpty { return tr("None of these exercises are in your exercise list.") }
+        let name = String((post.workout.title.isEmpty ? tr("Copied workout") : post.workout.title).prefix(40))
+        if let err = saveRoutine(Routine(name: name, items: items)) { return err }
+        if start, let r = routines.last(where: { $0.name == name }) { startRoutine(r) }
+        return nil
     }
 
     // MARK: Ironcue programs

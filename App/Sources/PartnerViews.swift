@@ -8,14 +8,18 @@ struct TogetherView: View {
     @Environment(AppModel.self) private var model
     var goToWorkout: () -> Void = {}
     var openPro: () -> Void = {}
+    /// Inside the Community tab's Crew section (which has its own navigation).
+    var embedded = false
     @State private var code = ""
     @State private var confirmLeave = false
     @State private var removing: IroncueAPI.Member?
-    @State private var community = false
+    @ViewBuilder private func wrap<C: View>(@ViewBuilder _ c: () -> C) -> some View {
+        if embedded { c() } else { NavigationStack { c() } }
+    }
 
     var body: some View {
         let pm = partnerModel
-        NavigationStack {
+        wrap {
             List {
                 if let m = pm.message {
                     Text(m).font(Typo.small).foregroundStyle(Brand.down)
@@ -90,11 +94,7 @@ struct TogetherView: View {
                     }
                 }
             }
-            .navigationTitle(tr("Together"))
-            .toolbar {
-                if pm.signedIn { ToolbarItem(placement: .primaryAction) { Button(tr("Community")) { community = true } } }
-            }
-            .sheet(isPresented: $community) { CommunityView() }
+            .navigationTitle(embedded ? tr("Community") : tr("Together"))
             .task { await pm.refresh() }
             .refreshable { await pm.refresh() }
             .alert(tr("Leave the crew?"), isPresented: $confirmLeave) {

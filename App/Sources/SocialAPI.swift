@@ -9,15 +9,42 @@ enum SocialAPI {
         case failed(String, code: Int)
     }
 
-    struct Profile: Hashable { let username: String; let displayName: String; let isPublic: Bool }
+    struct Profile: Hashable {
+        var username: String; var displayName: String; var isPublic: Bool
+        var discoverable = true; var onBoards = false; var showProgram = true; var gym: String? = nil
+    }
     struct Post: Hashable, Identifiable {
         let id: String, username: String, displayName: String, mine: Bool, caption: String, createdAt: Int64
         var likes: Int, liked: Bool
         let workout: IroncueAPI.FeedItem
+        var extras = PostExtras(changePct: nil, muscles: [], reps: [])
     }
     struct UserPage: Hashable {
         let username: String, displayName: String, mine: Bool, followers: Int, following: Int, isFollowing: Bool
         let posts: [Post]
+        var level: Int? = nil, programId: String? = nil, streak: Int? = nil, gym: String? = nil
+    }
+    /// Extra post data for the story line (kept beside the shared FeedItem).
+    struct PostExtras: Hashable { let changePct: Int?; let muscles: [MuscleSets]; let reps: [Int] }
+    struct MuscleSets: Hashable { let key: String; let sets: Int }
+    struct Person: Hashable, Identifiable {
+        var id: String { username }
+        let username: String, displayName: String, level: Int?
+        var isFollowing = false
+        var reason: String? = nil, programId: String? = nil, count: Int? = nil
+    }
+    struct FoundRoutine: Hashable, Identifiable { var id: String { code }; let code: String, name: String, exercises: Int, by: String }
+    struct BoardEntry: Hashable, Identifiable { var id: String { username }; let rank: Int, username: String, displayName: String, value: Double, goal: Int, mine: Bool }
+    struct Board: Hashable { let entries: [BoardEntry]; let youRank: Int?; let youValue: Double?; let onBoards: Bool }
+    struct Challenge: Hashable, Identifiable { let id: String, kind: String, target: Int, endsAt: Int64, members: Int, joined: Bool, progress: Int, following: Int }
+    struct Challenges: Hashable { let month: String; let list: [Challenge]; let badges: [String] }
+
+    /// Same rule as the server; anything else is never put into a URL.
+    static func validUsername(_ u: String) -> Bool { u.range(of: "^[a-z0-9_.]{3,20}$", options: .regularExpression) != nil }
+    private static func validPostId(_ id: String) -> Bool { id.range(of: "^[0-9a-f-]{36}$", options: .regularExpression) != nil }
+    private static func q(_ s: String) -> String {
+        var allowed = CharacterSet.alphanumerics; allowed.insert(charactersIn: "-._~")
+        return String(s.prefix(40)).addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
     }
     struct SharedRoutine: Hashable { let name: String; let items: [(name: String, sets: Int, reps: Int)]; let by: String?
         static func == (a: SharedRoutine, b: SharedRoutine) -> Bool { a.name == b.name && a.by == b.by && a.items.count == b.items.count }
@@ -33,6 +60,8 @@ enum SocialAPI {
         case "no_links": return tr("Links and @mentions aren't allowed.")
         case "bad_name": return tr("Enter a display name (no links).")
         case "no_profile": return tr("Make your profile public to post.")
+        case "bad_gym": return tr("Enter your gym's name (no links).")
+        case "gym_unavailable": return tr("Gym names aren't available yet. Try again later.")
         case "signed_out": return tr("Sign in to use the community.")
         case "offline": return tr("No connection. Try again.")
         default: return code == 404 ? tr("This profile isn't available.") : tr("Something went wrong. Try again.")
@@ -46,8 +75,9 @@ enum SocialAPI {
             ((o["profile"] as? [String: Any]).flatMap(profile), o["blocked"] as? [String] ?? [])
         }
     }
-    static func setProfile(username: String, displayName: String, isPublic: Bool) async -> Outcome<Profile> {
-        await call("PUT", "/v1/social/profile", ["username": username, "displayName": displayName, "public": isPublic]) {
+    static func setProfile(_ p: Profile) async -> Outcome<Profile> {
+        await call("PUT", "/v1/social/profile", ["username": p.username, "displayName": p.displayName, "public": p.isPublic,
+                                                 "discoverable": p.discoverable, "onBoards": p.onBoards, "showProgram": p.showProgram, "gym": p.gym ?? ""]) {
             ($0["profile"] as? [String: Any]).flatMap(profile)
         }
     }
@@ -55,32 +85,98 @@ enum SocialAPI {
     static func createPost(_ summary: [String: Any], caption: String) async -> Outcome<String> {
         await call("POST", "/v1/social/posts", ["summary": summary, "caption": caption]) { $0["id"] as? String }
     }
-    static func deletePost(_ id: String) async -> Outcome<Void> { await call("DELETE", "/v1/social/posts/\(id)", nil) { _ in () } }
+    static func deletePost(_ id: String) async -> Outcome<Void> {
+        guard validPostId(id) else { return .failed(message("", code: 400), code: 400) }
+        return await call("DELETE", "/v1/social/posts/\(id)", nil) { _ in () }
+    }
     static func feed(discover: Bool, before: Int64? = nil) async -> Outcome<[Post]> {
         var path = "/v1/social/feed?kind=\(discover ? "discover" : "following")"
         if let before { path += "&before=\(before)" }
         return await call("GET", path, nil) { o in (o["posts"] as? [[String: Any]])?.compactMap(post) }
     }
     static func user(_ username: String) async -> Outcome<UserPage> {
-        await call("GET", "/v1/social/users/\(username)", nil) { o in
+        guard validUsername(username) else { return .failed(message("", code: 404), code: 404) }
+        return await call("GET", "/v1/social/users/\(username)", nil) { o in
             guard let u = o["username"] as? String else { return nil }
-            return UserPage(username: u, displayName: o["displayName"] as? String ?? u, mine: o["mine"] as? Bool ?? false,
-                            followers: int(o["followers"]), following: int(o["following"]), isFollowing: o["isFollowing"] as? Bool ?? false,
-                            posts: (o["posts"] as? [[String: Any]] ?? []).compactMap(post))
+            var page = UserPage(username: u, displayName: o["displayName"] as? String ?? u, mine: o["mine"] as? Bool ?? false,
+                                followers: int(o["followers"]), following: int(o["following"]), isFollowing: o["isFollowing"] as? Bool ?? false,
+                                posts: (o["posts"] as? [[String: Any]] ?? []).compactMap(post))
+            page.level = o["level"] as? Int
+            page.programId = o["programId"] as? String
+            page.streak = o["streak"] as? Int
+            page.gym = o["gym"] as? String
+            return page
         }
     }
-    static func like(_ postId: String, _ on: Bool) async -> Outcome<Void> { await call(on ? "PUT" : "DELETE", "/v1/social/likes/\(postId)", nil) { _ in () } }
+    static func like(_ postId: String, _ on: Bool) async -> Outcome<Void> {
+        guard validPostId(postId) else { return .failed(message("", code: 400), code: 400) }
+        return await call(on ? "PUT" : "DELETE", "/v1/social/likes/\(postId)", nil) { _ in () }
+    }
     static func follow(_ username: String, _ on: Bool) async -> Outcome<Void> {
-        await call("POST", on ? "/v1/social/follow" : "/v1/social/unfollow", ["username": username]) { _ in () }
+        guard validUsername(username) else { return .failed(message("", code: 404), code: 404) }
+        return await call("POST", on ? "/v1/social/follow" : "/v1/social/unfollow", ["username": username]) { _ in () }
     }
     static func block(_ username: String, _ on: Bool) async -> Outcome<Void> {
-        await call("POST", on ? "/v1/social/block" : "/v1/social/unblock", ["username": username]) { _ in () }
+        guard validUsername(username) else { return .failed(message("", code: 400), code: 400) }
+        return await call("POST", on ? "/v1/social/block" : "/v1/social/unblock", ["username": username]) { _ in () }
     }
     static func report(postId: String?, username: String?, reason: String) async -> Outcome<Void> {
         var b: [String: Any] = ["reason": reason]
         if let postId { b["postId"] = postId }
         if let username { b["username"] = username }
         return await call("POST", "/v1/social/report", b) { _ in () }
+    }
+
+    // MARK: community: search, suggestions, boards, challenges
+
+    private static func person(_ o: [String: Any]) -> Person? {
+        guard let u = o["username"] as? String else { return nil }
+        return Person(username: u, displayName: o["displayName"] as? String ?? u, level: o["level"] as? Int,
+                      isFollowing: o["isFollowing"] as? Bool ?? false, reason: o["reason"] as? String,
+                      programId: o["programId"] as? String, count: o["count"] as? Int)
+    }
+    private static func challengesOf(_ o: [String: Any]) -> Challenges? {
+        guard let list = o["challenges"] as? [[String: Any]] else { return nil }
+        return Challenges(month: o["month"] as? String ?? "", list: list.compactMap { c in
+            guard let id = c["id"] as? String else { return nil }
+            return Challenge(id: id, kind: c["kind"] as? String ?? "", target: int(c["target"]), endsAt: (c["endsAt"] as? NSNumber)?.int64Value ?? 0,
+                             members: int(c["members"]), joined: c["joined"] as? Bool ?? false, progress: int(c["progress"]), following: int(c["following"]))
+        }, badges: o["badges"] as? [String] ?? [])
+    }
+
+    static func searchPeople(_ text: String) async -> Outcome<[Person]> {
+        await call("GET", "/v1/social/search?q=\(q(text))", nil) { o in (o["people"] as? [[String: Any]])?.compactMap(person) }
+    }
+    static func searchRoutines(_ text: String) async -> Outcome<[FoundRoutine]> {
+        await call("GET", "/v1/social/search?kind=routines&q=\(q(text))", nil) { o in
+            (o["routines"] as? [[String: Any]])?.compactMap { r in
+                guard let code = r["code"] as? String else { return nil }
+                return FoundRoutine(code: code, name: r["name"] as? String ?? "", exercises: int(r["exercises"]), by: r["by"] as? String ?? "")
+            }
+        }
+    }
+    static func suggestions() async -> Outcome<[Person]> {
+        await call("GET", "/v1/social/suggestions", nil) { o in (o["people"] as? [[String: Any]])?.compactMap(person) }
+    }
+    static func board(improvers: Bool, scope: String) async -> Outcome<Board> {
+        await call("GET", "/v1/social/boards?kind=\(improvers ? "improvers" : "consistent")&scope=\(q(scope))", nil) { o in
+            let you = o["you"] as? [String: Any]
+            return Board(entries: (o["entries"] as? [[String: Any]] ?? []).compactMap { e in
+                guard let u = e["username"] as? String else { return nil }
+                return BoardEntry(rank: int(e["rank"]), username: u, displayName: e["displayName"] as? String ?? u,
+                                  value: (e["value"] as? NSNumber)?.doubleValue ?? 0, goal: int(e["goal"]), mine: e["mine"] as? Bool ?? false)
+            }, youRank: you?["rank"] as? Int, youValue: (you?["value"] as? NSNumber)?.doubleValue, onBoards: o["onBoards"] as? Bool ?? false)
+        }
+    }
+    static func challenges() async -> Outcome<Challenges> { await call("GET", "/v1/social/challenges", nil, parse: challengesOf) }
+    static func joinChallenge(_ id: String, _ on: Bool) async -> Outcome<Challenges> {
+        await call("POST", on ? "/v1/social/challenges/join" : "/v1/social/challenges/leave", ["id": id], parse: challengesOf)
+    }
+    /// Small totals for suggestions, boards and challenges. stats nil = only challenge progress.
+    static func putStats(_ stats: [String: Any]?, challenges: [String: Int]) async -> Outcome<Void> {
+        var body: [String: Any] = ["challenges": challenges]
+        if let stats { body["stats"] = stats }
+        return await call("PUT", "/v1/social/stats", body) { _ in () }
     }
 
     // MARK: share links
@@ -106,7 +202,9 @@ enum SocialAPI {
     private static func int(_ v: Any?, _ fallback: Int = 0) -> Int { (v as? NSNumber)?.intValue ?? fallback }
     private static func profile(_ o: [String: Any]) -> Profile? {
         guard let u = o["username"] as? String else { return nil }
-        return Profile(username: u, displayName: o["displayName"] as? String ?? u, isPublic: o["public"] as? Bool ?? false)
+        return Profile(username: u, displayName: o["displayName"] as? String ?? u, isPublic: o["public"] as? Bool ?? false,
+                       discoverable: o["discoverable"] as? Bool ?? true, onBoards: o["onBoards"] as? Bool ?? false,
+                       showProgram: o["showProgram"] as? Bool ?? true, gym: o["gym"] as? String)
     }
     private static func post(_ o: [String: Any]) -> Post? {
         guard let id = o["id"] as? String else { return nil }
@@ -119,10 +217,15 @@ enum SocialAPI {
             },
             records: w["records"] as? [String] ?? []
         )
+        let muscles = (w["muscles"] as? [[String: Any]] ?? []).compactMap { m -> MuscleSets? in
+            guard let k = m["key"] as? String, int(m["sets"]) > 0 else { return nil }
+            return MuscleSets(key: k, sets: int(m["sets"]))
+        }
+        let reps = (w["exercises"] as? [[String: Any]] ?? []).map { int($0["reps"]) }
         return Post(id: id, username: o["username"] as? String ?? "", displayName: o["displayName"] as? String ?? "",
                     mine: o["mine"] as? Bool ?? false, caption: o["caption"] as? String ?? "",
                     createdAt: (o["createdAt"] as? NSNumber)?.int64Value ?? 0, likes: int(o["likes"]), liked: o["liked"] as? Bool ?? false,
-                    workout: item)
+                    workout: item, extras: PostExtras(changePct: w["changePct"] as? Int, muscles: muscles, reps: reps))
     }
 
     private static let session: URLSession = {

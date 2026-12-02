@@ -234,15 +234,15 @@ struct MainTabs: View {
             ProgramsTab(onStarted: { tab = .today })
                 .tabItem { Label(tr("Programs"), systemImage: "calendar") }
                 .tag(MainTab.programs)
-            TogetherView(goToWorkout: { tab = .workout }, openPro: { showPro = true })
-                .tabItem { Label(tr("Together"), systemImage: "person.2.fill") }
+            CommunityTab(goToWorkout: { tab = .workout }, openPro: { showPro = true }, openPrograms: { tab = .programs })
+                .tabItem { Label(tr("Community"), systemImage: "person.2.fill") }
                 .tag(MainTab.together)
             ProgressHub(showHistory: $showHistory)
                 .tabItem { Label(tr("Progress"), systemImage: "chart.line.uptrend.xyaxis") }
                 .tag(MainTab.progress)
         }
         .overlay { LiveReactionsOverlay() }
-        // An invite link was opened: go to Together, where the join prompt waits.
+        // An invite link was opened: go to Community → Crew, where the join prompt waits.
         .onChange(of: partner.pendingCode) { _, code in if code != nil { tab = .together } }
         .onAppear { if partner.pendingCode != nil { tab = .together } }
         // Fewer server calls: check for crew sessions every 30 s only while Together is on screen.

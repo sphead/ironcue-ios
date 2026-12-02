@@ -238,7 +238,7 @@ struct CelebrationSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("Done")) { dismiss() } } }
             .task { await model.loadSocial() }
             .sheet(isPresented: $posting) { if let s = model.postSummary { PostWorkoutSheet(summary: s) } }
-            .sheet(isPresented: $community) { CommunityView() }
+            .sheet(isPresented: $community, onDismiss: { if model.socialProfile?.isPublic == true { posting = true } }) { ProfileEditor() }
         }
         .presentationDetents([.medium, .large])
     }
