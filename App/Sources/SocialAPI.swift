@@ -12,12 +12,15 @@ enum SocialAPI {
     struct Profile: Hashable {
         var username: String; var displayName: String; var isPublic: Bool
         var discoverable = true; var onBoards = false; var showProgram = true; var gym: String? = nil
+        var allowCopy = true
     }
     struct Post: Hashable, Identifiable {
         let id: String, username: String, displayName: String, mine: Bool, caption: String, createdAt: Int64
         var likes: Int, liked: Bool
         let workout: IroncueAPI.FeedItem
         var extras = PostExtras(changePct: nil, muscles: [], reps: [])
+        /// The author lets people copy this workout (the server leaves out reps otherwise).
+        var copyable = false
     }
     struct UserPage: Hashable {
         let username: String, displayName: String, mine: Bool, followers: Int, following: Int, isFollowing: Bool
@@ -77,7 +80,8 @@ enum SocialAPI {
     }
     static func setProfile(_ p: Profile) async -> Outcome<Profile> {
         await call("PUT", "/v1/social/profile", ["username": p.username, "displayName": p.displayName, "public": p.isPublic,
-                                                 "discoverable": p.discoverable, "onBoards": p.onBoards, "showProgram": p.showProgram, "gym": p.gym ?? ""]) {
+                                                 "discoverable": p.discoverable, "onBoards": p.onBoards, "showProgram": p.showProgram, "gym": p.gym ?? "",
+                                                 "allowCopy": p.allowCopy]) {
             ($0["profile"] as? [String: Any]).flatMap(profile)
         }
     }
@@ -227,7 +231,7 @@ enum SocialAPI {
         guard let u = o["username"] as? String else { return nil }
         return Profile(username: u, displayName: o["displayName"] as? String ?? u, isPublic: o["public"] as? Bool ?? false,
                        discoverable: o["discoverable"] as? Bool ?? true, onBoards: o["onBoards"] as? Bool ?? false,
-                       showProgram: o["showProgram"] as? Bool ?? true, gym: o["gym"] as? String)
+                       showProgram: o["showProgram"] as? Bool ?? true, gym: o["gym"] as? String, allowCopy: o["allowCopy"] as? Bool ?? true)
     }
     private static func post(_ o: [String: Any]) -> Post? {
         guard let id = o["id"] as? String else { return nil }
@@ -248,7 +252,8 @@ enum SocialAPI {
         return Post(id: id, username: o["username"] as? String ?? "", displayName: o["displayName"] as? String ?? "",
                     mine: o["mine"] as? Bool ?? false, caption: o["caption"] as? String ?? "",
                     createdAt: (o["createdAt"] as? NSNumber)?.int64Value ?? 0, likes: int(o["likes"]), liked: o["liked"] as? Bool ?? false,
-                    workout: item, extras: PostExtras(changePct: w["changePct"] as? Int, muscles: muscles, reps: reps))
+                    workout: item, extras: PostExtras(changePct: w["changePct"] as? Int, muscles: muscles, reps: reps),
+                    copyable: o["copyable"] as? Bool ?? false)
     }
 
     private static let session: URLSession = {

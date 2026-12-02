@@ -362,7 +362,7 @@ struct StoryPostRow: View {
                 .accessibilityLabel(post.liked ? tr("Unlike") : tr("Like"))
                 Text(post.likes == 1 ? tr("1 like") : tr("{0} likes", post.likes)).font(Typo.small).foregroundStyle(Brand.muted)
                 Spacer()
-                if !post.mine && !w.exercises.isEmpty {
+                if post.copyable && !w.exercises.isEmpty {
                     Button(action: onCopy) { Label(tr("Copy workout"), systemImage: "doc.on.doc").font(Typo.label) }
                         .buttonStyle(.bordered)
                 }
@@ -675,7 +675,7 @@ private struct ChallengesSection: View {
             VStack(spacing: 12) {
                 if let d = model.communityChallenges {
                     if let c = d.list.first(where: { $0.kind == "workouts" }) {
-                        let progress = c.joined ? max(c.progress, local[c.kind] ?? 0) : 0
+                        let progress = c.joined ? (local[c.kind] ?? c.progress) : 0
                         let daysLeft = max(0, (c.endsAt - Int64(Date().timeIntervalSince1970 * 1000)) / 86_400_000)
                         VStack(alignment: .leading, spacing: 10) {
                             HStack {
@@ -715,7 +715,7 @@ private struct ChallengesSection: View {
                     Card {
                         Text(tr("Also this month")).font(Typo.bodyBold)
                         ForEach(d.list.filter { $0.kind != "workouts" }) { c in
-                            let progress = c.joined ? max(c.progress, local[c.kind] ?? 0) : 0
+                            let progress = c.joined ? (local[c.kind] ?? c.progress) : 0
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(challengeTitle(c.kind, c.target)).font(Typo.bodyBold)
@@ -771,6 +771,7 @@ struct ProfileEditor: View {
     @State private var discoverable = true
     @State private var onBoards = false
     @State private var showProgram = true
+    @State private var allowCopy = true
     @State private var agreed = false
     @State private var error: String?
     @State private var busy = false
@@ -803,6 +804,7 @@ struct ProfileEditor: View {
                     toggle(tr("Show up in search and suggestions"), tr("People can find you by name, program or gym."), $discoverable, enabled: isPublic)
                     toggle(tr("Show me on boards"), tr("Most consistent and Biggest improvers. Shares your streak and 30-day change only."), $onBoards, enabled: isPublic)
                     toggle(tr("Show my program"), tr("Lets people see and start the program you follow."), $showProgram, enabled: isPublic)
+                    toggle(tr("Let people copy my workouts"), tr("Shows Copy workout on your posts. Off: people see your posts but can't copy them."), $allowCopy, enabled: isPublic)
                 }
                 if model.socialProfile == nil {
                     Section {
@@ -842,6 +844,7 @@ struct ProfileEditor: View {
                 if let p = model.socialProfile {
                     username = p.username; name = p.displayName; isPublic = p.isPublic; agreed = true
                     discoverable = p.discoverable; onBoards = p.onBoards; showProgram = p.showProgram; gym = p.gym ?? ""
+                    allowCopy = p.allowCopy
                 } else {
                     name = String((model.account?.name ?? "").split(separator: " ").first ?? "")
                 }
@@ -876,7 +879,8 @@ struct ProfileEditor: View {
         busy = true; error = nil
         let trimmedGym = gym.trimmingCharacters(in: .whitespacesAndNewlines)
         let p = SocialAPI.Profile(username: username, displayName: String(name.trimmingCharacters(in: .whitespaces).prefix(40)), isPublic: isPublic,
-                                  discoverable: discoverable, onBoards: onBoards, showProgram: showProgram, gym: trimmedGym.isEmpty ? nil : trimmedGym)
+                                  discoverable: discoverable, onBoards: onBoards, showProgram: showProgram, gym: trimmedGym.isEmpty ? nil : trimmedGym,
+                                  allowCopy: allowCopy)
         let r = await SocialAPI.setProfile(p)
         busy = false
         switch r {

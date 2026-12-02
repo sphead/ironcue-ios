@@ -569,7 +569,6 @@ final class AppModel {
                 }
                 postSummary = s
             } else { postSummary = nil }
-            addMonthRecords(c.records.count)
             Task { await syncCommunity(force: true) }
         }
         if celebration != nil, let started { HealthSync.saveWorkout(start: started, end: Date()) }
@@ -620,7 +619,9 @@ final class AppModel {
         let startedAt = store.workout(id)?.startedAt
         store.deleteWorkout(id)
         refresh()
+        // Also removes the workout's public post; then goals, boards and challenges are updated.
         if let partner, let startedAt { Task { @MainActor in partner.deleteSummary(startedAt: startedAt) } }
+        Task { await syncCommunity(force: true) }
     }
 
     // MARK: past workouts
@@ -784,19 +785,21 @@ final class AppModel {
         let c = cal.dateComponents([.year, .month], from: d)
         return String(format: "%04d-%02d", c.year!, c.month!)
     }
-    /// Records set this month (counted when workouts finish), for the records challenge.
-    private func addMonthRecords(_ n: Int) {
-        guard n > 0 else { return }
-        let k = "records_\(monthKey())"
-        UserDefaults.standard.set(UserDefaults.standard.integer(forKey: k) + n, forKey: k)
-    }
     /// This month's workouts, sets and records (UTC month, like the server).
     func monthProgress() -> [String: Int] {
         var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
         let start = Int64(cal.dateInterval(of: .month, for: Date())!.start.timeIntervalSince1970 * 1000)
-        let rows = completedSets.filter { $0.startedAt >= start && $0.reps > 0 }
-        return ["workouts": Set(rows.map(\.workoutId)).count, "sets": rows.count,
-                "records": UserDefaults.standard.integer(forKey: "records_\(monthKey())")]
+        let all = completedSets.filter { $0.reps > 0 }
+        let rows = all.filter { $0.startedAt >= start }
+        // Records are recounted from history every time, so deleting a workout takes its records out too.
+        var names: [Int64: String] = [:]
+        for e in exercises { names[e.id] = e.name }
+        var records = 0
+        for (wid, sets) in Dictionary(grouping: rows, by: \.workoutId) {
+            let t = sets[0].startedAt
+            records += Records.detect(sets, before: all.filter { $0.startedAt < t && $0.workoutId != wid }, names: names).count
+        }
+        return ["workouts": Set(rows.map(\.workoutId)).count, "sets": rows.count, "records": records]
     }
 
     func loadChallenges() async {
@@ -850,6 +853,7 @@ final class AppModel {
 
     /// Copy a posted workout as your routine; the coach picks your own weights. nil on success, otherwise a message.
     func copyWorkout(_ post: SocialAPI.Post, start: Bool) -> String? {
+        guard post.copyable else { return tr("This person doesn't let others copy their workouts.") }
         var byName: [String: Int64] = [:]
         for e in exercises { byName[(canonicalName(e.id) ?? e.name).lowercased()] = e.id }
         var items: [RoutineItem] = []

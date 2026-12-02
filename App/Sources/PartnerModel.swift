@@ -269,8 +269,9 @@ final class PartnerModel {
         Task { if case .ok = await IroncueAPI.putActivity(t, s) { await refresh() } }
     }
 
+    /// Also removes the workout's public post, so it runs whenever you're signed in (crew or not).
     func deleteSummary(startedAt: Int64) {
-        guard crew != nil, let t = token else { return }
+        guard let t = token else { return }
         Task { _ = await IroncueAPI.deleteActivity(t, startedAt: startedAt) }
     }
 
