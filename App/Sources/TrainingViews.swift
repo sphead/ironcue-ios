@@ -237,7 +237,7 @@ struct CelebrationSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("Done")) { dismiss() } } }
             .task { await model.loadSocial() }
-            .sheet(isPresented: $posting) { if let s = model.postSummary { PostWorkoutSheet(summary: s) } }
+            .sheet(isPresented: $posting) { if let s = model.postSummary { PostComposer(summary: s, share: storyShare) } }
             .sheet(isPresented: $community, onDismiss: { if model.socialProfile?.isPublic == true { posting = true } }) { ProfileEditor() }
         }
         .presentationDetents([.medium, .large])
@@ -723,6 +723,12 @@ struct AskCoachSheet: View {
 
 // MARK: - Edit a past workout
 
+/// A post waiting in the composer (a sheet needs something Identifiable).
+struct PostDraft: Identifiable {
+    let id = UUID()
+    let summary: [String: Any]
+}
+
 struct WorkoutDetailView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -733,6 +739,9 @@ struct WorkoutDetailView: View {
     @State private var confirmDelete = false
     @State private var moving: WorkoutSet?
     @State private var movingToNew: WorkoutSet?
+    @State private var composing: PostDraft?
+    @State private var setUpFirst: PostDraft?
+    @State private var afterSetUp: PostDraft?
 
     var body: some View {
         Group {
@@ -743,6 +752,12 @@ struct WorkoutDetailView: View {
                         Button(tr("Rename workout")) { newTitle = w.title; renaming = true }
                         if let item = model.history.first(where: { $0.id == workoutId }) {
                             ShareCardButton(summary: model.shareSummary(item)).listRowBackground(Color.clear)
+                        }
+                        if model.account != nil, w.finishedAt != nil {
+                            Button {
+                                guard let s = model.postSummary(for: workoutId) else { return }
+                                if model.socialProfile?.isPublic == true { composing = PostDraft(summary: s) } else { setUpFirst = PostDraft(summary: s) }
+                            } label: { Label(tr("Post to feed"), systemImage: "person.2") }
                         }
                     }
                     ForEach(w.blocks.map { DetailBlock(order: $0.order, sets: $0.sets) }) { block in
@@ -788,6 +803,14 @@ struct WorkoutDetailView: View {
                 Button(role: .destructive) { confirmDelete = true } label: { Image(systemName: "trash") }
                     .accessibilityLabel(tr("Delete workout"))
             }
+        }
+        .task { if model.account != nil && model.socialProfile == nil { await model.loadSocial() } }
+        .sheet(item: $composing) { d in PostComposer(summary: d.summary) }
+        .sheet(item: $setUpFirst, onDismiss: {
+            if model.socialProfile?.isPublic == true, let d = afterSetUp { composing = d }
+            afterSetUp = nil
+        }) { d in
+            ProfileEditor().onAppear { afterSetUp = d }
         }
         .sheet(item: $editing) { s in
             EditSetSheet(set: s, canDelete: (model.workout(workoutId)?.sets.count ?? 0) > 1,

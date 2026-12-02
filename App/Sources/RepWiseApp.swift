@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 import RepWiseCore
 
 @main
@@ -11,6 +12,9 @@ struct RepWiseApp: App {
         AppLanguage.apply(UserDefaults.standard.string(forKey: AppLanguage.key))
         Plates.setup = PlatePrefs.load()
         _ = Telemetry.shared
+        UNUserNotificationCenter.current().delegate = NotificationTaps.shared
+        CommunityCheck.register()
+        CommunityCheck.schedule()
         let m = AppModel()
         let p = PartnerModel()
         m.partner = p
@@ -244,6 +248,10 @@ struct MainTabs: View {
         .overlay { LiveReactionsOverlay() }
         // An invite link was opened: go to Community → Crew, where the join prompt waits.
         .onChange(of: partner.pendingCode) { _, code in if code != nil { tab = .together } }
+        .onReceive(NotificationCenter.default.publisher(for: CommunityCheck.openCommunity)) { _ in
+            tab = .together
+            model.requestCommunity()
+        }
         .onAppear { if partner.pendingCode != nil { tab = .together } }
         // Fewer server calls: check for crew sessions every 30 s only while Together is on screen.
         .onChange(of: tab) { _, t in partner.setFocused(t == .together) }

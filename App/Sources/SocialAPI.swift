@@ -172,6 +172,29 @@ enum SocialAPI {
     static func joinChallenge(_ id: String, _ on: Bool) async -> Outcome<Challenges> {
         await call("POST", on ? "/v1/social/challenges/join" : "/v1/social/challenges/leave", ["id": id], parse: challengesOf)
     }
+    /// One line in the activity inbox. kind: follow, likes, badge, post.
+    struct ActivityItem: Hashable, Identifiable {
+        var id: String { "\(kind)-\(at)-\(postId ?? "")-\(username ?? "")" }
+        let kind: String, at: Int64
+        var username: String? = nil, displayName: String? = nil, postId: String? = nil, title: String? = nil
+        var count = 0, names: [String] = [], challengeId: String? = nil
+    }
+    static func activity(since: Int64? = nil) async -> Outcome<[ActivityItem]> {
+        await call("GET", "/v1/social/activity" + (since.map { "?since=\($0)" } ?? ""), nil) { o in
+            (o["items"] as? [[String: Any]])?.compactMap { i in
+                guard let kind = i["kind"] as? String, ["follow", "likes", "badge", "post"].contains(kind) else { return nil }
+                return ActivityItem(kind: kind, at: (i["at"] as? NSNumber)?.int64Value ?? 0, username: i["username"] as? String,
+                                    displayName: i["displayName"] as? String, postId: i["postId"] as? String, title: i["title"] as? String,
+                                    count: int(i["count"]), names: i["names"] as? [String] ?? [], challengeId: i["challengeId"] as? String)
+            }
+        }
+    }
+    /// A post built from a summary on the phone, for the composer's preview.
+    static func previewPost(_ summary: [String: Any], username: String, displayName: String, caption: String) -> Post? {
+        post(["id": "preview", "username": username, "displayName": displayName, "mine": true, "caption": caption,
+              "createdAt": Int64(Date().timeIntervalSince1970 * 1000), "likes": 0, "liked": false, "workout": summary])
+    }
+
     /// Small totals for suggestions, boards and challenges. stats nil = only challenge progress.
     static func putStats(_ stats: [String: Any]?, challenges: [String: Int]) async -> Outcome<Void> {
         var body: [String: Any] = ["challenges": challenges]

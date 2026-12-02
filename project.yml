@@ -59,6 +59,8 @@ targets:
         UIRequiresFullScreen: true
         ITSAppUsesNonExemptEncryption: false
         NSSupportsLiveActivities: true
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [com.ironcue.app.community]
         CFBundleURLTypes:
           - CFBundleURLName: com.ironcue.app.join
             CFBundleURLSchemes: [ironcue]

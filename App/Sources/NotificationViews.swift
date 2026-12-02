@@ -47,6 +47,7 @@ struct NotificationSettingsRows: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
     @State private var s = Notifier.settings
+    @State private var c = CommunityCheck.settings
     @State private var permitted = true
 
     var body: some View {
@@ -84,6 +85,15 @@ struct NotificationSettingsRows: View {
             toggle(tr("Weekly recap"), tr("Sunday evening: workouts, sets and how your week went"), \.weeklyRecap)
             toggle(tr("Check in after a break"), tr("If you haven't trained for {0} days", Notifier.comebackDays), \.comeback)
             toggle(tr("Rest timer alert"), tr("When your rest ends and Ironcue is in the background"), \.restDone)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tr("Community")).font(Typo.bodyBold)
+                Text(tr("Ironcue checks a few times a day, so these can arrive a few hours late. Never between 9 pm and 8 am."))
+                    .font(Typo.small).foregroundStyle(Brand.muted)
+            }
+            communityToggle(tr("New followers"), tr("When someone follows you"), \.follows)
+            communityToggle(tr("Likes"), tr("Grouped: \"Maya and 4 others liked your Push day\""), \.likes)
+            communityToggle(tr("Challenges"), tr("Badges you earn and a nudge near the end of the month"), \.challenges)
+            communityToggle(tr("Posts from people you follow"), tr("Off by default: it can get busy"), \.posts)
         }
         .task {
             let denied = await isDenied()
@@ -108,6 +118,22 @@ struct NotificationSettingsRows: View {
                         model.refreshNotifications()
                     }
                 }
+            }
+        )) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(Typo.body).foregroundStyle(Brand.ink)
+                Text(subtitle).font(Typo.small).foregroundStyle(Brand.muted)
+            }
+        }
+    }
+
+    private func communityToggle(_ title: String, _ subtitle: String, _ key: WritableKeyPath<CommunityNotify, Bool>) -> some View {
+        Toggle(isOn: Binding(
+            get: { c[keyPath: key] },
+            set: { on in
+                c[keyPath: key] = on
+                CommunityCheck.settings = c
+                if on { Task { permitted = await Notifier.requestPermission(); CommunityCheck.schedule() } }
             }
         )) {
             VStack(alignment: .leading, spacing: 2) {

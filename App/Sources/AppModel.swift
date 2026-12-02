@@ -736,6 +736,44 @@ final class AppModel {
         return saveRoutine(Routine(name: String(shared.name.prefix(40)), items: items))
     }
 
+    // MARK: Activity inbox
+
+    var activity: [SocialAPI.ActivityItem] = []
+    private(set) var activitySeen = Int64(UserDefaults.standard.double(forKey: "activity_seen"))
+    var activityUnseen: Int { activity.filter { $0.at > activitySeen }.count }
+    /// Bumped when a community notification is tapped: Community opens its inbox.
+    private(set) var openCommunityRequest = 0
+    func requestCommunity() { openCommunityRequest += 1 }
+
+    func loadActivity() async {
+        if case .ok(let list) = await SocialAPI.activity() { activity = list }
+    }
+    func markActivitySeen() {
+        guard let newest = activity.map(\.at).max() else { return }
+        activitySeen = newest
+        UserDefaults.standard.set(Double(newest), forKey: "activity_seen")
+    }
+
+    /// A finished workout as a post (any past workout, from History).
+    func postSummary(for workoutId: Int64) -> [String: Any]? {
+        guard let w = store.workout(workoutId), var s = partnerSummary(w) else { return nil }
+        if let f = w.finishedAt { s["finishedAt"] = f; s["minutes"] = Int((f - w.startedAt) / 60_000) }
+        let logged = w.sets.filter { $0.completed && $0.reps > 0 }.map {
+            LoggedSet(exerciseId: $0.exerciseId, workoutId: w.id, weightKg: $0.weightKg, reps: $0.reps, rir: $0.rir, startedAt: w.startedAt)
+        }
+        let before = completedSets.filter { $0.startedAt < w.startedAt }
+        var infos: [Int64: ExerciseInfo] = [:]
+        for e in exercises { infos[e.id] = e }
+        var names: [Int64: String] = [:]
+        for e in exercises { names[e.id] = e.name }
+        let records = Records.detect(logged, before: before, names: names)
+        let f = WorkoutSummary.compute(workout: logged, history: before, infos: infos, records: records.count)
+        s["records"] = Array(records.prefix(10).map(\.text))
+        s["muscles"] = f.muscleSets.map { ["key": $0.0.rawValue.lowercased(), "sets": $0.1] as [String: Any] }
+        if let pct = f.changePct { s["changePct"] = pct }
+        return s
+    }
+
     // MARK: Community: stats, challenges, copy workout
 
     var communityChallenges: SocialAPI.Challenges?
