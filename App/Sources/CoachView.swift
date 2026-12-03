@@ -12,7 +12,6 @@ struct CoachView: View {
     @State private var showTime = false
     @State private var showAvoid = false
     @State private var swapFor: PlannedExercise?
-    @State private var showAccount = false
     @State private var showAsk = false
     @State private var showPro = false
     @State private var moreNotes = false
@@ -45,7 +44,6 @@ struct CoachView: View {
             }
             .background(Brand.page)
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(isPresented: $showAccount) { AccountView() }
             .navigationDestination(isPresented: $showPro) { ProView() }
         }
         .sheet(isPresented: $showAsk) { AskCoachSheet() }
@@ -96,10 +94,7 @@ struct CoachView: View {
                     Image(systemName: "bubble.left").font(.title3).foregroundStyle(Brand.ink).frame(width: 44, height: 44)
                 }
                 .accessibilityLabel(tr("Ask the coach"))
-                Button { showAccount = true } label: {
-                    Image(systemName: "person.crop.circle").font(.title2).foregroundStyle(Brand.ink).frame(width: 44, height: 44)
-                }
-                .accessibilityLabel(tr("Your account"))
+                AccountButton()
             }
             .padding(.leading, 20).padding(.trailing, 12)
             .padding(.vertical, 10)

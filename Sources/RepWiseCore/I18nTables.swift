@@ -3,7 +3,7 @@
 enum I18nTables {
     static let fr: [String: String] = {
         var m = [String: String]()
-        m.reserveCapacity(2694)
+        m.reserveCapacity(2695)
         fr0(&m)
         fr1(&m)
         fr2(&m)
@@ -110,6 +110,7 @@ enum I18nTables {
         m["About you"] = "À propos de toi"
         m["About you (optional)"] = "À propos de toi (facultatif)"
         m["Account"] = "Compte"
+        m["Account and settings"] = "Compte et réglages"
         m["Active"] = "Actif"
         m["Active this week"] = "Actif cette semaine"
         m["Activity"] = "Activité"
@@ -149,9 +150,9 @@ enum I18nTables {
         m["All sets logged. Tap a set below to change it, or move on when you're ready."] = "Toutes les séries sont notées. Touchez une série ci-dessous pour la modifier, ou passez à la suite quand vous êtes prêt."
         m["Already at the lightest step for {0}."] = "{0} est déjà au palier le plus léger."
         m["Also a good fit:"] = "Aussi adapté :"
-        m["Also brings in workouts from your other phones"] = "Récupère aussi les entraînements de vos autres téléphones"
     }
     private static func fr1(_ m: inout [String: String]) {
+        m["Also brings in workouts from your other phones"] = "Récupère aussi les entraînements de vos autres téléphones"
         m["Also on {0}"] = "Suit aussi {0}"
         m["Also this month"] = "Aussi ce mois-ci"
         m["Alternate sides"] = "Alterne les côtés"
@@ -271,9 +272,9 @@ enum I18nTables {
         m["Bend back slowly, then switch arms"] = "Replie lentement, puis change de bras"
         m["Bend your knees toward your chest with control"] = "Plie les genoux vers la poitrine en contrôlant"
         m["Bending at the hips instead of keeping a straight line."] = "Plier les hanches au lieu de garder une ligne droite."
-        m["Bending at the hips to make it easier."] = "Plier les hanches pour te faciliter la tâche."
     }
     private static func fr2(_ m: inout [String: String]) {
+        m["Bending at the hips to make it easier."] = "Plier les hanches pour te faciliter la tâche."
         m["Bending the elbows so it turns into a pushdown."] = "Plier les coudes, ce qui en fait une extension triceps."
         m["Bending the knees into a squat."] = "Plier les genoux comme pour un squat."
         m["Bending the knees to bounce the bar up."] = "Plier les genoux pour faire rebondir la barre."
@@ -393,9 +394,9 @@ enum I18nTables {
         m["Clear"] = "Effacer"
         m["Close"] = "Fermer"
         m["Close Grip Lat Pulldown"] = "Tirage vertical prise serrée"
-        m["Close slowly, then switch sides"] = "Referme lentement, puis change de côté"
     }
     private static func fr3(_ m: inout [String: String]) {
+        m["Close slowly, then switch sides"] = "Referme lentement, puis change de côté"
         m["Close-Grip Bench Press"] = "Développé couché prise serrée"
         m["Close-Grip Dumbbell Bench Press"] = "Développé serré aux haltères"
         m["Coach's target: stop with about {0} left."] = "Cible du coach : arrête avec environ {0} en réserve."
@@ -515,9 +516,9 @@ enum I18nTables {
         m["Drive one knee toward your chest"] = "Ramène un genou vers la poitrine"
         m["Drive through the heel on the floor"] = "Pousse avec le talon au sol"
         m["Drive up"] = "Remonte en poussant"
-        m["Drive up keeping your chest proud"] = "Remonte en gardant la poitrine haute"
     }
     private static func fr4(_ m: inout [String: String]) {
+        m["Drive up keeping your chest proud"] = "Remonte en gardant la poitrine haute"
         m["Drive up through that leg"] = "Monte en poussant avec cette jambe"
         m["Drive up through the front heel"] = "Pousse par le talon avant pour remonter"
         m["Drive up through your heels"] = "Remonte en poussant avec les talons"
@@ -637,9 +638,9 @@ enum I18nTables {
         m["Extend your arms overhead"] = "Tends les bras au-dessus de la tête"
         m["Face Pull"] = "Tirage au visage"
         m["Face a high pulley holding one handle, elbow tucked at your side."] = "Face à une poulie haute, une poignée en main, coude collé au corps."
-        m["Face a high pulley with a V-handle, elbows at your sides."] = "Face à une poulie haute avec une poignée en V, coudes le long du corps."
     }
     private static func fr5(_ m: inout [String: String]) {
+        m["Face a high pulley with a V-handle, elbows at your sides."] = "Face à une poulie haute avec une poignée en V, coudes le long du corps."
         m["Face a high pulley with a bar or rope, step back and hinge forward slightly, arms straight."] = "Face à une poulie haute avec une barre ou une corde, recule et penche-toi légèrement, bras tendus."
         m["Face a high pulley, elbows at your sides."] = "Face à une poulie haute, coudes le long du corps."
         m["Face a low pulley with a rope, palms facing each other."] = "Face à une poulie basse avec une corde, paumes face à face."
@@ -759,9 +760,9 @@ enum I18nTables {
         m["Going heavy and rounding your back."] = "Charger lourd et arrondir le dos."
         m["Going too heavy and dropping too deep at the shoulder."] = "Prendre trop lourd et descendre trop bas au niveau de l'épaule."
         m["Going too heavy and dropping too deep."] = "Prendre trop lourd et descendre trop bas."
-        m["Good Morning"] = "Good morning"
     }
     private static func fr6(_ m: inout [String: String]) {
+        m["Good Morning"] = "Good morning"
         m["Good afternoon"] = "Bon après-midi"
         m["Good evening"] = "Bonsoir"
         m["Good morning"] = "Bonjour"
@@ -881,9 +882,9 @@ enum I18nTables {
         m["I aim for about {0} hard sets per muscle per week for your goal, and add a set when a muscle falls far behind. "] = "Je vise environ {0} séries difficiles par muscle par semaine pour ton objectif, et j'ajoute une série quand un muscle prend beaucoup de retard. "
         m["I am {0} or older."] = "J'ai {0} ans ou plus."
         m["I can answer questions about your training from your own logs. Try one of these:"] = "Je peux répondre à tes questions sur ton entraînement à partir de ton historique. Essaie une de celles-ci :"
-        m["I can't assess pain or injuries. Stop the exercise that causes it. If pain is sharp, sudden, spreading, "] = "Je ne peux pas évaluer la douleur ni les blessures. Arrête l'exercice qui la cause. Si la douleur est vive, soudaine, s'étend, "
     }
     private static func fr7(_ m: inout [String: String]) {
+        m["I can't assess pain or injuries. Stop the exercise that causes it. If pain is sharp, sudden, spreading, "] = "Je ne peux pas évaluer la douleur ni les blessures. Arrête l'exercice qui la cause. Si la douleur est vive, soudaine, s'étend, "
         m["I understand and will talk to a doctor before training hard."] = "Je comprends et je parlerai à un médecin avant de m'entraîner intensément."
         m["I use it to set your next weights: if sets feel easier than planned, the weight goes up faster. "] = "Je m'en sers pour fixer tes prochaines charges : si les séries sont plus faciles que prévu, la charge monte plus vite. "
         m["I'll fit the workout in: pairing exercises back to back first, then trimming extras. Main lifts stay."] = "J'adapte l'entraînement : d'abord en enchaînant des exercices, puis en retirant le superflu. Les exercices principaux restent."
@@ -1003,9 +1004,9 @@ enum I18nTables {
         m["Keep your upper arms on the pad"] = "Garde les bras sur le coussin"
         m["Keep your upper arms still"] = "Garde le haut des bras immobile"
         m["Keep your upper arms vertical"] = "Garde le haut des bras à la verticale"
-        m["Keep your workouts safe if you lose or change your phone"] = "Gardez vos entraînements si vous perdez ou changez de téléphone"
     }
     private static func fr8(_ m: inout [String: String]) {
+        m["Keep your workouts safe if you lose or change your phone"] = "Gardez vos entraînements si vous perdez ou changez de téléphone"
         m["Keep your wrists stacked over your elbows"] = "Garde les poignets au-dessus des coudes"
         m["Keeps your muscle and strength while you lose fat. Full-body strength work plus a short finisher. Fat loss itself mostly comes from what you eat."] = "Garde ton muscle et ta force pendant que tu perds du gras. Travail de force corps entier plus un court finisher. La perte de gras vient surtout de ce que tu manges."
         m["Kettlebell"] = "Kettlebell"
@@ -1125,9 +1126,9 @@ enum I18nTables {
         m["Letting the weight swing you around."] = "Laisser la charge te faire balancer."
         m["Letting the wrist bend back under the bell."] = "Laisser le poignet se casser sous la kettlebell."
         m["Letting your hips roll off the pad at the bottom."] = "Laisser le bassin décoller du dossier en bas."
-        m["Letting your hips sag."] = "Laisser le bassin s'affaisser."
     }
     private static func fr9(_ m: inout [String: String]) {
+        m["Letting your hips sag."] = "Laisser le bassin s'affaisser."
         m["Letting your shoulders roll forward at the top."] = "Laisser les épaules partir vers l'avant en haut."
         m["Letting your wrists bend back."] = "Laisser les poignets se casser vers l'arrière."
         m["Level {0}"] = "Niveau {0}"
@@ -1247,9 +1248,9 @@ enum I18nTables {
         m["Lower behind your head"] = "Descends derrière la tête"
         m["Lower forward as slowly as you can"] = "Descends vers l'avant le plus lentement possible"
         m["Lower fully for a stretch"] = "Descends complètement pour l'étirement"
-        m["Lower it back to your shoulder"] = "Redescends-la jusqu'à l'épaule"
     }
     private static func fr10(_ m: inout [String: String]) {
+        m["Lower it back to your shoulder"] = "Redescends-la jusqu'à l'épaule"
         m["Lower it the same way"] = "Redescends-la de la même façon"
         m["Lower slowly"] = "Descends lentement"
         m["Lower slowly to almost straight arms"] = "Redescends lentement jusqu'à des bras presque tendus"
@@ -1369,9 +1370,9 @@ enum I18nTables {
         m["NOW · {0} OF {1} SETS"] = "EN COURS · {0} SUR {1} SÉRIES"
         m["Name"] = "Nom"
         m["Narrow grip and pulling to your chin, which can pinch the shoulders."] = "Prise serrée et barre tirée jusqu'au menton, ce qui peut pincer les épaules."
-        m["Negative Pull Ups"] = "Tractions négatives"
     }
     private static func fr11(_ m: inout [String: String]) {
+        m["Negative Pull Ups"] = "Tractions négatives"
         m["Neutral Grip Pull Ups"] = "Tractions prise neutre"
         m["New Pro subscribers can try it free for 1 week. Cancel anytime in Google Play before the week ends and you won't be charged."] = "Les nouveaux abonnés Pro peuvent l'essayer gratuitement pendant 1 semaine. Annule dans Google Play avant la fin de la semaine et tu ne seras pas facturé."
         m["New Pro subscribers can try it free for 1 week. Cancel anytime in the App Store before the week ends and you won't be charged."] = "Les nouveaux abonnés Pro peuvent l'essayer gratuitement pendant 1 semaine. Annule dans l'App Store avant la fin de la semaine et tu ne seras pas facturé."
@@ -1491,9 +1492,9 @@ enum I18nTables {
         m["Pause briefly without bouncing"] = "Marque une courte pause sans rebondir"
         m["Pause for a moment at the top"] = "Marque une courte pause en haut"
         m["Pause for about a second without relaxing"] = "Marque une pause d'environ une seconde sans relâcher"
-        m["Pause when your legs are wide"] = "Marque une pause jambes écartées"
     }
     private static func fr12(_ m: inout [String: String]) {
+        m["Pause when your legs are wide"] = "Marque une pause jambes écartées"
         m["Paused Bench Press"] = "Développé couché avec pause"
         m["Pay once, no subscription."] = "Un seul paiement, sans abonnement."
         m["Payment is charged to your Apple Account at confirmation of purchase. The subscription renews automatically unless you cancel at least 24 hours before the end of the current period. You can manage or cancel it any time in your Apple Account settings."] = "Le paiement est débité de ton compte Apple à la confirmation de l'achat. L'abonnement se renouvelle automatiquement, sauf si tu l'annules au moins 24 heures avant la fin de la période en cours. Tu peux le gérer ou l'annuler à tout moment dans les réglages de ton compte Apple."
@@ -1613,9 +1614,9 @@ enum I18nTables {
         m["Pull the bar to your upper chest, elbows down"] = "Tire la barre vers le haut de la poitrine, coudes vers le bas"
         m["Pull the bar to your upper stomach"] = "Tire la barre vers le haut du ventre"
         m["Pull the elbow back toward your hip"] = "Tire le coude vers la hanche"
-        m["Pull the handle to your stomach"] = "Tire la poignée vers le ventre"
     }
     private static func fr13(_ m: inout [String: String]) {
+        m["Pull the handle to your stomach"] = "Tire la poignée vers le ventre"
         m["Pull the handle to your upper chest"] = "Tire la poignée vers le haut de la poitrine"
         m["Pull the plates toward your chest"] = "Tire les disques vers la poitrine"
         m["Pull the rope toward your face"] = "Tire la corde vers ton visage"
@@ -1735,9 +1736,9 @@ enum I18nTables {
         m["Rest's over"] = "Le repos est terminé"
         m["Rest, {0} left"] = "Repos, {0} restant"
         m["Rest, {0} seconds left"] = "Repos, {0} secondes restantes"
-        m["Restart with {0} days"] = "Recommencer avec {0} jours"
     }
     private static func fr14(_ m: inout [String: String]) {
+        m["Restart with {0} days"] = "Recommencer avec {0} jours"
         m["Resting longer is fine if it means better reps."] = "Te reposer plus longtemps, c'est correct si ça donne de meilleures répétitions."
         m["Resting · next: {0}"] = "Repos · ensuite : {0}"
         m["Resting · {0}"] = "Repos · {0}"
@@ -1857,9 +1858,9 @@ enum I18nTables {
         m["Set {0}"] = "Série {0}"
         m["Set {0} of {1}"] = "Série {0} sur {1}"
         m["Set {0} of {1} · {2}"] = "Série {0} sur {1} · {2}"
-        m["Set {0} records this month"] = "Bats {0} records ce mois-ci"
     }
     private static func fr15(_ m: inout [String: String]) {
+        m["Set {0} records this month"] = "Bats {0} records ce mois-ci"
         m["Set {0}, {1}{2}"] = "Série {0}, {1}{2}"
         m["Set {0}: {1}"] = "Série {0} : {1}"
         m["Sets"] = "Séries"
@@ -1979,9 +1980,9 @@ enum I18nTables {
         m["Sit with your shoulders lined up with the machine's pivots and arms against the pads."] = "Assieds-toi épaules alignées avec les axes de la machine, bras contre les coussins."
         m["Sit with your upper arms on the pad and elbows lined up with the pivot."] = "Assieds-toi, bras sur le coussin, coudes alignés avec l'axe."
         m["Sit with your upper back on the pad and the belt or pad across your hips."] = "Assieds-toi, haut du dos sur le coussin, ceinture ou coussin sur les hanches."
-        m["Sit-Ups"] = "Redressements assis"
     }
     private static func fr16(_ m: inout [String: String]) {
+        m["Sit-Ups"] = "Redressements assis"
         m["Sitting up with heavy dumbbells without help."] = "Se relever avec des haltères lourds sans aide."
         m["Size and strength"] = "Volume et force"
         m["Skip"] = "Passer"
@@ -2101,9 +2102,9 @@ enum I18nTables {
         m["Starts today's workout and invites your crew. Each of you does your own workout with your own weights, and you see each other's sets live."] = "Lance la séance du jour et invite ton équipe. Chacun fait sa propre séance avec ses charges, et vous voyez les séries des autres en direct."
         m["Stats"] = "Stats"
         m["Stay fit and healthy"] = "Rester en forme"
-        m["Stay tight without relaxing on it"] = "Reste gainé sans te relâcher dessus"
     }
     private static func fr17(_ m: inout [String: String]) {
+        m["Stay tight without relaxing on it"] = "Reste gainé sans te relâcher dessus"
         m["Stays on your phone. Logging a bodyweight also keeps your starting-weight estimates current."] = "Reste sur ton téléphone. Noter ton poids garde aussi tes estimations de charges de départ à jour."
         m["Step Ups"] = "Montées sur banc"
         m["Step back and lower until both knees are near 90°"] = "Recule d'un pas et descends jusqu'à ce que les deux genoux soient près de 90°"
@@ -2223,9 +2224,9 @@ enum I18nTables {
         m["That username is taken."] = "Ce nom d’utilisateur est déjà pris."
         m["That word isn't allowed."] = "Ce mot n’est pas autorisé."
         m["That's your own code. Share it with a friend instead."] = "C'est ton propre code. Partage-le plutôt avec un ami."
-        m["That's your own invite. Share it with the people you train with."] = "C'est ta propre invitation. Partage-la avec les personnes avec qui tu t'entraînes."
     }
     private static func fr18(_ m: inout [String: String]) {
+        m["That's your own invite. Share it with the people you train with."] = "C'est ta propre invitation. Partage-la avec les personnes avec qui tu t'entraînes."
         m["The Ironcue server didn't accept the sign-in (code {0}). Sign out and try again."] = "Le serveur Ironcue n'a pas accepté la connexion (code {0}). Déconnecte-toi et réessaie."
         m["The coach fills in the weights from your history when you start."] = "Le coach remplit les charges d'après ton historique quand tu commences."
         m["The coach suggests every weight from your history"] = "Le coach suggère chaque charge à partir de ton historique"
@@ -2345,9 +2346,9 @@ enum I18nTables {
         m["Updating today's plan…"] = "Mise à jour du plan du jour…"
         m["Upper"] = "Haut du corps"
         m["Upper / Lower"] = "Haut / Bas"
-        m["Upper / Lower 12"] = "Haut / Bas 12"
     }
     private static func fr19(_ m: inout [String: String]) {
+        m["Upper / Lower 12"] = "Haut / Bas 12"
         m["Upper / lower split"] = "Division haut / bas du corps"
         m["Upper A"] = "Haut A"
         m["Upper B"] = "Haut B"
@@ -2467,9 +2468,9 @@ enum I18nTables {
         m["You already have an exercise called \"{0}\"."] = "Tu as déjà un exercice appelé « {0} »."
         m["You already used an invite code."] = "Tu as déjà utilisé un code d'invitation."
         m["You beat one of your own bests."] = "Tu as battu un de tes records."
-        m["You both get 2 weeks of Pro when they train twice"] = "Vous recevez tous les deux 2 semaines de Pro après ses 2 séances"
     }
     private static func fr20(_ m: inout [String: String]) {
+        m["You both get 2 weeks of Pro when they train twice"] = "Vous recevez tous les deux 2 semaines de Pro après ses 2 séances"
         m["You can also import later in Account → Your data."] = "Tu peux aussi importer plus tard dans Compte → Tes données."
         m["You can continue without an account for now and sign in later from Settings."] = "Tu peux continuer sans compte pour l'instant et te connecter plus tard dans les réglages."
         m["You can see your sets per muscle on the Progress tab."] = "Tu peux voir tes séries par muscle dans l'onglet Progrès."
@@ -2589,9 +2590,9 @@ enum I18nTables {
         m["finished"] = "terminé"
         m["from week {0}: {1}"] = "dès la semaine {0} : {1}"
         m["just now"] = "à l’instant"
-        m["kg or lb is used everywhere in the app. You can change it later."] = "kg ou lb s'applique partout dans l'app. Tu pourras le changer plus tard."
     }
     private static func fr21(_ m: inout [String: String]) {
+        m["kg or lb is used everywhere in the app. You can change it later."] = "kg ou lb s'applique partout dans l'app. Tu pourras le changer plus tard."
         m["lighter session"] = "séance plus légère"
         m["lighter week"] = "semaine plus légère"
         m["lighter weeks: {0}"] = "semaines plus légères : {0}"
@@ -2711,9 +2712,9 @@ enum I18nTables {
         m["{0} wk"] = "{0} sem."
         m["{0} workouts"] = "{0} séances"
         m["{0} workouts this month"] = "{0} séances ce mois-ci"
-        m["{0} workouts this week."] = "{0} séances cette semaine."
     }
     private static func fr22(_ m: inout [String: String]) {
+        m["{0} workouts this week."] = "{0} séances cette semaine."
         m["{0} workouts this week. Open Ironcue to see your focus."] = "{0} séances cette semaine. Ouvre Ironcue pour voir ton objectif."
         m["{0} workouts to go, {1} days left."] = "Encore {0} séances, {1} jours restants."
         m["{0} workouts, {1} sets, {2} lifted{3}."] = "{0} entraînements, {1} séries, {2} soulevés{3}."
@@ -2771,7 +2772,7 @@ enum I18nTables {
     }
     static let es: [String: String] = {
         var m = [String: String]()
-        m.reserveCapacity(2694)
+        m.reserveCapacity(2695)
         es0(&m)
         es1(&m)
         es2(&m)
@@ -2878,6 +2879,7 @@ enum I18nTables {
         m["About you"] = "Sobre ti"
         m["About you (optional)"] = "Sobre ti (opcional)"
         m["Account"] = "Cuenta"
+        m["Account and settings"] = "Cuenta y ajustes"
         m["Active"] = "Activo"
         m["Active this week"] = "Activo esta semana"
         m["Activity"] = "Actividad"
@@ -2917,9 +2919,9 @@ enum I18nTables {
         m["All sets logged. Tap a set below to change it, or move on when you're ready."] = "Todas las series registradas. Toca una serie abajo para cambiarla, o sigue cuando estés listo."
         m["Already at the lightest step for {0}."] = "{0} ya está en el paso más ligero."
         m["Also a good fit:"] = "También te encaja:"
-        m["Also brings in workouts from your other phones"] = "También trae los entrenamientos de tus otros teléfonos"
     }
     private static func es1(_ m: inout [String: String]) {
+        m["Also brings in workouts from your other phones"] = "También trae los entrenamientos de tus otros teléfonos"
         m["Also on {0}"] = "También sigue {0}"
         m["Also this month"] = "También este mes"
         m["Alternate sides"] = "Alterna los lados"
@@ -3039,9 +3041,9 @@ enum I18nTables {
         m["Bend back slowly, then switch arms"] = "Flexiona despacio y cambia de brazo"
         m["Bend your knees toward your chest with control"] = "Flexiona las rodillas hacia el pecho con control"
         m["Bending at the hips instead of keeping a straight line."] = "Doblar la cadera en vez de mantener una línea recta."
-        m["Bending at the hips to make it easier."] = "Doblar la cadera para hacerlo más fácil."
     }
     private static func es2(_ m: inout [String: String]) {
+        m["Bending at the hips to make it easier."] = "Doblar la cadera para hacerlo más fácil."
         m["Bending the elbows so it turns into a pushdown."] = "Doblar los codos y convertirlo en una extensión de tríceps."
         m["Bending the knees into a squat."] = "Doblar las rodillas como en una sentadilla."
         m["Bending the knees to bounce the bar up."] = "Doblar las rodillas para hacer rebotar la barra."
@@ -3161,9 +3163,9 @@ enum I18nTables {
         m["Clear"] = "Borrar"
         m["Close"] = "Cerrar"
         m["Close Grip Lat Pulldown"] = "Jalón al pecho agarre estrecho"
-        m["Close slowly, then switch sides"] = "Cierra despacio y cambia de lado"
     }
     private static func es3(_ m: inout [String: String]) {
+        m["Close slowly, then switch sides"] = "Cierra despacio y cambia de lado"
         m["Close-Grip Bench Press"] = "Press de banca agarre cerrado"
         m["Close-Grip Dumbbell Bench Press"] = "Press cerrado con mancuernas"
         m["Coach's target: stop with about {0} left."] = "Objetivo del entrenador: para con unas {0} en reserva."
@@ -3283,9 +3285,9 @@ enum I18nTables {
         m["Drive one knee toward your chest"] = "Lleva una rodilla hacia el pecho"
         m["Drive through the heel on the floor"] = "Empuja con el talón apoyado"
         m["Drive up"] = "Sube con fuerza"
-        m["Drive up keeping your chest proud"] = "Sube con el pecho erguido"
     }
     private static func es4(_ m: inout [String: String]) {
+        m["Drive up keeping your chest proud"] = "Sube con el pecho erguido"
         m["Drive up through that leg"] = "Sube empujando con esa pierna"
         m["Drive up through the front heel"] = "Sube empujando con el talón delantero"
         m["Drive up through your heels"] = "Sube empujando con los talones"
@@ -3405,9 +3407,9 @@ enum I18nTables {
         m["Extend your arms overhead"] = "Estira los brazos por encima de la cabeza"
         m["Face Pull"] = "Face pull"
         m["Face a high pulley holding one handle, elbow tucked at your side."] = "Frente a una polea alta con un agarre en la mano y el codo pegado al costado."
-        m["Face a high pulley with a V-handle, elbows at your sides."] = "Frente a una polea alta con agarre en V y los codos a los costados."
     }
     private static func es5(_ m: inout [String: String]) {
+        m["Face a high pulley with a V-handle, elbows at your sides."] = "Frente a una polea alta con agarre en V y los codos a los costados."
         m["Face a high pulley with a bar or rope, step back and hinge forward slightly, arms straight."] = "Frente a una polea alta con barra o cuerda, da un paso atrás e inclínate un poco con los brazos rectos."
         m["Face a high pulley, elbows at your sides."] = "Frente a una polea alta, codos a los lados."
         m["Face a low pulley with a rope, palms facing each other."] = "Frente a una polea baja con cuerda, palmas enfrentadas."
@@ -3527,9 +3529,9 @@ enum I18nTables {
         m["Going heavy and rounding your back."] = "Usar mucho peso y redondear la espalda."
         m["Going too heavy and dropping too deep at the shoulder."] = "Usar demasiado peso y bajar demasiado a la altura del hombro."
         m["Going too heavy and dropping too deep."] = "Usar demasiado peso y bajar demasiado."
-        m["Good Morning"] = "Buenos días con barra"
     }
     private static func es6(_ m: inout [String: String]) {
+        m["Good Morning"] = "Buenos días con barra"
         m["Good afternoon"] = "Buenas tardes"
         m["Good evening"] = "Buenas noches"
         m["Good morning"] = "Buenos días"
@@ -3649,9 +3651,9 @@ enum I18nTables {
         m["I aim for about {0} hard sets per muscle per week for your goal, and add a set when a muscle falls far behind. "] = "Apunto a unas {0} series duras por músculo a la semana para tu objetivo, y añado una serie cuando un músculo se queda muy atrás. "
         m["I am {0} or older."] = "Tengo {0} años o más."
         m["I can answer questions about your training from your own logs. Try one of these:"] = "Puedo responder preguntas sobre tu entrenamiento a partir de tu historial. Prueba una de estas:"
-        m["I can't assess pain or injuries. Stop the exercise that causes it. If pain is sharp, sudden, spreading, "] = "No puedo evaluar el dolor ni las lesiones. Deja el ejercicio que lo causa. Si el dolor es agudo, repentino, se extiende, "
     }
     private static func es7(_ m: inout [String: String]) {
+        m["I can't assess pain or injuries. Stop the exercise that causes it. If pain is sharp, sudden, spreading, "] = "No puedo evaluar el dolor ni las lesiones. Deja el ejercicio que lo causa. Si el dolor es agudo, repentino, se extiende, "
         m["I understand and will talk to a doctor before training hard."] = "Lo entiendo y hablaré con un médico antes de entrenar intensamente."
         m["I use it to set your next weights: if sets feel easier than planned, the weight goes up faster. "] = "Lo uso para fijar tus próximos pesos: si las series son más fáciles de lo previsto, el peso sube más rápido. "
         m["I'll fit the workout in: pairing exercises back to back first, then trimming extras. Main lifts stay."] = "Ajusto el entrenamiento: primero uniendo ejercicios seguidos y luego quitando extras. Los ejercicios principales se quedan."
@@ -3771,9 +3773,9 @@ enum I18nTables {
         m["Keep your upper arms on the pad"] = "Mantén los brazos sobre la almohadilla"
         m["Keep your upper arms still"] = "Mantén los brazos quietos"
         m["Keep your upper arms vertical"] = "Mantén los brazos en vertical"
-        m["Keep your workouts safe if you lose or change your phone"] = "Conserva tus entrenamientos si pierdes o cambias de teléfono"
     }
     private static func es8(_ m: inout [String: String]) {
+        m["Keep your workouts safe if you lose or change your phone"] = "Conserva tus entrenamientos si pierdes o cambias de teléfono"
         m["Keep your wrists stacked over your elbows"] = "Mantén las muñecas sobre los codos"
         m["Keeps your muscle and strength while you lose fat. Full-body strength work plus a short finisher. Fat loss itself mostly comes from what you eat."] = "Mantiene tu músculo y tu fuerza mientras pierdes grasa. Fuerza de cuerpo completo más un finalizador corto. La pérdida de grasa viene sobre todo de lo que comes."
         m["Kettlebell"] = "Kettlebell"
@@ -3893,9 +3895,9 @@ enum I18nTables {
         m["Letting the weight swing you around."] = "Dejar que el peso te balancee."
         m["Letting the wrist bend back under the bell."] = "Dejar que la muñeca se doble bajo la kettlebell."
         m["Letting your hips roll off the pad at the bottom."] = "Dejar que la cadera se despegue del respaldo abajo."
-        m["Letting your hips sag."] = "Dejar que la cadera se hunda."
     }
     private static func es9(_ m: inout [String: String]) {
+        m["Letting your hips sag."] = "Dejar que la cadera se hunda."
         m["Letting your shoulders roll forward at the top."] = "Dejar que los hombros se vayan hacia delante arriba."
         m["Letting your wrists bend back."] = "Dejar que las muñecas se doblen hacia atrás."
         m["Level {0}"] = "Nivel {0}"
@@ -4015,9 +4017,9 @@ enum I18nTables {
         m["Lower behind your head"] = "Baja por detrás de la cabeza"
         m["Lower forward as slowly as you can"] = "Baja hacia delante lo más despacio que puedas"
         m["Lower fully for a stretch"] = "Baja del todo para estirar"
-        m["Lower it back to your shoulder"] = "Bájala de nuevo al hombro"
     }
     private static func es10(_ m: inout [String: String]) {
+        m["Lower it back to your shoulder"] = "Bájala de nuevo al hombro"
         m["Lower it the same way"] = "Bájala de la misma forma"
         m["Lower slowly"] = "Baja despacio"
         m["Lower slowly to almost straight arms"] = "Baja despacio hasta tener los brazos casi rectos"
@@ -4137,9 +4139,9 @@ enum I18nTables {
         m["NOW · {0} OF {1} SETS"] = "AHORA · {0} DE {1} SERIES"
         m["Name"] = "Nombre"
         m["Narrow grip and pulling to your chin, which can pinch the shoulders."] = "Agarre estrecho y tirar hasta la barbilla, lo que puede pinzar los hombros."
-        m["Negative Pull Ups"] = "Dominadas negativas"
     }
     private static func es11(_ m: inout [String: String]) {
+        m["Negative Pull Ups"] = "Dominadas negativas"
         m["Neutral Grip Pull Ups"] = "Dominadas agarre neutro"
         m["New Pro subscribers can try it free for 1 week. Cancel anytime in Google Play before the week ends and you won't be charged."] = "Los nuevos suscriptores de Pro pueden probarlo gratis 1 semana. Cancela en Google Play antes de que termine la semana y no se te cobrará."
         m["New Pro subscribers can try it free for 1 week. Cancel anytime in the App Store before the week ends and you won't be charged."] = "Los nuevos suscriptores de Pro pueden probarlo gratis 1 semana. Cancela en el App Store antes de que termine la semana y no se te cobrará."
@@ -4259,9 +4261,9 @@ enum I18nTables {
         m["Pause briefly without bouncing"] = "Haz una breve pausa sin rebotar"
         m["Pause for a moment at the top"] = "Haz una breve pausa arriba"
         m["Pause for about a second without relaxing"] = "Haz una pausa de un segundo sin relajarte"
-        m["Pause when your legs are wide"] = "Haz una pausa con las piernas abiertas"
     }
     private static func es12(_ m: inout [String: String]) {
+        m["Pause when your legs are wide"] = "Haz una pausa con las piernas abiertas"
         m["Paused Bench Press"] = "Press de banca con pausa"
         m["Pay once, no subscription."] = "Un solo pago, sin suscripción."
         m["Payment is charged to your Apple Account at confirmation of purchase. The subscription renews automatically unless you cancel at least 24 hours before the end of the current period. You can manage or cancel it any time in your Apple Account settings."] = "El pago se carga a tu cuenta de Apple al confirmar la compra. La suscripción se renueva automáticamente salvo que la canceles al menos 24 horas antes del final del periodo actual. Puedes gestionarla o cancelarla cuando quieras en los ajustes de tu cuenta de Apple."
@@ -4381,9 +4383,9 @@ enum I18nTables {
         m["Pull the bar to your upper chest, elbows down"] = "Lleva la barra a la parte alta del pecho, codos abajo"
         m["Pull the bar to your upper stomach"] = "Lleva la barra a la parte alta del abdomen"
         m["Pull the elbow back toward your hip"] = "Lleva el codo hacia la cadera"
-        m["Pull the handle to your stomach"] = "Lleva el agarre hacia el abdomen"
     }
     private static func es13(_ m: inout [String: String]) {
+        m["Pull the handle to your stomach"] = "Lleva el agarre hacia el abdomen"
         m["Pull the handle to your upper chest"] = "Lleva el agarre a la parte alta del pecho"
         m["Pull the plates toward your chest"] = "Lleva los discos hacia el pecho"
         m["Pull the rope toward your face"] = "Tira de la cuerda hacia tu cara"
@@ -4503,9 +4505,9 @@ enum I18nTables {
         m["Rest's over"] = "Se acabó el descanso"
         m["Rest, {0} left"] = "Descanso, quedan {0}"
         m["Rest, {0} seconds left"] = "Descanso, quedan {0} segundos"
-        m["Restart with {0} days"] = "Empezar de nuevo con {0} días"
     }
     private static func es14(_ m: inout [String: String]) {
+        m["Restart with {0} days"] = "Empezar de nuevo con {0} días"
         m["Resting longer is fine if it means better reps."] = "Descansar más está bien si así haces mejores repeticiones."
         m["Resting · next: {0}"] = "Descanso · siguiente: {0}"
         m["Resting · {0}"] = "Descansando · {0}"
@@ -4625,9 +4627,9 @@ enum I18nTables {
         m["Set {0}"] = "Serie {0}"
         m["Set {0} of {1}"] = "Serie {0} de {1}"
         m["Set {0} of {1} · {2}"] = "Serie {0} de {1} · {2}"
-        m["Set {0} records this month"] = "Logra {0} récords este mes"
     }
     private static func es15(_ m: inout [String: String]) {
+        m["Set {0} records this month"] = "Logra {0} récords este mes"
         m["Set {0}, {1}{2}"] = "Serie {0}, {1}{2}"
         m["Set {0}: {1}"] = "Serie {0}: {1}"
         m["Sets"] = "Series"
@@ -4747,9 +4749,9 @@ enum I18nTables {
         m["Sit with your shoulders lined up with the machine's pivots and arms against the pads."] = "Siéntate con los hombros alineados con los ejes de la máquina y los brazos contra las almohadillas."
         m["Sit with your upper arms on the pad and elbows lined up with the pivot."] = "Siéntate con los brazos en la almohadilla y los codos alineados con el eje."
         m["Sit with your upper back on the pad and the belt or pad across your hips."] = "Siéntate con la parte alta de la espalda en la almohadilla y el cinturón o almohadilla sobre la cadera."
-        m["Sit-Ups"] = "Abdominales completos"
     }
     private static func es16(_ m: inout [String: String]) {
+        m["Sit-Ups"] = "Abdominales completos"
         m["Sitting up with heavy dumbbells without help."] = "Incorporarte con mancuernas pesadas sin ayuda."
         m["Size and strength"] = "Tamaño y fuerza"
         m["Skip"] = "Saltar"
@@ -4869,9 +4871,9 @@ enum I18nTables {
         m["Starts today's workout and invites your crew. Each of you does your own workout with your own weights, and you see each other's sets live."] = "Empieza el entrenamiento de hoy e invita a tu grupo. Cada uno hace su propio entrenamiento con sus pesos, y veis las series de los demás en directo."
         m["Stats"] = "Estadísticas"
         m["Stay fit and healthy"] = "Mantenerte en forma"
-        m["Stay tight without relaxing on it"] = "Mantén la tensión sin relajarte sobre él"
     }
     private static func es17(_ m: inout [String: String]) {
+        m["Stay tight without relaxing on it"] = "Mantén la tensión sin relajarte sobre él"
         m["Stays on your phone. Logging a bodyweight also keeps your starting-weight estimates current."] = "Se queda en tu teléfono. Registrar tu peso también mantiene al día tus estimaciones de pesos iniciales."
         m["Step Ups"] = "Subidas al cajón"
         m["Step back and lower until both knees are near 90°"] = "Da un paso atrás y baja hasta que ambas rodillas estén cerca de 90°"
@@ -4991,9 +4993,9 @@ enum I18nTables {
         m["That username is taken."] = "Ese nombre de usuario ya está en uso."
         m["That word isn't allowed."] = "Esa palabra no está permitida."
         m["That's your own code. Share it with a friend instead."] = "Ese es tu propio código. Compártelo con un amigo."
-        m["That's your own invite. Share it with the people you train with."] = "Es tu propia invitación. Compártela con las personas con las que entrenas."
     }
     private static func es18(_ m: inout [String: String]) {
+        m["That's your own invite. Share it with the people you train with."] = "Es tu propia invitación. Compártela con las personas con las que entrenas."
         m["The Ironcue server didn't accept the sign-in (code {0}). Sign out and try again."] = "El servidor de Ironcue no aceptó el inicio de sesión (código {0}). Cierra sesión e inténtalo de nuevo."
         m["The coach fills in the weights from your history when you start."] = "El entrenador rellena los pesos según tu historial cuando empiezas."
         m["The coach suggests every weight from your history"] = "El coach sugiere cada peso a partir de tu historial"
@@ -5113,9 +5115,9 @@ enum I18nTables {
         m["Updating today's plan…"] = "Actualizando el plan de hoy…"
         m["Upper"] = "Tren superior"
         m["Upper / Lower"] = "Tren superior / inferior"
-        m["Upper / Lower 12"] = "Superior / Inferior 12"
     }
     private static func es19(_ m: inout [String: String]) {
+        m["Upper / Lower 12"] = "Superior / Inferior 12"
         m["Upper / lower split"] = "Rutina tren superior / inferior"
         m["Upper A"] = "Superior A"
         m["Upper B"] = "Superior B"
@@ -5235,9 +5237,9 @@ enum I18nTables {
         m["You already have an exercise called \"{0}\"."] = "Ya tienes un ejercicio llamado «{0}»."
         m["You already used an invite code."] = "Ya usaste un código de invitación."
         m["You beat one of your own bests."] = "Superaste una de tus mejores marcas."
-        m["You both get 2 weeks of Pro when they train twice"] = "Los dos reciben 2 semanas de Pro cuando entrene dos veces"
     }
     private static func es20(_ m: inout [String: String]) {
+        m["You both get 2 weeks of Pro when they train twice"] = "Los dos reciben 2 semanas de Pro cuando entrene dos veces"
         m["You can also import later in Account → Your data."] = "También puedes importar más tarde en Cuenta → Tus datos."
         m["You can continue without an account for now and sign in later from Settings."] = "Puedes continuar sin cuenta por ahora e iniciar sesión más tarde desde Ajustes."
         m["You can see your sets per muscle on the Progress tab."] = "Puedes ver tus series por músculo en la pestaña Progreso."
@@ -5357,9 +5359,9 @@ enum I18nTables {
         m["finished"] = "terminado"
         m["from week {0}: {1}"] = "desde la semana {0}: {1}"
         m["just now"] = "ahora mismo"
-        m["kg or lb is used everywhere in the app. You can change it later."] = "kg o lb se usa en toda la app. Puedes cambiarlo más tarde."
     }
     private static func es21(_ m: inout [String: String]) {
+        m["kg or lb is used everywhere in the app. You can change it later."] = "kg o lb se usa en toda la app. Puedes cambiarlo más tarde."
         m["lighter session"] = "sesión más ligera"
         m["lighter week"] = "semana más ligera"
         m["lighter weeks: {0}"] = "semanas más ligeras: {0}"
@@ -5479,9 +5481,9 @@ enum I18nTables {
         m["{0} wk"] = "{0} sem."
         m["{0} workouts"] = "{0} entrenamientos"
         m["{0} workouts this month"] = "{0} entrenamientos este mes"
-        m["{0} workouts this week."] = "{0} entrenamientos esta semana."
     }
     private static func es22(_ m: inout [String: String]) {
+        m["{0} workouts this week."] = "{0} entrenamientos esta semana."
         m["{0} workouts this week. Open Ironcue to see your focus."] = "{0} entrenamientos esta semana. Abre Ironcue para ver tu enfoque."
         m["{0} workouts to go, {1} days left."] = "Faltan {0} entrenamientos, quedan {1} días."
         m["{0} workouts, {1} sets, {2} lifted{3}."] = "{0} entrenamientos, {1} series, {2} levantados{3}."
