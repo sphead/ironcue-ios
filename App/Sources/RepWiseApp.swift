@@ -103,6 +103,7 @@ struct RootView: View {
                 Task { await partner.refreshIfStale() }
                 Telemetry.shared.appOpened()
                 model.refreshServerPro()
+                if SessionKeychain.token != nil { Task { await model.loadInvite() } }
                 model.backup.syncSoon()   // bring in changes from other phones
                 partner.startPolling()
             }

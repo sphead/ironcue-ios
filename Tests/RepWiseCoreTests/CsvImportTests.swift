@@ -121,7 +121,7 @@ final class CsvImportTests: EngineTestCase {
     func testTrialBonusAndJoin() {
         let ul = ProgramCatalog.byId("upper_lower_12")!, fs = ProgramCatalog.byId("first_steps")!, ppl = ProgramCatalog.byId("push_pull_legs")!
         let t = ProgramTrial(programId: ul.id, startedAt: 0)
-        XCTAssertTrue(ProgramCatalog.canStartTrial(ul, pro: false, trial: nil))
+        XCTAssertFalse(ProgramCatalog.canStartTrial(ul, pro: false, trial: nil))   // the store trial replaces it
         XCTAssertFalse(ProgramCatalog.canStartTrial(ul, pro: false, trial: t))
         XCTAssertTrue(ProgramCatalog.canFollow(ul, pro: false, trial: t, now: 20 * day))
         var t4 = t; t4.workouts = 4

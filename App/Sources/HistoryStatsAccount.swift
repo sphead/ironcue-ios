@@ -571,6 +571,9 @@ struct AccountView: View {
                 }
                 NavigationLink { PlateCalculatorView() } label: { row(tr("Plate calculator"), tr("Your bar and plates")) }
                 NavigationLink { ProView() } label: { row(tr("Ironcue Pro"), tr("Programs, training blocks, goals, ask the coach, forecasts")) }
+                if model.account != nil {
+                    NavigationLink { InviteView() } label: { row(tr("Invite a friend"), tr("You both get 2 weeks of Pro when they train twice")) }
+                }
             }
 
             Section(tr("App")) {

@@ -80,6 +80,77 @@ final class AppModel {
     /// Pro on your Ironcue account (for example bought on Android), checked by the server. Cached for offline use.
     private(set) var serverPro: Bool = UserDefaults.standard.double(forKey: "serverProUntil") > Date().timeIntervalSince1970
 
+    // MARK: invite a friend
+
+    private(set) var invite: SocialAPI.InviteInfo?
+    /// Joined with a code and not yet qualified: workouts get timed by the server.
+    private var invitePending: Bool {
+        get { UserDefaults.standard.bool(forKey: "invitePending") }
+        set { UserDefaults.standard.set(newValue, forKey: "invitePending") }
+    }
+    /// "<workout id>:<server token>" for the workout being timed.
+    private var inviteWorkout: String? {
+        get { UserDefaults.standard.string(forKey: "inviteWorkout") }
+        set { UserDefaults.standard.set(newValue, forKey: "inviteWorkout") }
+    }
+    @ObservationIgnored private var inviteSeenActive: Int64?
+
+    /// Loads your code and progress; also tells the app whether to have workouts timed for an invite.
+    @discardableResult
+    func loadInvite() async -> SocialAPI.Outcome<SocialAPI.InviteInfo> {
+        let r = await SocialAPI.invite()
+        if case .ok(let i) = r { await MainActor.run { applyInvite(i) } }
+        return r
+    }
+    func claimInvite(_ code: String) async -> SocialAPI.Outcome<SocialAPI.InviteInfo> {
+        let r = await SocialAPI.claimInvite(code)
+        if case .ok(let i) = r { await MainActor.run { applyInvite(i) } }
+        return r
+    }
+    private func resetInvite() {
+        invite = nil
+        invitePending = false
+        inviteWorkout = nil
+        UserDefaults.standard.removeObject(forKey: "pickToFollowShown")
+    }
+    private func applyInvite(_ i: SocialAPI.InviteInfo) {
+        invite = i
+        invitePending = i.joined.map { !$0.qualified } ?? false
+        // An invite started while a workout was already open: time that one too.
+        if invitePending, let id = active?.id { inviteWorkoutStarted(id) }
+    }
+    /// Called whenever the active workout may have changed.
+    private func inviteWatch() {
+        let id = active?.id
+        guard id != inviteSeenActive else { return }
+        inviteSeenActive = id
+        if let id { inviteWorkoutStarted(id) }
+    }
+    /// A workout started while an invite is pending: the server notes the time (the phone's clock isn't trusted).
+    private func inviteWorkoutStarted(_ workoutId: Int64) {
+        guard invitePending, SessionKeychain.token != nil else { return }
+        if inviteWorkout?.split(separator: ":").first.map(String.init) == String(workoutId) { return }
+        Task {
+            switch await SocialAPI.inviteStart() {
+            case .ok(let token?): await MainActor.run { self.inviteWorkout = "\(workoutId):\(token)" }
+            case .ok(nil): await MainActor.run { self.invitePending = false }
+            case .failed: break
+            }
+        }
+    }
+    private func inviteWorkoutFinished(_ workoutId: Int64, sets: Int) {
+        guard let saved = inviteWorkout else { return }
+        let parts = saved.split(separator: ":", maxSplits: 1).map(String.init)
+        guard parts.count == 2, parts[0] == String(workoutId) else { return }
+        inviteWorkout = nil
+        Task {
+            if case .ok(let f) = await SocialAPI.inviteFinish(token: parts[1], sets: sets), f.qualified {
+                await MainActor.run { self.invitePending = false }
+                await loadInvite()
+            }
+        }
+    }
+
     func refreshServerPro() {
         guard let t = SessionKeychain.token else { return }
         Task {
@@ -205,6 +276,7 @@ final class AppModel {
         Units.lbs = d.profile?.useLbs == true
         stage = store.stage()
         active = store.activeWorkout
+        inviteWatch()
         testPro = d.pro
         updateLiveActivity()
         if light { return }
@@ -388,12 +460,14 @@ final class AppModel {
         }
         UserDefaults.standard.removeObject(forKey: "serverProUntil")
         serverPro = false
+        resetInvite()
     }
     func acceptTerms() { store.acceptTerms(); refresh(); syncTerms() }
     func completeHealthCheck(clearanceAdvised: Bool) { store.completeHealthCheck(clearanceAdvised: clearanceAdvised); refresh() }
     func retakeHealthCheck() { store.resetHealthCheck(); refresh() }
 
     func deleteAllData() {
+        resetInvite()
         cancelRestNotification()
         Notifier.clear()
         PlatePrefs.clear()
@@ -573,6 +647,7 @@ final class AppModel {
 
     func finishWorkout() {
         let summary = active.flatMap(partnerSummary)
+        let finishing = active.map { ($0.id, $0.sets.filter(\.completed).count) }
         let started = active.map { Date(timeIntervalSince1970: Double($0.startedAt) / 1000) }
         // Who was in the live session with you (before leaving it below).
         var togetherWith: [String] = []
@@ -595,6 +670,7 @@ final class AppModel {
         }
         if celebration != nil, let started { HealthSync.saveWorkout(start: started, end: Date()) }
         if celebration != nil { Telemetry.shared.workoutFinished() }
+        if celebration != nil, let finishing { inviteWorkoutFinished(finishing.0, sets: finishing.1) }
         restEndsAt = nil
         cancelRestNotification()
         choices = SessionChoices()
