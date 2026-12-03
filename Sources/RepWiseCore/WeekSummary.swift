@@ -23,7 +23,7 @@ public enum MuscleGroup: String, CaseIterable, Sendable {
         case .back: return .back
         case .shoulders: return .shoulders
         case .biceps, .triceps: return .arms
-        case .quads, .hamstrings, .glutes: return .legs
+        case .quads, .hamstrings, .glutes, .calves: return .legs
         case .core: return .core
         }
     }

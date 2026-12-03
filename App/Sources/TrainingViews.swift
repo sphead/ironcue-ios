@@ -766,7 +766,8 @@ struct WorkoutDetailView: View {
                                 Button { editing = s } label: {
                                     HStack {
                                         Text("\(i + 1)").font(Typo.label).foregroundStyle(Brand.muted).frame(width: 24)
-                                        Text((s.weightKg > 0 ? "\(Units.w(s.weightKg)) × \(s.reps)" : "\(s.reps) reps") + (s.rir.map { tr("  ·  {0} left", $0) } ?? ""))
+                                        Text((model.exercise(s.exerciseId)?.timed == true ? tr("{0} s", s.reps)
+                                              : s.weightKg > 0 ? "\(Units.w(s.weightKg)) × \(s.reps)" : "\(s.reps) reps") + (s.rir.map { tr("  ·  {0} left", $0) } ?? ""))
                                             .font(Typo.number(20)).foregroundStyle(Brand.ink)
                                         Spacer()
                                         Text(tr("Edit")).font(Typo.label)
@@ -813,7 +814,7 @@ struct WorkoutDetailView: View {
             ProfileEditor().onAppear { afterSetUp = d }
         }
         .sheet(item: $editing) { s in
-            EditSetSheet(set: s, canDelete: (model.workout(workoutId)?.sets.count ?? 0) > 1,
+            EditSetSheet(set: s, timed: model.exercise(s.exerciseId)?.timed == true, canDelete: (model.workout(workoutId)?.sets.count ?? 0) > 1,
                          onSave: { model.editSet(workoutId: workoutId, $0) },
                          onDelete: { model.deleteSet(workoutId: workoutId, setId: s.id) })
         }
@@ -833,7 +834,7 @@ struct WorkoutDetailView: View {
             ExercisePicker(exercises: model.exercises, onPick: { ex in
                 model.moveSetToNewExercise(workoutId: workoutId, s, exerciseId: ex.id)
                 movingToNew = nil
-            }, onCreate: { movingToNew = nil })
+            }, onCreate: { movingToNew = nil }, equipment: model.profile?.equipment)
         }
         .alert(tr("Rename workout"), isPresented: $renaming) {
             TextField(tr("Name"), text: $newTitle)
@@ -860,6 +861,7 @@ struct DetailBlock: Identifiable {
 
 struct EditSetSheet: View {
     let set: WorkoutSet
+    var timed = false
     let canDelete: Bool
     let onSave: (WorkoutSet) -> Void
     let onDelete: () -> Void
@@ -872,9 +874,9 @@ struct EditSetSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField(tr("Weight ({0})", Units.label), text: $weight).keyboardType(.decimalPad)
-                TextField(tr("Reps"), text: $reps).keyboardType(.numberPad)
-                TextField(tr("Reps left (optional)"), text: $left).keyboardType(.numberPad)
+                if !timed { TextField(tr("Weight ({0})", Units.label), text: $weight).keyboardType(.decimalPad) }
+                TextField(timed ? tr("Seconds") : tr("Reps"), text: $reps).keyboardType(.numberPad)
+                if !timed { TextField(tr("Reps left (optional)"), text: $left).keyboardType(.numberPad) }
                 if let error { Text(error).foregroundStyle(Brand.down) }
                 if canDelete {
                     Button(tr("Delete this set"), role: .destructive) { onDelete(); dismiss() }
@@ -886,6 +888,16 @@ struct EditSetSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(tr("Save")) {
+                        if timed {
+                            guard let r = Int(reps), r > 0, r <= 3600 else { error = tr("Enter the time in seconds."); return }
+                            var s = set
+                            s.weightKg = 0
+                            s.reps = r
+                            s.rir = nil
+                            onSave(s)
+                            dismiss()
+                            return
+                        }
                         guard let w = Double(weight.replacingOccurrences(of: ",", with: ".")), w >= 0,
                               let r = Int(reps), r > 0, r <= 200 else {
                             error = tr("Enter a weight (0 for bodyweight) and at least 1 rep.")
@@ -975,7 +987,7 @@ struct RoutineEditor: View {
                 ExercisePicker(exercises: model.exercises, onPick: { ex in
                     routine.items.append(RoutineItem(exerciseId: ex.id))
                     picking = false
-                })
+                }, equipment: model.profile?.equipment)
             }
             .alert(tr("Delete this routine?"), isPresented: $confirmDelete) {
                 Button(tr("Cancel"), role: .cancel) {}

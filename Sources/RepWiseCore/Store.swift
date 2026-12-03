@@ -193,8 +193,13 @@ public final class RepWiseStore {
     private let catalog: [ExerciseInfo]
     /// Built-in exercises plus your own.
     /// Built-in names are shown in the phone's language; your own exercises keep the name you gave them.
+    /// Ids of the exercises logged in seconds (plank, side plank, farmer's walk).
+    public var timedIds: Set<Int64> { Set(catalog.filter(\.timed).map(\.id)) }
+
+    /// An exercise you created before a built-in one got the same name keeps your history; the built-in one is hidden.
     public var exercises: [ExerciseInfo] {
-        catalog.map { e in
+        let mine = Set(data.customExercises.map { $0.name.lowercased() })
+        return catalog.filter { !mine.contains($0.name.lowercased()) }.map { e in
             var t = e
             t.name = tr(e.name)
             return t
@@ -548,10 +553,11 @@ public final class RepWiseStore {
         let w = data.workouts[i]
         let names = Dictionary(exercises.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
         let logged = w.sets.map { LoggedSet(exerciseId: $0.exerciseId, workoutId: w.id, weightKg: $0.weightKg, reps: $0.reps, rir: $0.rir, startedAt: w.startedAt) }
-        let records = Records.detect(logged, before: before, names: names)
+        let records = Records.detect(logged, before: before, names: names, timed: timedIds)
         let lines = w.blocks.map { b -> String in
             let best = b.sets.max { ($0.weightKg, $0.reps) < ($1.weightKg, $1.reps) }!
-            let bt = best.weightKg > 0 ? "\(Units.w(best.weightKg)) × \(best.reps)" : "\(best.reps) reps"
+            let bt = timedIds.contains(best.exerciseId) ? tr("{0} s", best.reps)
+                : best.weightKg > 0 ? "\(Units.w(best.weightKg)) × \(best.reps)" : "\(best.reps) reps"
             return tr("{0} · {1} sets · {2}", names[b.sets[0].exerciseId] ?? tr("Exercise"), b.sets.count, bt)
         }
         let volume = w.sets.reduce(0) { $0 + $1.weightKg * Double($1.reps) }
@@ -644,7 +650,8 @@ public final class RepWiseStore {
         let clean = name.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         if clean.count < 3 { return tr("Give it a name of at least 3 letters.") }
         if clean.count > 40 { return tr("Keep the name under 40 characters.") }
-        if exercises.contains(where: { $0.name.lowercased() == clean.lowercased() }) { return tr("You already have an exercise called \"{0}\".", clean) }
+        if exercises.contains(where: { $0.name.lowercased() == clean.lowercased() })
+            || catalog.contains(where: { $0.name.lowercased() == clean.lowercased() }) { return tr("You already have an exercise called \"{0}\".", clean) }
         let inc: Double = equip == .dumbbell ? 2.0 : (equip == .bodyweight ? 2.5 : (compound ? 2.5 : 1.25))
         let id = 100_000 + newId()
         let meta = ExerciseCatalog.lookup(clean, muscle)

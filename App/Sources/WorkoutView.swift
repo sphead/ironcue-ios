@@ -135,7 +135,7 @@ private struct FocusWorkout: View {
         .environment(\.colorScheme, .dark)
         .sheet(isPresented: $showPicker) {
             ExercisePicker(exercises: model.exercises, onPick: { model.addExercise($0.id); showPicker = false },
-                           onCreate: { showPicker = false; showCustom = true })
+                           onCreate: { showPicker = false; showCustom = true }, equipment: model.profile?.equipment)
         }
         .sheet(item: $swapRef) { ref in
             SwapSheet(title: tr("Swap {0}", model.exercise(ref.exerciseId)?.name ?? tr("exercise")),
@@ -491,10 +491,14 @@ private struct FocusCard: View {
         self.onSwap = onSwap
         self.onLog = onLog
         self.onUndo = onUndo
-        _weight = State(initialValue: set.weightKg > 0 ? set.weightKg : (set.targetWeightKg ?? 0))
-        _reps = State(initialValue: set.reps > 0 ? set.reps : (set.targetReps ?? 8))
-        _left = State(initialValue: set.rir ?? set.targetRir)
+        let timed = exercise?.timed == true
+        _weight = State(initialValue: timed ? 0 : (set.weightKg > 0 ? set.weightKg : (set.targetWeightKg ?? 0)))
+        _reps = State(initialValue: set.reps > 0 ? set.reps : (set.targetReps ?? (timed ? 30 : 8)))
+        _left = State(initialValue: timed ? nil : (set.rir ?? set.targetRir))
     }
+
+    /// Holds and carries are logged in seconds (kept in the reps field) with no weight.
+    private var timed: Bool { exercise?.timed == true }
 
     private var step: Double { exercise.map(ProgressionEngine.stepOf) ?? 2.5 }
     private var perHand: Bool { exercise?.equipType == .dumbbell }
@@ -540,7 +544,15 @@ private struct FocusCard: View {
             }
             if !warmups.isEmpty { WarmupStrip(warmups: warmups).id(set.id) }
 
-            HStack(spacing: 10) {
+            if timed {
+                NumberStepper(
+                    label: tr("SECONDS"), value: "\(reps)",
+                    onMinus: { reps = max(0, reps - 5) },
+                    onPlus: { reps = min(3600, reps + 5) },
+                    onTapValue: { typing = .reps },
+                    minusLabel: tr("5 seconds less"), plusLabel: tr("5 seconds more")
+                )
+            } else { HStack(spacing: 10) {
                 NumberStepper(
                     label: bodyweight && weight == 0 ? "ADDED \(Units.label.uppercased())" : (perHand ? "\(Units.label.uppercased()) EACH" : Units.label.uppercased()),
                     value: bodyweight && weight == 0 ? "BW" : Units.num(weight),
@@ -556,9 +568,9 @@ private struct FocusCard: View {
                     onTapValue: { typing = .reps },
                     minusLabel: tr("Fewer reps"), plusLabel: tr("More reps")
                 )
-            }
+            } }
 
-            VStack(alignment: .leading, spacing: 6) {
+            if !timed { VStack(alignment: .leading, spacing: 6) {
                 Text(tr("How many more reps could you have done?")).font(Typo.body).foregroundStyle(Focus.text)
                 HStack(spacing: 6) {
                     ForEach(0..<4, id: \.self) { v in
@@ -580,13 +592,13 @@ private struct FocusCard: View {
                 if let t = set.targetRir {
                     Text(tr("Coach's target: stop with about {0} left.", t)).font(Typo.small).foregroundStyle(Focus.muted)
                 }
-            }
+            } }
 
             Button {
                 var s = set
-                s.weightKg = weight
-                s.reps = reps
-                s.rir = left
+                s.weightKg = timed ? 0 : weight
+                s.reps = timed ? min(max(reps, 0), 3600) : reps
+                s.rir = timed ? nil : left
                 s.completed = true
                 onLog(s)
             } label: {
@@ -613,7 +625,7 @@ private struct FocusCard: View {
         .background(Focus.card, in: RoundedRectangle(cornerRadius: 22))
         .sheet(item: $typing) { field in
             NumberEntry(
-                title: field == .weight ? tr("Weight ({0})", Units.label) : tr("Reps"),
+                title: field == .weight ? tr("Weight ({0})", Units.label) : (timed ? tr("Seconds") : tr("Reps")),
                 initial: field == .weight ? Units.num(weight) : "\(reps)",
                 decimal: field == .weight
             ) { text in
@@ -783,37 +795,101 @@ struct ExercisePicker: View {
     let exercises: [ExerciseInfo]
     let onPick: (ExerciseInfo) -> Void
     var onCreate: () -> Void = {}
+    /// Your setup from your profile; shows the "My gym" switch that hides equipment you don't have.
+    var equipment: Equipment? = nil
     @State private var query = ""
+    @State private var muscle: Muscle?
+    @State private var gear: Gear?
+    @State private var myGym = true
     @Environment(\.dismiss) private var dismiss
 
+    private var gym: Equipment? { myGym ? equipment : nil }
+
     private var filtered: [ExerciseInfo] {
-        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        return q.isEmpty ? exercises : exercises.filter {
-            $0.name.lowercased().contains(q) || $0.muscle.label.lowercased().contains(q)
-        }
+        ExerciseSearch.filter(exercises, query: query, muscle: muscle, gear: gear, myGym: gym)
+    }
+
+    /// Only the equipment chips that can match something (respecting "My gym").
+    private var gears: [Gear] {
+        let have = Set(exercises.map(\.gear))
+        return Gear.allCases.filter { have.contains($0) && (gym?.allowsGear($0) ?? true) }
     }
 
     var body: some View {
         NavigationStack {
             List {
-                Button(tr("+ Create your own exercise"), action: onCreate).font(Typo.label)
-                ForEach(filtered) { ex in
-                Button { onPick(ex) } label: {
-                    HStack(spacing: 12) {
-                        ExerciseThumb(name: ex.name)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(ex.name + (ex.id >= 100_000 ? " " + tr("(yours)") : "")).font(Typo.label).foregroundStyle(Brand.ink)
-                            Text("\(ex.muscle.label) · \(ex.equipType.label)").font(Typo.small).foregroundStyle(.secondary)
+                Section {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            PickerChip(label: tr("All muscles"), on: muscle == nil) { muscle = nil }
+                            ForEach(Muscle.allCases, id: \.self) { m in
+                                PickerChip(label: m.label, on: muscle == m) { muscle = muscle == m ? nil : m }
+                            }
+                        }
+                    }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            PickerChip(label: tr("All equipment"), on: gear == nil) { gear = nil }
+                            ForEach(gears, id: \.self) { g in
+                                PickerChip(label: g.label, on: gear == g) { gear = gear == g ? nil : g }
+                            }
+                        }
+                    }
+                    if let equipment, equipment != .fullGym {
+                        Toggle(isOn: $myGym) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(tr("My gym")).font(Typo.label)
+                                Text(tr("Only equipment you have: {0}", equipment.label.lowercased())).font(Typo.small).foregroundStyle(.secondary)
+                            }
+                        }
+                        .onChange(of: myGym) { _, on in
+                            if on, let g = gear, !equipment.allowsGear(g) { gear = nil }
+                        }
+                    }
+                    Button(tr("+ Create your own exercise"), action: onCreate).font(Typo.label)
+                }
+                Section {
+                    if filtered.isEmpty {
+                        Text(tr("No exercises match. Try fewer filters.")).font(Typo.body).foregroundStyle(.secondary)
+                    }
+                    ForEach(filtered) { ex in
+                        Button { onPick(ex) } label: {
+                            HStack(spacing: 12) {
+                                ExerciseThumb(name: ex.name)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(ex.name + (ex.id >= 100_000 ? " " + tr("(yours)") : "")).font(Typo.label).foregroundStyle(Brand.ink)
+                                    Text("\(ex.muscle.label) · \(ex.gear.label)").font(Typo.small).foregroundStyle(.secondary)
+                                }
+                            }
                         }
                     }
                 }
-                }
             }
             .searchable(text: $query, prompt: tr("Bench, squat, chest…"))
+            .onChange(of: query) { _, q in if q.count > 40 { query = String(q.prefix(40)) } }
             .navigationTitle(tr("Add an exercise"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } } }
         }
+    }
+}
+
+/// A filter chip for the exercise picker.
+struct PickerChip: View {
+    let label: String
+    let on: Bool
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Text(label)
+                .font(Typo.small)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 34)
+                .foregroundStyle(on ? Color.white : Brand.ink)
+                .background(on ? Brand.blue : Color.secondary.opacity(0.12), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 

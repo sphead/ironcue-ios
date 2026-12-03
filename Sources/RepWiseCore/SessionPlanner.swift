@@ -188,7 +188,7 @@ public enum SessionPlanner {
         _ ex: ExerciseInfo, _ all: [ExerciseInfo], _ equipment: Equipment, _ avoid: Set<Joint>, _ exclude: Set<Int64>
     ) -> [ExerciseInfo] {
         let ok = all.filter {
-            $0.id != ex.id && !exclude.contains($0.id) && equipment.allows($0.equipType) && !loadsAvoided($0, avoid)
+            $0.id != ex.id && !exclude.contains($0.id) && equipment.allows($0.equipType) && equipment.allowsGear($0.gear) && !loadsAvoided($0, avoid)
         }
         let same = ok.filter { $0.pattern == ex.pattern }
         let sameMuscle = ok.filter { $0.muscle == ex.muscle && $0.pattern != ex.pattern }

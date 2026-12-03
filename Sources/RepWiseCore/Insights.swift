@@ -52,7 +52,7 @@ public enum Streaks {
 
 // MARK: - Personal records
 
-public enum PrKind: Sendable { case estimatedMax, heaviest, mostReps }
+public enum PrKind: Sendable { case estimatedMax, heaviest, mostReps, longestHold }
 
 public struct PersonalRecord: Hashable, Sendable {
     public let exerciseId: Int64
@@ -66,13 +66,14 @@ public struct PersonalRecord: Hashable, Sendable {
         case .estimatedMax: return tr("{0}: new best estimated max {1} (was {2})", name, Units.w(value), Units.w(previous))
         case .heaviest: return tr("{0}: heaviest ever, {1} (was {2})", name, Units.w(value), Units.w(previous))
         case .mostReps: return tr("{0}: most reps ever, {1} (was {2})", name, Int(value), Int(previous))
+        case .longestHold: return tr("{0}: longest ever, {1} s (was {2} s)", name, Int(value), Int(previous))
         }
     }
 }
 
 public enum Records {
     /// PRs set in one workout compared with everything logged before it. First-time exercises don't count.
-    public static func detect(_ workout: [LoggedSet], before: [LoggedSet], names: [Int64: String]) -> [PersonalRecord] {
+    public static func detect(_ workout: [LoggedSet], before: [LoggedSet], names: [Int64: String], timed: Set<Int64> = []) -> [PersonalRecord] {
         var out: [PersonalRecord] = []
         var order: [Int64] = []
         for s in workout where !order.contains(s.exerciseId) { order.append(s.exerciseId) }
@@ -81,6 +82,14 @@ public enum Records {
             let prior = before.filter { $0.exerciseId == id }
             if prior.isEmpty { continue }
             let name = names[id] ?? tr("Exercise")
+            if timed.contains(id) {
+                // Holds and carries: the reps field holds seconds, and there's no weight.
+                let r = sets.map(\.reps).max() ?? 0
+                if let pr = prior.map(\.reps).max(), r > pr {
+                    out.append(PersonalRecord(exerciseId: id, name: name, kind: .longestHold, value: Double(r), previous: Double(pr)))
+                }
+                continue
+            }
             if sets.contains(where: { $0.weightKg > 0 }) {
                 let e = sets.map { ProgressionEngine.e1rm($0.weightKg, $0.reps, $0.rir) }.max()!
                 let pe = prior.map { ProgressionEngine.e1rm($0.weightKg, $0.reps, $0.rir) }.max()!
@@ -393,6 +402,7 @@ public enum CoachQA {
     }
 
     static func findMuscle(_ q: String) -> Muscle? {
+        if q.contains("calf") || q.contains("calves") || q.contains("mollet") || q.contains("gemelo") { return .calves }
         if q.contains("leg") || q.contains("jambe") || q.contains("pierna") || q.contains("quad") || q.contains("squat") { return .quads }
         if q.contains("hamstring") { return .hamstrings }
         if q.contains("glute") { return .glutes }

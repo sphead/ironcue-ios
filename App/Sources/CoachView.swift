@@ -320,6 +320,9 @@ struct PlanRow: View {
     private var setsSummary: String {
         let s = item.sets
         guard let f = s.first else { return "" }
+        if item.exercise.timed {
+            return s.allSatisfy({ $0.reps == f.reps }) ? tr("{0} sets of {1} s", s.count, f.reps) : tr("{0} sets", s.count)
+        }
         return s.allSatisfy({ $0.reps == f.reps }) ? tr("{0} sets of {1}", s.count, f.reps) : "\(s.count) sets"
     }
 
@@ -337,7 +340,7 @@ struct PlanRow: View {
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text(loadText(item.sets.first?.weightKg, perHand: item.exercise.equipType == .dumbbell))
+                        Text(item.exercise.timed ? tr("Timed") : loadText(item.sets.first?.weightKg, perHand: item.exercise.equipType == .dumbbell))
                             .font(Typo.headline).foregroundStyle(Brand.ink)
                         if let d = item.deltaKg, d != 0 {
                             Text("\(d > 0 ? "↑" : "↓") \(Units.w(abs(d)))")

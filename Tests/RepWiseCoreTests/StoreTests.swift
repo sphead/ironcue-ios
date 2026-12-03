@@ -228,9 +228,9 @@ final class StoreV2Tests: EngineTestCase {
     func testCustomExerciseIsAddedAndPersisted() {
         let s = onboarded()
         XCTAssertNotNil(s.addCustomExercise(name: "ab", muscle: .chest, equip: .cable, compound: false))
-        XCTAssertNil(s.addCustomExercise(name: "Landmine Press", muscle: .shoulders, equip: .barbell, compound: true))
-        XCTAssertNotNil(s.addCustomExercise(name: "landmine press", muscle: .shoulders, equip: .barbell, compound: true))
-        XCTAssertTrue(makeStore().exercises.contains { $0.name == "Landmine Press" })
+        XCTAssertNil(s.addCustomExercise(name: "Sled Push", muscle: .shoulders, equip: .barbell, compound: true))
+        XCTAssertNotNil(s.addCustomExercise(name: "sled push", muscle: .shoulders, equip: .barbell, compound: true))
+        XCTAssertTrue(makeStore().exercises.contains { $0.name == "Sled Push" })
     }
 
     func testEditAndDeletePastSets() {

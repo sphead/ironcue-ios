@@ -600,7 +600,8 @@ final class AppModel {
             let kgText = kg == kg.rounded() ? String(Int(kg)) : String(kg)
             let reps = d.map { $0.targetReps ?? $0.reps }.sorted()[d.count / 2]
             return ["name": canonicalName(b.sets[0].exerciseId) ?? "", "sets": d.count, "reps": min(max(reps, 1), 100),
-                    "best": best.weightKg > 0 ? "\(kgText) kg × \(best.reps)" : "\(best.reps) reps"]
+                    "best": store.timedIds.contains(best.exerciseId) ? "\(best.reps) s"
+                        : best.weightKg > 0 ? "\(kgText) kg × \(best.reps)" : "\(best.reps) reps"]
         }
         return ["startedAt": w.startedAt, "finishedAt": now, "title": w.title, "minutes": Int((now - w.startedAt) / 60_000),
                 "sets": done.count, "volumeKg": volume, "exercises": exercises, "records": [String]()]
@@ -767,7 +768,7 @@ final class AppModel {
         for e in exercises { infos[e.id] = e }
         var names: [Int64: String] = [:]
         for e in exercises { names[e.id] = e.name }
-        let records = Records.detect(logged, before: before, names: names)
+        let records = Records.detect(logged, before: before, names: names, timed: store.timedIds)
         let f = WorkoutSummary.compute(workout: logged, history: before, infos: infos, records: records.count)
         s["records"] = Array(records.prefix(10).map(\.text))
         s["muscles"] = f.muscleSets.map { ["key": $0.0.rawValue.lowercased(), "sets": $0.1] as [String: Any] }
@@ -797,7 +798,7 @@ final class AppModel {
         var records = 0
         for (wid, sets) in Dictionary(grouping: rows, by: \.workoutId) {
             let t = sets[0].startedAt
-            records += Records.detect(sets, before: all.filter { $0.startedAt < t && $0.workoutId != wid }, names: names).count
+            records += Records.detect(sets, before: all.filter { $0.startedAt < t && $0.workoutId != wid }, names: names, timed: store.timedIds).count
         }
         return ["workouts": Set(rows.map(\.workoutId)).count, "sets": rows.count, "records": records]
     }

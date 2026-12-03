@@ -85,6 +85,10 @@ public enum StartingWeights {
         .hinge: (.deadlift, 0.75),
         .kneeFlexion: (.deadlift, 0.30),
         .coreFlexion: (.deadlift, 0.30),
+        .calfRaise: (.squat, 0.60),
+        .shrug: (.deadlift, 0.55),
+        .adduction: (.squat, 0.30),
+        .frontRaise: (.bench, 0.12),
     ]
 
     /// First working weight in kg for `reps` with `rir` in reserve, or nil if no estimate applies.
