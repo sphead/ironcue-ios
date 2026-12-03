@@ -357,6 +357,9 @@ struct ProgramsView: View {
     @Environment(\.dismiss) private var dismiss
     var onStarted: (() -> Void)? = nil
     @State private var open: ProgramPick?
+    @State private var openGoal: ProgramGoal?
+    @AppStorage(BodyPrefs.key) private var bodyFigure = ""
+    private var woman: Bool { BodyPrefs.woman(stored: bodyFigure, profileSex: model.profile?.sex) }
     @State private var quiz = false
     @State private var confirmStop = false
     @State private var showPro = false
@@ -370,6 +373,21 @@ struct ProgramsView: View {
                     ProgramCoachCard(view: v) { open = ProgramPick(v.program, v.active.daysPerWeek) }
                     Button(tr("Stop program, let the coach pick each day")) { confirmStop = true }
                         .font(Typo.label).foregroundStyle(Brand.link)
+                }
+                Text(tr("What do you want from your training?")).font(Typo.title).foregroundStyle(Brand.ink).padding(.top, 4)
+                HStack(spacing: 8) {
+                    Text(tr("SHOW ME AS")).font(Typo.caps).foregroundStyle(Brand.muted)
+                    PillChip(label: tr("Woman"), selected: woman) { bodyFigure = "woman" }
+                    PillChip(label: tr("Man"), selected: !woman) { bodyFigure = "man" }
+                }
+                ForEach(BodyMap.goals) { g in
+                    if let first = ProgramCatalog.byId(g.programIds.first) {
+                        GoalCard(goal: g, program: first, woman: woman, active: g.programIds.contains(model.programView?.program.id ?? ""), pro: model.pro) {
+                            openGoal = g
+                            let v = model.programView
+                            open = ProgramPick(first, v?.program.id == first.id ? v!.active.daysPerWeek : first.dayOptions[0])
+                        }
+                    }
                 }
                 Button { quiz = true } label: {
                     VStack(alignment: .leading, spacing: 2) {
@@ -385,13 +403,6 @@ struct ProgramsView: View {
                 .buttonStyle(.plain)
                 Text(tr("Every program is our own. It sets the days, exercises, sets and reps; the coach suggests your weights and adapts them each session."))
                     .font(Typo.small).foregroundStyle(Brand.muted)
-                LazyVGrid(columns: columns, spacing: 10) {
-                    ForEach(ProgramCatalog.all) { p in
-                        ProgramThumb(program: p, active: model.programView?.program.id == p.id, pro: model.pro) {
-                            open = ProgramPick(p, p.dayOptions[0])
-                        }
-                    }
-                }
                 SafetyNote().padding(.top, 6)
             }
             .padding(16)
@@ -401,13 +412,18 @@ struct ProgramsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(isPresented: $showPro) { ProView() }
         .sheet(item: $open) { pick in
-            ProgramDetailSheet(pick: pick, onStarted: { open = nil; if let onStarted { onStarted() } else { dismiss() } }, onOpenPro: { open = nil; showPro = true })
+            ProgramDetailSheet(pick: pick,
+                               alternatives: (openGoal?.programIds ?? []).compactMap { ProgramCatalog.byId($0) }.count > 1
+                                   ? (openGoal?.programIds ?? []).compactMap { ProgramCatalog.byId($0) } : [],
+                               woman: woman,
+                               onStarted: { open = nil; if let onStarted { onStarted() } else { dismiss() } }, onOpenPro: { open = nil; showPro = true })
         }
         .sheet(isPresented: $quiz) {
             QuizSheet(experience: model.profile?.experience ?? .intermediate,
                       days: model.profile?.daysPerWeek ?? 3,
                       equipment: model.profile?.equipment ?? .fullGym) { pick in
                 quiz = false
+                openGoal = nil
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { open = pick }
             }
         }
@@ -424,22 +440,66 @@ struct ProgramDetailSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(PartnerModel.self) private var pm
     let pick: ProgramPick
+    /// Other programs for the same goal (switch between them here).
+    var alternatives: [TrainingProgram] = []
+    var woman = false
     let onStarted: () -> Void
     let onOpenPro: () -> Void
     @State private var days = 0
     @State private var confirmSwitch = false
+    @State private var other: TrainingProgram?
 
     var body: some View {
-        let p = pick.program
-        let c = artColors(p.art)
+        let p = other ?? pick.program
         let current = model.programView
         let isCurrent = current?.program.id == p.id
-        let chosen = days == 0 ? (isCurrent ? current!.active.daysPerWeek : pick.daysPerWeek) : days
+        let base = other == nil ? pick.daysPerWeek : p.dayOptions[0]
+        let chosen = days == 0 ? (isCurrent ? current!.active.daysPerWeek : base) : days
+        let levels = BodyMap.levels(p.id)
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                ProgramArtwork(art: p.art).padding(.horizontal, 40).padding(.vertical, 16)
-                    .frame(maxWidth: .infinity).background(c.bg, in: RoundedRectangle(cornerRadius: 18))
+                HStack(spacing: 8) {
+                    VStack(spacing: 4) {
+                        BodyFigure(levels: levels, back: false, woman: woman).frame(height: 222)
+                        Text(tr("FRONT")).font(Typo.caps).foregroundStyle(Brand.muted)
+                    }
+                    VStack(spacing: 4) {
+                        BodyFigure(levels: levels, back: true, woman: woman).frame(height: 222)
+                        Text(tr("BACK")).font(Typo.caps).foregroundStyle(Brand.muted)
+                    }
+                }
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity)
+                .background(Brand.card, in: RoundedRectangle(cornerRadius: 22))
+                if !alternatives.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(alternatives) { a in
+                                PillChip(label: a.name, selected: a.id == p.id) { other = a.id == pick.program.id ? nil : a; days = 0 }
+                            }
+                        }
+                    }
+                }
+                Text(tr("YOUR PLAN")).font(Typo.caps).foregroundStyle(Brand.blue)
                 Text(p.name).font(Typo.title).foregroundStyle(Brand.ink)
+                if let main = BodyMap.mainText(levels) {
+                    Text(tr("Works {0}", main.lowercased())).font(Typo.bodyBold).foregroundStyle(Brand.blue)
+                }
+                if let w = p.weeks, !isCurrent {
+                    let finish = Calendar.current.date(byAdding: .weekOfYear, value: w, to: Date()) ?? Date()
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text(tr("Start today")).font(Typo.label)
+                            Spacer()
+                            Text(tr("Finish line: {0}", finish.formatted(Date.FormatStyle().day().month(.wide).locale(Locale(identifier: I18n.lang))))).font(Typo.label)
+                        }
+                        ProgressView(value: 0.03).tint(Brand.blue)
+                        Text(tr("Miss a day and the plan moves with you.")).font(Typo.small).foregroundStyle(Brand.muted)
+                    }
+                    .padding(14)
+                    .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+                }
                 Text(p.blurb).font(Typo.body).foregroundStyle(Brand.muted)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
@@ -507,7 +567,7 @@ struct ProgramDetailSheet: View {
                 } else if current != nil {
                     PrimaryButton(title: tr("Switch to this program")) { confirmSwitch = true }
                 } else {
-                    PrimaryButton(title: tr("Start program")) { start(p, chosen) }
+                    PrimaryButton(title: tr("Start my plan")) { start(p, chosen) }
                 }
                 if let crew = pm.crew, crew.members.count >= 2, canFollow || crew.ownerPro, !(isCurrent && current?.active.together == true) {
                     SecondaryButton(title: tr("Follow together with {0}", crew.othersLabel(pm.myId))) {
@@ -651,5 +711,43 @@ struct QuizSheet: View {
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(selected ? Brand.blue : Brand.line))
         }
         .buttonStyle(.plain)
+    }
+}
+
+
+/// One goal: the body it works, in plain words, and the program behind it.
+struct GoalCard: View {
+    let goal: ProgramGoal
+    let program: TrainingProgram
+    let woman: Bool
+    let active: Bool
+    let pro: Bool
+    let action: () -> Void
+
+    var body: some View {
+        let levels = BodyMap.levels(program.id)
+        Button(action: action) {
+            HStack(spacing: 8) {
+                BodyFigure(levels: levels, back: BodyMap.backFirst(levels), woman: woman).frame(width: 62, height: 120)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(goal.title).font(Typo.headline).foregroundStyle(Brand.ink).multilineTextAlignment(.leading)
+                    Text(BodyMap.mainText(levels).map { tr("Works {0}", $0.lowercased()) } ?? tr("Works your whole body"))
+                        .font(Typo.label).foregroundStyle(Brand.blue)
+                    Text(program.name + " · " + program.schedule).font(Typo.small).foregroundStyle(Brand.muted).multilineTextAlignment(.leading)
+                    if let badge = active ? tr("Active") : (program.free ? tr("Free") : (pro ? nil : tr("Pro"))) {
+                        Text(badge).font(Typo.small).foregroundStyle(Brand.blueInk)
+                            .padding(.horizontal, 9).padding(.vertical, 4)
+                            .background(Brand.blueSoft, in: RoundedRectangle(cornerRadius: 8))
+                    }
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").foregroundStyle(Brand.muted)
+            }
+            .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 8)
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(active ? Brand.blue : Brand.line, lineWidth: active ? 2 : 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
     }
 }

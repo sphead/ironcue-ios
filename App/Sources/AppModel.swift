@@ -281,6 +281,7 @@ final class AppModel {
         updateLiveActivity()
         if light { return }
         history = store.historyItems()
+        recordHistory = RecordHistory.compute(completedSets, names: Dictionary(store.exercises.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a }), timed: store.timedIds)
         stats = store.stats()
         testPro = d.pro
         blockStatus = store.blockStatus
@@ -771,6 +772,8 @@ final class AppModel {
     private(set) var routines: [Routine] = []
     /// Every completed set (for Pro advanced charts).
     private(set) var completedSets: [LoggedSet] = []
+    /// Every record you've set, newest first (Progress → Records).
+    private(set) var recordHistory: [DatedRecord] = []
     /// nil on success, otherwise a message for the user.
     func saveRoutine(_ r: Routine) -> String? {
         if r.id == 0 && !Routine.canCreate(count: routines.count, pro: pro) {

@@ -102,74 +102,38 @@ struct CommunityTab: View {
     var openPrograms: () -> Void = {}
     @Environment(AppModel.self) private var model
     @Environment(PartnerModel.self) private var partner
-    @State private var section: CommunitySection = .feed
+    @State private var path: [CommunitySection] = []
     @State private var search = false
     @State private var editProfile = false
     @State private var openUser: String?
     @State private var inbox = false
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 10) {
-                    if model.account != nil {
-                        Button { search = true } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "magnifyingglass")
-                                Text(tr("Search people and routines"))
-                                Spacer()
-                            }
-                            .foregroundStyle(Brand.muted).padding(.horizontal, 12).frame(minHeight: 44)
-                            .background(Brand.card, in: RoundedRectangle(cornerRadius: 12))
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.line))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    Picker("", selection: $section) {
-                        ForEach(CommunitySection.allCases) { Text($0.label).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
+        NavigationStack(path: $path) {
+            Group {
+                if model.account != nil {
+                    CommunityHome(open: { path.append($0) }, openUser: { openUser = $0 }, editProfile: { editProfile = true }, search: { search = true })
+                } else {
+                    SignedOutCard()
                 }
-                .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 4)
-                Group {
-                    switch section {
-                    case .crew:
-                        TogetherView(goToWorkout: goToWorkout, openPro: openPro, embedded: true)
-                    case .feed where model.account != nil:
-                        FeedSection(openUser: { openUser = $0 }, setUp: { editProfile = true }, openSearch: { search = true }, goToWorkout: goToWorkout)
-                    case .boards where model.account != nil:
-                        BoardsSection(openUser: { openUser = $0 }, openSettings: { editProfile = true })
-                    case .challenges where model.account != nil:
-                        ChallengesSection()
-                    default:
-                        SignedOutCard()
-                    }
-                }
-                .frame(maxHeight: .infinity, alignment: .top)
             }
             .background(Brand.page)
             .navigationTitle(tr("Community"))
             .navigationBarTitleDisplayMode(.large)
-            .toolbar {
-                if model.account != nil {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button { inbox = true } label: {
-                            Image(systemName: model.activityUnseen > 0 ? "bell.badge.fill" : "bell")
-                                .symbolRenderingMode(.multicolor)
-                                .frame(width: 44, height: 44)
-                        }
-                        .accessibilityLabel(model.activityUnseen > 0 ? tr("Activity, {0} new", model.activityUnseen) : tr("Activity"))
-                    }
-                    ToolbarItem(placement: .primaryAction) {
-                        Button { editProfile = true } label: {
-                            Text(String((model.socialProfile?.displayName ?? model.account?.name ?? "?").prefix(1)).uppercased())
-                                .font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
-                                .frame(width: 34, height: 34).background(Brand.blue, in: Circle())
-                        }
-                        .accessibilityLabel(tr("Your profile"))
+            .toolbar { toolbarItems }
+            .navigationDestination(for: CommunitySection.self) { sct in
+                Group {
+                    switch sct {
+                    case .crew: TogetherView(goToWorkout: goToWorkout, openPro: openPro, embedded: true)
+                    case .feed: FeedSection(openUser: { openUser = $0 }, setUp: { editProfile = true }, openSearch: { search = true }, goToWorkout: goToWorkout)
+                    case .boards: BoardsSection(openUser: { openUser = $0 }, openSettings: { editProfile = true })
+                    case .challenges: ChallengesSection()
                     }
                 }
-                ToolbarItem(placement: .primaryAction) { AccountButton() }
+                .background(Brand.page)
+                .navigationTitle(sct.label)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { toolbarItems }
             }
             .task(id: model.account != nil) {
                 guard model.account != nil else { return }
@@ -180,7 +144,7 @@ struct CommunityTab: View {
             }
             .onChange(of: model.openCommunityRequest) { _, _ in if model.account != nil { inbox = true } }
             .sheet(isPresented: $inbox) {
-                ActivityInboxView(openUser: { u in inbox = false; openUser = u }, openChallenges: { inbox = false; section = .challenges })
+                ActivityInboxView(openUser: { u in inbox = false; openUser = u }, openChallenges: { inbox = false; path = [.challenges] })
             }
             .sheet(isPresented: $search) {
                 SearchSheet(openUser: { u in search = false; openUser = u }, openPrograms: { search = false; openPrograms() })
@@ -190,8 +154,175 @@ struct CommunityTab: View {
                 UserPageView(username: u.id, openPrograms: { openUser = nil; openPrograms() }, goToWorkout: { openUser = nil; goToWorkout() })
             }
         }
-        .onChange(of: partner.pendingCode) { _, c in if c != nil { section = .crew } }
-        .onAppear { if partner.pendingCode != nil { section = .crew } }
+        .onChange(of: partner.pendingCode) { _, c in if c != nil { path = [.crew] } }
+        .onAppear { if partner.pendingCode != nil { path = [.crew] } }
+    }
+
+    @ToolbarContentBuilder
+    private var toolbarItems: some ToolbarContent {
+        if model.account != nil {
+            ToolbarItem(placement: .primaryAction) {
+                Button { search = true } label: { Image(systemName: "magnifyingglass").frame(width: 44, height: 44) }
+                    .accessibilityLabel(tr("Search people and routines"))
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button { inbox = true } label: {
+                    Image(systemName: model.activityUnseen > 0 ? "bell.badge.fill" : "bell")
+                        .symbolRenderingMode(.multicolor)
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel(model.activityUnseen > 0 ? tr("Activity, {0} new", model.activityUnseen) : tr("Activity"))
+            }
+        }
+        ToolbarItem(placement: .primaryAction) { AccountButton() }
+    }
+}
+
+/// Community home: your profile, four doors (crew, challenge, boards, people), this week's tip and the latest posts.
+private struct CommunityHome: View {
+    @Environment(AppModel.self) private var model
+    @Environment(PartnerModel.self) private var partner
+    let open: (CommunitySection) -> Void
+    let openUser: (String) -> Void
+    let editProfile: () -> Void
+    let search: () -> Void
+    @State private var posts: [SocialAPI.Post] = []
+    @State private var loading = true
+    @State private var reload = 0
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 12) {
+                me
+                if model.socialProfile?.official == true { OfficialToolsCard(onPosted: { reload += 1 }) }
+                tiles
+                if let t = posts.first(where: { $0.kind == "tip" && $0.official }) { tipCard(t) }
+                HStack {
+                    Text(tr("LATEST FROM PEOPLE YOU FOLLOW")).font(Typo.caps).foregroundStyle(Brand.muted)
+                    Spacer()
+                    Button(tr("See all")) { open(.feed) }.font(Typo.label).frame(minHeight: 44)
+                }
+                let latest = Array(posts.filter { $0.kind == "workout" }.prefix(3))
+                if loading && posts.isEmpty {
+                    ProgressView().frame(maxWidth: .infinity)
+                } else if latest.isEmpty {
+                    Text(tr("Follow people from Discover to see their workouts here.")).font(Typo.small).foregroundStyle(Brand.muted)
+                } else {
+                    ForEach(latest) { p in
+                        Button { openUser(p.username) } label: {
+                            HStack(spacing: 10) {
+                                Avatar(name: p.displayName, size: 36)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    NameLine(name: p.displayName, official: p.official)
+                                    Text(storyLine(p)).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(2).multilineTextAlignment(.leading)
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .frame(minHeight: 56)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 24)
+        }
+        .refreshable { reload += 1 }
+        .task(id: reload) {
+            loading = true
+            if case .ok(let list) = await SocialAPI.feed(discover: false) { posts = list } else { posts = [] }
+            loading = false
+        }
+    }
+
+    @ViewBuilder private var me: some View {
+        if let p = model.socialProfile, p.isPublic {
+            HStack(spacing: 12) {
+                Button { openUser(p.username) } label: {
+                    HStack(spacing: 12) {
+                        Avatar(name: p.displayName, size: 52)
+                        VStack(alignment: .leading, spacing: 2) {
+                            NameLine(name: p.displayName, official: p.official, font: Typo.headline)
+                            Text("@\(p.username)").font(Typo.small).foregroundStyle(Brand.muted)
+                            Text(tr("My profile")).font(Typo.label).foregroundStyle(Brand.blue)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                Button(action: editProfile) { Image(systemName: "pencil").foregroundStyle(Brand.muted).frame(width: 44, height: 44) }
+                    .accessibilityLabel(tr("Edit profile"))
+            }
+            .padding(14)
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(tr("Share your workouts with the community")).font(Typo.bodyBold).foregroundStyle(Brand.blueInk)
+                Text(tr("Pick a username to post workouts and follow people. Your profile stays off until you turn it on, and you choose every post."))
+                    .font(Typo.small).foregroundStyle(Brand.blueInk)
+                Button(tr("Set up my profile"), action: editProfile).buttonStyle(.borderedProminent).frame(minHeight: 44)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Brand.blueSoft, in: RoundedRectangle(cornerRadius: 16))
+        }
+    }
+
+    private var tiles: some View {
+        let crew = partner.crew
+        let main = model.communityChallenges?.list.first { $0.kind == "workouts" } ?? model.communityChallenges?.list.first
+        let local = model.monthProgress()
+        let crewTitle: String = partner.liveAvailable != nil ? tr("Training now")
+            : crew.map { $0.members.count == 1 ? tr("Just you so far") : tr("{0} members", $0.members.count) } ?? tr("Train together")
+        let crewSub: String? = partner.liveAvailable != nil ? tr("Tap to join live") : (crew == nil ? tr("Up to 6 people") : nil)
+        let chTitle = main.map { c in c.joined ? "\(min(local[c.kind] ?? c.progress, c.target)) / \(c.target)" : challengeTitle(c.kind, c.target) } ?? tr("This month")
+        let chSub = main.map { c in c.joined ? challengeTitle(c.kind, c.target) : tr("Not joined yet") }
+        return VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                homeTile(tr("Crew"), crewTitle, crewSub, blue: true) { open(.crew) }
+                homeTile(tr("Challenge"), chTitle, chSub) { open(.challenges) }
+            }
+            HStack(spacing: 10) {
+                homeTile(tr("Boards"), tr("Most consistent"), tr("Biggest improvers")) { open(.boards) }
+                homeTile(tr("Find people"), tr("Same program, same gym"), nil, action: search)
+            }
+        }
+    }
+
+    private func homeTile(_ label: String, _ title: String, _ sub: String?, blue: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(label.uppercased()).font(Typo.caps).foregroundStyle(blue ? Brand.blueInk : Brand.muted)
+                Spacer(minLength: 0)
+                Text(title).font(Typo.headline).foregroundStyle(blue ? Brand.blueInk : Brand.ink).lineLimit(2).multilineTextAlignment(.leading)
+                if let sub { Text(sub).font(Typo.small).foregroundStyle(blue ? Brand.blueInk : Brand.muted).lineLimit(2) }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, minHeight: 112, alignment: .leading)
+            .background(blue ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(blue ? Brand.blueBorder : Brand.line))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func tipCard(_ t: SocialAPI.Post) -> some View {
+        Button { openUser(t.username) } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    OfficialBadge()
+                    Text(tr("TIP OF THE WEEK")).font(Typo.caps).foregroundStyle(Brand.blue)
+                }
+                Text(t.tip.flatMap { OfficialTips.text($0) } ?? tr("Update Ironcue to see this tip.")).font(Typo.bodyBold).foregroundStyle(Brand.ink).multilineTextAlignment(.leading)
+                Text(OfficialTips.disclaimer).font(Typo.small).foregroundStyle(Brand.muted).multilineTextAlignment(.leading)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+        }
+        .buttonStyle(.plain)
     }
 }
 

@@ -184,11 +184,14 @@ enum ProgressTab: CaseIterable {
 
 struct StatsView: View {
     @Environment(AppModel.self) private var model
+    /// One section on its own (the Progress home's detail screens), without the tab row.
+    var only: ProgressTab? = nil
     @State private var selected: Int64?
+    @State private var range = 1
     @State private var showPro = false
     @SceneStorage("progressTab") private var tabIndex = 0
     private var tab: ProgressTab {
-        get { ProgressTab.allCases[min(max(tabIndex, 0), ProgressTab.allCases.count - 1)] }
+        get { only ?? ProgressTab.allCases[min(max(tabIndex, 0), ProgressTab.allCases.count - 1)] }
         nonmutating set { tabIndex = ProgressTab.allCases.firstIndex(of: newValue) ?? 0 }
     }
 
@@ -197,7 +200,7 @@ struct StatsView: View {
         Group {
             VStack(spacing: 0) {
                 // Five short tabs instead of one long page.
-                ScrollView(.horizontal, showsIndicators: false) {
+                if only == nil { ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(Array(ProgressTab.allCases.enumerated()), id: \.offset) { _, t in
                             Button { tab = t } label: {
@@ -212,7 +215,7 @@ struct StatsView: View {
                         }
                     }
                     .padding(.horizontal, 16).padding(.vertical, 8)
-                }
+                } }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         switch tab {
@@ -238,8 +241,9 @@ struct StatsView: View {
                                            blurb: tr("Heaviest weight, most reps and volume for each lift, rep maxes, weekly sets per muscle and your training calendar.")) { showPro = true }
                             }
                         case .muscles:
-                            MuscleBalanceCard { showPro = true }
                             muscles(s)
+                            if let r = s.review { review(r) }
+                            MuscleBalanceCard { showPro = true }
                         case .body:
                             BodyCard()
                         case .goals:
@@ -312,11 +316,15 @@ struct StatsView: View {
                 Text(tr("Log a weighted exercise to see your strength trend.")).font(Typo.small).foregroundStyle(Brand.muted)
             } else {
                 let id = selected.flatMap { sel in s.tracked.first { $0.id == sel }?.id } ?? s.tracked[0].id
-                Picker(tr("Exercise"), selection: Binding(get: { id }, set: { selected = $0 })) {
-                    ForEach(s.tracked) { Text($0.name).tag($0.id) }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(s.tracked) { ex in PillChip(label: ex.name, selected: ex.id == id) { selected = ex.id } }
+                    }
                 }
-                .pickerStyle(.menu)
-                let pts = s.e1rmSeries[id] ?? []
+                let all = s.e1rmSeries[id] ?? []
+                let cutoff: Int64? = [4, 12, nil][range].map { Int64(Date().timeIntervalSince1970 * 1000) - Int64($0) * 7 * 86_400_000 }
+                let filtered = cutoff.map { c in all.filter { $0.timestamp >= c } } ?? all
+                let pts = filtered.count < 2 && all.count >= 2 ? Array(all.suffix(2)) : filtered
                 if pts.count < 2 {
                     Text(tr("Log one more session of this exercise to see a trend.")).font(Typo.small).foregroundStyle(Brand.muted)
                 } else {
@@ -331,8 +339,13 @@ struct StatsView: View {
                     .chartYScale(domain: .automatic(includesZero: false))
                     .chartYAxisLabel(Units.label)
                     .frame(height: 180)
-                    let latest = pts.last!.value
-                    let best = pts.map(\.value).max()!
+                    HStack(spacing: 8) {
+                        ForEach(Array([tr("4 weeks"), tr("12 weeks"), tr("All")].enumerated()), id: \.offset) { i, l in
+                            PillChip(label: l, selected: range == i) { range = i }
+                        }
+                    }
+                    let latest = all.last!.value
+                    let best = all.map(\.value).max()!
                     Text(tr("Latest {0} · Best {1}", Units.w(latest), Units.w(best))).font(Typo.small).foregroundStyle(Brand.muted)
                 }
                 if let f = s.forecasts[id] {
@@ -368,7 +381,7 @@ struct StatsView: View {
                     GeometryReader { g in
                         ZStack(alignment: .leading) {
                             Capsule().fill(Brand.divider)
-                            Capsule().fill(count >= s.weeklyTarget ? Brand.up : Brand.blue)
+                            Capsule().fill(Double(count) < Double(s.weeklyTarget) * 0.5 ? Brand.behind : (count >= s.weeklyTarget ? Brand.up : Brand.blue))
                                 .frame(width: g.size.width * min(1, Double(count) / Double(max(s.weeklyTarget, 1))))
                         }
                     }
@@ -766,5 +779,24 @@ struct BackupRows: View {
             return tr("Backed up {0}", when)
         }
         return tr("Your workouts will be backed up to your account.")
+    }
+}
+
+
+/// A choice chip that's at least 44 pt tall.
+struct PillChip: View {
+    let label: String
+    let selected: Bool
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Text(label).font(Typo.label).lineLimit(1)
+                .foregroundStyle(selected ? Brand.page : Brand.muted)
+                .padding(.horizontal, 14).frame(minHeight: 44)
+                .background(selected ? Brand.ink : .clear, in: Capsule())
+                .overlay(Capsule().stroke(selected ? .clear : Brand.line))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
