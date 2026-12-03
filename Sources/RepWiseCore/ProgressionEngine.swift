@@ -628,6 +628,14 @@ public enum ProgressionEngine {
 
     public static func stepOf(_ ex: ExerciseInfo) -> Double { Units.stepKg(ex.equipType, ex.incrementKg) }
 
+    /// "Too heavy today": about 5% lighter, at least one step, landing on a loadable step, never below one step.
+    public static func lighterToday(_ current: Double, _ step: Double) -> Double {
+        if step <= 0 || current <= step { return current }
+        let target = (current * 0.95 / step).rounded(.down) * step
+        let next = target >= current ? current - step : min(target, current - step)
+        return max(step, next)
+    }
+
     /// Kotlin's kotlin.math.round rounds halves to even; match it exactly.
     public static func roundTo(_ value: Double, _ step: Double) -> Double {
         step <= 0 ? value : max(0, (value / step).rounded(.toNearestOrEven) * step)

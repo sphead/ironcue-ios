@@ -5,7 +5,17 @@ import RepWiseCore
 struct UndoBar: Identifiable {
     let message: String
     let undo: () -> Void
+    var showUndo = true
     let id = UUID()
+}
+
+/// "Too heavy today": lowers the rest of today's sets for this exercise; the coach learns from it. Undo puts them back.
+@MainActor func tooHeavyBar(_ model: AppModel, order: Int, name: String) -> UndoBar {
+    guard let r = model.tooHeavyToday(order: order) else {
+        return UndoBar(message: tr("Already at the lightest step for {0}.", name), undo: {}, showUndo: false)
+    }
+    return UndoBar(message: tr("{0}: {1} for the rest of today. I'll remember this.", name, Units.w(r.weightKg)),
+                   undo: { model.undoTooHeavy(r) })
 }
 
 private func effortLabel(_ rir: Int?) -> String {
@@ -163,15 +173,23 @@ struct ChecklistBody: View {
                 }
                 .accessibilityLabel(tr("More for {0}", name))
             }
+            let canLighten = ex?.timed != true && sets.contains { !$0.completed && (($0.targetWeightKg ?? 0) > 0 || $0.weightKg > 0) }
             if let note = workout.notes[first.exerciseId] {
                 if whyFor == first.order {
                     Text(plainLanguage(note)).font(Typo.small).foregroundStyle(Focus.muted)
                 }
-                Button(whyFor == first.order ? tr("Hide why") : tr("Why this weight?")) {
-                    whyFor = whyFor == first.order ? nil : first.order
-                }
-                .font(Typo.small).foregroundStyle(Focus.accent)
             }
+            HStack(spacing: 18) {
+                if workout.notes[first.exerciseId] != nil {
+                    Button(whyFor == first.order ? tr("Hide why") : tr("Why this weight?")) {
+                        whyFor = whyFor == first.order ? nil : first.order
+                    }
+                }
+                if canLighten {
+                    Button(tr("Too heavy today")) { onBar(tooHeavyBar(model, order: first.order, name: name)) }
+                }
+            }
+            .font(Typo.small).foregroundStyle(Focus.accent)
             if !warmups.isEmpty {
                 Text(tr("Warm-up: {0}", warmups.map { "\(Units.num($0.weightKg))×\($0.reps)" }.joined(separator: ", ")))
                     .font(Typo.small).foregroundStyle(Focus.muted)

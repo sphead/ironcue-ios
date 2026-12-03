@@ -104,4 +104,83 @@ final class LibraryTests: XCTestCase {
         }
         I18n.setLanguage("en")
     }
+
+    func testTooHeavyTodayIsAboutFivePercentAndAtLeastOneStep() {
+        XCTAssertEqual(ProgressionEngine.lighterToday(100, 2.5), 95)
+        XCTAssertEqual(ProgressionEngine.lighterToday(20, 2.5), 17.5)
+        XCTAssertEqual(ProgressionEngine.lighterToday(12, 2), 10)
+        XCTAssertEqual(ProgressionEngine.lighterToday(2.5, 2.5), 2.5)
+        XCTAssertEqual(ProgressionEngine.lighterToday(5, 2.5), 2.5)
+    }
+
+    func testMachineBusyOffersThreeBestMatches() {
+        let hack = library.first { $0.name == "Hack Squat" }!
+        let legPress = library.first { $0.name == "Leg Press" }!
+        let options = SessionPlanner.swapOptions(hack, library, .fullGym, [], [])
+        let none = SessionPlanner.bestSwaps(hack, options, timesDone: [:])
+        XCTAssertEqual(none.count, 3)
+        XCTAssertTrue(none.allSatisfy { $0.pattern == hack.pattern && $0.muscle == hack.muscle })
+        XCTAssertEqual(SessionPlanner.bestSwaps(hack, options, timesDone: [legPress.id: 5]).first?.id, legPress.id)
+    }
+
+    // MARK: streak protection (same cases as LibraryTest.kt)
+
+    private let utc: (Int64) -> Int64 = { _ in 0 }
+    private var mon: Int64 { 4 * day }
+    private func weeks(_ w: Int...) -> [Int64] { w.flatMap { k in [mon + Int64(k) * 7 * day, mon + Int64(k) * 7 * day + day] } }
+
+    func testOneMissedWeekPerMonthKeepsTheStreak() {
+        let s = Streaks.compute(weeks(0, 1, 3, 4), target: 2, now: mon + 5 * 7 * day + 3_600_000, offsetMs: utc)
+        XCTAssertEqual(s.weeks, 4)
+        XCTAssertEqual(s.restWeeks, [2 + Streaks.weekIndex(mon, offsetMs: utc)])
+        XCTAssertFalse(s.restWeekLastWeek)
+        let told = Streaks.compute(weeks(0, 1), target: 2, now: mon + 3 * 7 * day + 3_600_000, offsetMs: utc)
+        XCTAssertEqual(told.weeks, 2)
+        XCTAssertTrue(told.restWeekLastWeek)
+    }
+
+    func testTwoMissedWeeksInARowBreakIt() {
+        let s = Streaks.compute(weeks(0, 1), target: 2, now: mon + 4 * 7 * day + 3_600_000, offsetMs: utc)
+        XCTAssertEqual(s.weeks, 0)
+        XCTAssertEqual(s.best, 2)
+    }
+
+    func testSecondMissedWeekInTheSameMonthBreaksIt() {
+        XCTAssertEqual(Streaks.compute(weeks(0, 2, 4), target: 2, now: mon + 4 * 7 * day + 3_600_000, offsetMs: utc).weeks, 1)
+    }
+
+    func testNoRestWeekBeforeTheStreakStarts() {
+        let s = Streaks.compute(weeks(1, 2), target: 2, now: mon + 3 * 7 * day, offsetMs: utc)
+        XCTAssertEqual(s.weeks, 2)
+        XCTAssertTrue(s.restWeeks.isEmpty)
+    }
+
+    func testWeekPlanLines() {
+        let balance = MuscleBalance(slices: [], total: 0, lagging: nil)
+        let streak = Streak(weeks: 3, best: 3, thisWeek: 0, target: 3, restWeeks: [10], restWeekLastWeek: true)
+        let p = WeekPlanner.compute(week: 11, daysPerWeek: 3, balance: balance, block: BlockStatus(week: 5, weeks: 6, phase: .lighter),
+                                    programName: nil, program: nil, streak: streak)
+        XCTAssertEqual(p.lines.count, 4)
+        XCTAssertTrue(p.lines[0].hasPrefix("3 workouts"))
+        XCTAssertTrue(p.lines.contains { $0.hasPrefix("Lighter week") })
+        XCTAssertTrue(p.lines.last!.contains("streak is safe"))
+    }
+
+    func testTooHeavyTodayLowersTheRestAndUndoes() {
+        let store = RepWiseStore(fileURL: nil)
+        store.data.profile = Profile(goal: .hypertrophy, experience: .intermediate, daysPerWeek: 3, equipment: .fullGym, bodyweightKg: 80, sessionMinutes: 60)
+        _ = store.startEmpty()
+        let bench = library.first { $0.name == "Barbell Bench Press" }!
+        store.addExercise(bench.id)
+        guard let w = store.activeWorkout, let first = w.sets.first else { return XCTFail("no workout") }
+        // Give the sets a weight to lower.
+        for s in w.sets { var t = s; t.weightKg = 100; t.targetWeightKg = 100; store.updateSet(t) }
+        let r = store.tooHeavyToday(order: first.order)
+        XCTAssertEqual(r?.weightKg, 95)
+        XCTAssertTrue(store.activeWorkout!.sets.allSatisfy { $0.weightKg == 95 })
+        XCTAssertEqual(store.data.feedback.filter { $0.kind == .tooHeavy }.count, 1)
+        store.undoTooHeavy(r!)
+        XCTAssertTrue(store.activeWorkout!.sets.allSatisfy { $0.weightKg == 100 })
+        XCTAssertTrue(store.data.feedback.isEmpty)
+    }
 }

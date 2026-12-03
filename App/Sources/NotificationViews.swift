@@ -52,7 +52,7 @@ struct NotificationSettingsRows: View {
 
     var body: some View {
         Group {
-            if !permitted && (s.reminders || s.weeklyRecap || s.comeback || s.restDone) {
+            if !permitted && (s.reminders || s.weeklyRecap || s.comeback || s.restDone || s.weekPlan) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(tr("Notifications are turned off for Ironcue on this phone.")).font(Typo.small).foregroundStyle(Brand.down)
                     Button(tr("Open phone settings")) {
@@ -83,6 +83,7 @@ struct NotificationSettingsRows: View {
                 DatePicker(tr("Time"), selection: timeBinding, displayedComponents: .hourAndMinute)
             }
             toggle(tr("Weekly recap"), tr("Sunday evening: workouts, sets and how your week went"), \.weeklyRecap)
+            toggle(tr("Monday plan"), tr("Monday morning: your workouts for the week, and your streak"), \.weekPlan)
             toggle(tr("Check in after a break"), tr("If you haven't trained for {0} days", Notifier.comebackDays), \.comeback)
             toggle(tr("Rest timer alert"), tr("When your rest ends and Ironcue is in the background"), \.restDone)
             VStack(alignment: .leading, spacing: 2) {

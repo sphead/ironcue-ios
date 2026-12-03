@@ -118,7 +118,7 @@ private struct FocusWorkout: View {
                 HStack {
                     Text(b.message).font(Typo.label).foregroundStyle(Focus.text).lineLimit(2)
                     Spacer()
-                    Button(tr("Undo")) { b.undo(); bar = nil }
+                    Button(b.showUndo ? tr("Undo") : tr("OK")) { if b.showUndo { b.undo() }; bar = nil }
                         .font(Typo.label).foregroundStyle(Focus.accent).frame(minHeight: 44)
                 }
                 .padding(.horizontal, 16)
@@ -254,10 +254,14 @@ private struct FocusWorkout: View {
                 onUndo: { model.undoSet(f) },
                 warmups: warmupsFor(f, block: block),
                 onHowTo: { if let n = model.exercise(f.exerciseId)?.name { howTo = HowToName(name: n) } },
-                onPlates: { platesFor = PlateWeight(kg: $0) }
+                onPlates: { platesFor = PlateWeight(kg: $0) },
+                onTooHeavy: {
+                    bar = tooHeavyBar(model, order: f.order, name: model.exercise(f.exerciseId)?.name ?? tr("Exercise"))
+                }
             )
-            // Weights are stored in kg; a new id redraws the card in kg or lb as soon as the switch changes.
-            .id("\(f.id)-\(model.useLbs)")
+            // Weights are stored in kg; a new id redraws the card in kg or lb as soon as the switch changes,
+            // and with the lighter weight right after "Too heavy today".
+            .id("\(f.id)-\(model.useLbs)-\(f.targetWeightKg ?? 0)")
         } else if let fo = finishedOrder, let doneSets = workout.blocks.first(where: { $0.order == fo })?.sets {
             let name = model.exercise(doneSets[0].exerciseId)?.name ?? ""
             let upcoming = sets.first { !$0.completed }
@@ -465,6 +469,7 @@ private struct FocusCard: View {
     let warmups: [WarmupSet]
     let onHowTo: () -> Void
     let onPlates: (Double) -> Void
+    var onTooHeavy: (() -> Void)? = nil
 
     @State private var weight: Double
     @State private var reps: Int
@@ -476,7 +481,9 @@ private struct FocusCard: View {
 
     init(set: WorkoutSet, finding: Bool = false, exercise: ExerciseInfo?, setNumber: Int, setCount: Int, partner: String?, note: String?,
          nextLabel: String?, onSwap: @escaping () -> Void, onLog: @escaping (WorkoutSet) -> Void, onUndo: @escaping () -> Void,
-         warmups: [WarmupSet] = [], onHowTo: @escaping () -> Void = {}, onPlates: @escaping (Double) -> Void = { _ in }) {
+         warmups: [WarmupSet] = [], onHowTo: @escaping () -> Void = {}, onPlates: @escaping (Double) -> Void = { _ in },
+         onTooHeavy: (() -> Void)? = nil) {
+        self.onTooHeavy = onTooHeavy
         self.warmups = warmups
         self.onHowTo = onHowTo
         self.onPlates = onPlates
@@ -534,14 +541,17 @@ private struct FocusCard: View {
                 .accessibilityLabel(tr("Swap exercise (machine taken)"))
             }
 
-            HStack(spacing: 8) {
+            ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) {
                 if let ex = exercise, ExerciseHowTo.forName(ex.name) != nil {
                     DarkChip(label: tr("About"), icon: "info.circle", action: onHowTo)
                 }
                 if exercise?.equipType == .barbell && weight > 0 {
                     DarkChip(label: tr("Plates"), icon: "circle.grid.2x1") { onPlates(weight) }
                 }
-            }
+                if let onTooHeavy, !timed, weight > 0, !set.completed {
+                    DarkChip(label: tr("Too heavy today"), icon: "arrow.down", action: onTooHeavy)
+                }
+            } }
             if !warmups.isEmpty { WarmupStrip(warmups: warmups).id(set.id) }
 
             if timed {

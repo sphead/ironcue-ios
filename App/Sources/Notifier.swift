@@ -12,8 +12,26 @@ struct NotifySettings: Codable, Equatable {
     var weeklyRecap = false
     var comeback = false
     var restDone = true
+    /// Monday morning: this week's plan (and whether a rest week kept your streak).
+    var weekPlan = false
     /// The "Want a nudge?" card on the Coach was answered or dismissed.
     var asked = false
+
+    init() {}
+
+    // Settings saved by older versions lack newer keys: keep what's there, default the rest.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        reminders = try c.decodeIfPresent(Bool.self, forKey: .reminders) ?? false
+        days = try c.decodeIfPresent(Set<Int>.self, forKey: .days) ?? [1, 3, 5]
+        hour = try c.decodeIfPresent(Int.self, forKey: .hour) ?? 18
+        minute = try c.decodeIfPresent(Int.self, forKey: .minute) ?? 0
+        weeklyRecap = try c.decodeIfPresent(Bool.self, forKey: .weeklyRecap) ?? false
+        comeback = try c.decodeIfPresent(Bool.self, forKey: .comeback) ?? false
+        restDone = try c.decodeIfPresent(Bool.self, forKey: .restDone) ?? true
+        weekPlan = try c.decodeIfPresent(Bool.self, forKey: .weekPlan) ?? false
+        asked = try c.decodeIfPresent(Bool.self, forKey: .asked) ?? false
+    }
 }
 
 /// Local notifications: training-day reminders, a Sunday-evening recap, a check-in after a few days off,
@@ -21,7 +39,7 @@ struct NotifySettings: Codable, Equatable {
 enum Notifier {
     static let comebackDays = 4
     private static let key = "notifySettings"
-    private static let ids = (1...7).map { "remind-\($0)" } + ["recap", "comeback"]
+    private static let ids = (1...7).map { "remind-\($0)" } + ["recap", "comeback", "plan"]
 
     static var settings: NotifySettings {
         get {
@@ -91,6 +109,17 @@ enum Notifier {
                 : tr("{0} of {1} workouts and {2} sets this week. Open Progress to see your muscle balance.", goal.workouts, goal.target, goal.sets)
             add("recap", tr("Your week in Ironcue"), body,
                 UNCalendarNotificationTrigger(dateMatching: cal.dateComponents([.year, .month, .day, .hour, .minute], from: sunday), repeats: false))
+        }
+
+        if s.weekPlan,
+           let monday = Calendar.current.nextDate(after: Date(), matching: DateComponents(hour: 8, minute: 0, weekday: 2), matchingPolicy: .nextTime) {
+            // Next Monday 08:00, written with the streak as it will stand then (re-written every time the app closes).
+            let at = Int64(monday.timeIntervalSince1970 * 1000)
+            let streak = Streaks.compute(Array(Set(sets.map(\.startedAt))), target: daysPerWeek ?? 3, now: at)
+            let rest = streak.restWeekLastWeek
+                ? tr("Last week was your rest week for this month, so your {0}-week streak is safe. ", streak.weeks) : ""
+            add("plan", tr("Your week"), rest + tr("{0} workouts this week. Open Ironcue to see your focus.", goal.target),
+                UNCalendarNotificationTrigger(dateMatching: cal.dateComponents([.year, .month, .day, .hour, .minute], from: monday), repeats: false))
         }
 
         if s.comeback, let last = sets.map(\.startedAt).max() {

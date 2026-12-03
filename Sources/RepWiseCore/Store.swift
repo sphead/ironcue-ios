@@ -477,6 +477,13 @@ public final class RepWiseStore {
             let pr = ProgressionEngine.prescribe(newEx, sch, h)
             newSets = (0..<count).map { pr.sets[min($0, pr.sets.count - 1)] }
             note = tr("Swapped in for {0}. {1}", oldEx.name, pr.reason)
+        } else if newEx.timed || oldEx.timed {
+            // Seconds and reps don't convert: the new exercise starts fresh.
+            let sch = data.profile.map { ProgressionEngine.scheme($0.goal, $0.experience, compound: newEx.isCompound) }
+                ?? ProgressionEngine.Scheme(8, 12, 3, 2)
+            let pr = ProgressionEngine.prescribe(newEx, sch, [])
+            newSets = (0..<count).map { pr.sets[min($0, pr.sets.count - 1)] }
+            note = tr("Swapped in for {0}. {1}", oldEx.name, pr.reason)
         } else {
             let ref = todo.first ?? block.last!
             let refWeight = ref.targetWeightKg ?? (ref.weightKg > 0 ? ref.weightKg : nil)
@@ -519,6 +526,60 @@ public final class RepWiseStore {
     }
 
     public func removeExercise(order: Int) { mutateActive { $0.sets.removeAll { $0.order == order } } }
+
+    /// What a "Too heavy today" tap changed, so it can be undone.
+    public struct TooHeavyResult: Sendable {
+        public let weightKg: Double
+        let before: [WorkoutSet]
+        let exerciseId: Int64
+        let feedbackAt: Int64
+    }
+
+    /// "Too heavy today" during a workout: the rest of this exercise's sets today go one step lighter (about 5%, at
+    /// least one step), and the tap is saved as feedback. After two of these in 30 days the coach gets more careful
+    /// with that exercise. nil when there's nothing to lower (holds, bodyweight, already at the lightest step).
+    public func tooHeavyToday(order: Int) -> TooHeavyResult? {
+        guard let w = activeWorkout else { return nil }
+        let open = w.sets.filter { $0.order == order && !$0.completed }.sorted { $0.index < $1.index }
+        guard let first = open.first, let ex = exercise(first.exerciseId), !ex.timed else { return nil }
+        let step = ProgressionEngine.stepOf(ex)
+        var before: [WorkoutSet] = []
+        var after: [WorkoutSet] = []
+        for s in open {
+            guard let current = s.weightKg > 0 ? s.weightKg : s.targetWeightKg, current > step else { continue }
+            let next = ProgressionEngine.lighterToday(current, step)
+            var t = s
+            t.targetWeightKg = next
+            if s.weightKg > 0 { t.weightKg = next }
+            before.append(s)
+            after.append(t)
+        }
+        guard let shown = after.first else { return nil }
+        mutateActive { w in
+            for t in after { if let i = w.sets.firstIndex(where: { $0.id == t.id }) { w.sets[i] = t } }
+        }
+        let at = clock()
+        data.feedback.append(Feedback(exerciseId: first.exerciseId, kind: .tooHeavy, at: at))
+        save()
+        return TooHeavyResult(weightKg: shown.weightKg > 0 ? shown.weightKg : (shown.targetWeightKg ?? 0),
+                              before: before, exerciseId: first.exerciseId, feedbackAt: at)
+    }
+
+    /// Puts the weights back (only on sets not logged since) and forgets the feedback.
+    public func undoTooHeavy(_ r: TooHeavyResult) {
+        mutateActive { w in
+            for old in r.before {
+                if let i = w.sets.firstIndex(where: { $0.id == old.id }), !w.sets[i].completed {
+                    w.sets[i].targetWeightKg = old.targetWeightKg
+                    w.sets[i].weightKg = old.weightKg
+                }
+            }
+        }
+        if let i = data.feedback.lastIndex(where: { $0.exerciseId == r.exerciseId && $0.at == r.feedbackAt && $0.kind == .tooHeavy }) {
+            data.feedback.remove(at: i)
+        }
+        save()
+    }
 
     public func updateSet(_ s: WorkoutSet) {
         mutateActive { w in if let i = w.sets.firstIndex(where: { $0.id == s.id }) { w.sets[i] = s } }

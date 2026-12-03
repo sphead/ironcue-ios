@@ -48,6 +48,7 @@ struct ChatLine: Identifiable, Equatable {
 struct SwapChoice: Identifiable {
     let exercise: ExerciseInfo
     let preview: String
+    var best = false
     var id: Int64 { exercise.id }
 }
 
@@ -424,17 +425,28 @@ final class AppModel {
     private func preview(_ from: ExerciseInfo, _ to: ExerciseInfo, _ weight: Double?) -> String {
         let converted = SessionPlanner.convertLoad(from, to, weight)
         let load: String
-        if converted == nil { load = tr("you pick the weight") }
+        if to.timed { load = tr("timed") }
+        else if converted == nil { load = tr("you pick the weight") }
         else if converted == 0 { load = tr("bodyweight") }
         else if to.equipType == .dumbbell { load = tr("≈ {0} per dumbbell", Units.w(converted!)) }
         else { load = "≈ \(Units.w(converted!))" }
-        return "\(to.equipType.label) · \(to.pattern == from.pattern ? tr("same movement") : tr("same muscle")) · \(load)"
+        return "\(to.gear.label) · \(to.pattern == from.pattern ? tr("same movement") : tr("same muscle")) · \(load)"
     }
 
     func swapOptions(forPlanned item: PlannedExercise) -> [SwapChoice] {
         let inPlan = Set(plan?.items.map(\.exercise.id) ?? [])
-        return SessionPlanner.swapOptions(item.exercise, exercises, profile?.equipment ?? .fullGym, choices.avoid, inPlan)
-            .map { SwapChoice(exercise: $0, preview: preview(item.exercise, $0, item.sets.first?.weightKg)) }
+        let options = SessionPlanner.swapOptions(item.exercise, exercises, profile?.equipment ?? .fullGym, choices.avoid, inPlan)
+        return bestFirst(item.exercise, options) { preview(item.exercise, $0, item.sets.first?.weightKg) }
+    }
+
+    /// The 3 best alternatives (marked), then everything else in the usual order.
+    private func bestFirst(_ from: ExerciseInfo, _ options: [ExerciseInfo], _ text: (ExerciseInfo) -> String) -> [SwapChoice] {
+        var workouts: [Int64: Set<Int64>] = [:]
+        for s in completedSets { workouts[s.exerciseId, default: []].insert(s.workoutId) }
+        let best = SessionPlanner.bestSwaps(from, options, timesDone: workouts.mapValues(\.count))
+        let ids = Set(best.map(\.id))
+        return best.map { SwapChoice(exercise: $0, preview: text($0), best: true) }
+            + options.filter { !ids.contains($0.id) }.map { SwapChoice(exercise: $0, preview: text($0)) }
     }
 
     func swapPlanned(_ currentId: Int64, to newId: Int64) {
@@ -448,11 +460,21 @@ final class AppModel {
     func swapOptions(inWorkout exerciseId: Int64, refWeight: Double?) -> [SwapChoice] {
         guard let from = exercise(exerciseId) else { return [] }
         let inWorkout = Set(active?.sets.map(\.exerciseId) ?? [])
-        return SessionPlanner.swapOptions(from, exercises, profile?.equipment ?? .fullGym, choices.avoid, inWorkout)
-            .map { SwapChoice(exercise: $0, preview: preview(from, $0, refWeight)) }
+        let options = SessionPlanner.swapOptions(from, exercises, profile?.equipment ?? .fullGym, choices.avoid, inWorkout)
+        return bestFirst(from, options) { preview(from, $0, refWeight) }
     }
 
     func swapInWorkout(order: Int, to newId: Int64) { store.swapInWorkout(order: order, newExerciseId: newId); refresh() }
+
+    // MARK: too heavy today
+
+    func tooHeavyToday(order: Int) -> RepWiseStore.TooHeavyResult? {
+        let r = store.tooHeavyToday(order: order)
+        refresh()
+        return r
+    }
+
+    func undoTooHeavy(_ r: RepWiseStore.TooHeavyResult) { store.undoTooHeavy(r); refresh() }
 
     // MARK: workout logging
 
@@ -877,6 +899,32 @@ final class AppModel {
     private var crewUnlocked: Bool {
         guard let a = store.data.program, a.together, let c = partner?.crew, c.ownerPro, c.program?.id == a.id else { return false }
         return true
+    }
+
+    /// Week whose Monday plan card was closed.
+    var planSeenWeek: Int64 = Int64(UserDefaults.standard.object(forKey: "planSeenWeek") as? Int ?? Int.min)
+
+    /// The Monday plan card on Today: shown on Monday and Tuesday until you close it. Recomputed from your history,
+    /// profile, program and streak, so it always matches what the coach will do.
+    var weekPlan: WeekPlan? {
+        guard let p = profile else { return nil }
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let weekday = Calendar(identifier: .gregorian).component(.weekday, from: Date()) // 1 = Sunday, 2 = Monday
+        guard weekday == 2 || weekday == 3 else { return nil }
+        let week = Streaks.weekIndex(now)
+        guard week != planSeenWeek else { return nil }
+        var muscleOf: [Int64: Muscle] = [:]
+        for e in exercises { muscleOf[e.id] = e.muscle }
+        let balance = MuscleBalance.compute(completedSets, muscleOf: muscleOf, days: 14, now: now)
+        let pv = programView
+        return WeekPlanner.compute(week: week, daysPerWeek: p.daysPerWeek, balance: balance, block: blockStatus,
+                                   programName: pv?.program.name, program: pv?.progress, streak: streak)
+    }
+
+    func dismissWeekPlan() {
+        guard let w = weekPlan?.week else { return }
+        planSeenWeek = w
+        UserDefaults.standard.set(Int(w), forKey: "planSeenWeek")
     }
 
     /// The program you follow and where you are in it.
