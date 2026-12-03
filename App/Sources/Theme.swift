@@ -38,6 +38,8 @@ enum Brand {
     static let ink = Color(light: 0x111827, dark: 0xF2F3F5)
     static let muted = Color(light: 0x4B5563, dark: 0xA3A7AF)
     static let up = Color(light: 0x15803D, dark: 0x4ADE80)
+    /// Below target / behind (orange), readable on both themes.
+    static let behind = Color(light: 0xC2410C, dark: 0xFB923C)
     static let down = Color(light: 0xB91C1C, dark: 0xF87171)
     static let warnBg = Color(light: 0xFEE2E2, dark: 0x3A1D1D)
     static let warnInk = Color(light: 0x7F1D1D, dark: 0xFCA5A5)

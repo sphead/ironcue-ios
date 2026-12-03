@@ -263,28 +263,3 @@ struct MainTabs: View {
     }
 }
 
-/// Progress tab: Stats | History in one place.
-struct ProgressHub: View {
-    @Binding var showHistory: Bool
-
-    var body: some View {
-        NavigationStack {
-            Group {
-                if showHistory { HistoryView() } else { StatsView() }
-            }
-            .navigationTitle(tr("Progress"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Picker("", selection: $showHistory) {
-                        Text(tr("Stats")).tag(false)
-                        Text(tr("History")).tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 200)
-                }
-                ToolbarItem(placement: .primaryAction) { AccountButton() }
-            }
-        }
-    }
-}

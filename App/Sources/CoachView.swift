@@ -33,6 +33,7 @@ struct CoachView: View {
                             .padding(.horizontal, 16)
                             .padding(.vertical, 14)
                     }
+                    startBar(p)
                 } else if let pv = model.planPreview {
                     previewHero(pv).padding(16)
                     Spacer()
@@ -136,14 +137,14 @@ struct CoachView: View {
         } else if Telemetry.shared.choice == nil && model.active == nil {
             ShareUsageCard()
         }
-        TodayHero(plan: p, inProgress: model.active != nil, goal: model.weekGoal) {
-            if model.active == nil { model.startPlannedWorkout() }
-            goToWorkout()
+        WeekStripRow(days: WeekStrip.compute(trainedAt: model.history.map(\.workout.startedAt), now: Date()), goal: model.weekGoal)
+        TodayCard(plan: p, program: model.programView, note: greeting(p), inProgress: model.active != nil) {
+            if editable { adjustChips }
         }
-        if editable { adjustChips }
         ForEach(warnings, id: \.self) { NoteCard(text: plainLanguage($0), warning: true) }
 
         if !p.items.isEmpty {
+            Text(tr("THE PLAN")).font(Typo.caps).foregroundStyle(Brand.muted).padding(.top, 4)
             VStack(spacing: 0) {
                 ForEach(Array(p.items.enumerated()), id: \.element.exercise.id) { i, item in
                     PlanRow(item: item, adjusted: model.choices.loadAdjust[item.exercise.id] ?? 0, editable: editable,
@@ -162,14 +163,16 @@ struct CoachView: View {
         // One coach note: why today looks like this. The rest behind "More".
         VStack(alignment: .leading, spacing: 6) {
             Text(tr("COACH'S NOTE")).font(Typo.caps).foregroundStyle(Brand.muted)
-            Text(greeting(p)).font(Typo.body).foregroundStyle(Brand.ink)
+            if !moreNotes {
+                Text(tr("Tap an exercise to see why I picked it, or to tell me it's too heavy or too light.")).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(2)
+            }
             if moreNotes {
                 ForEach(Array(others.enumerated()), id: \.offset) { _, n in Text(plainLanguage(n)).font(Typo.body).foregroundStyle(Brand.ink) }
                 if !p.items.isEmpty {
                     Text(tr("Tap an exercise to see why I picked it, or to tell me it's too heavy or too light.")).font(Typo.small).foregroundStyle(Brand.muted)
                 }
             }
-            if !others.isEmpty || !p.items.isEmpty {
+            if !others.isEmpty {
                 Button(moreNotes ? tr("Less") : tr("More")) { withAnimation(.easeOut(duration: 0.2)) { moreNotes.toggle() } }
                     .font(Typo.label).foregroundStyle(Brand.blue).frame(minHeight: 32)
             }
@@ -184,15 +187,35 @@ struct CoachView: View {
     private var adjustChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                QuickReply(label: "⏱ " + (minutes == nil ? tr("Time") : tr("{0} min", minutes!)), selected: minutes != nil) { showTime = true }
-                QuickReply(label: "😮‍💨 " + tr("Feeling off"), selected: model.choices.feelingOff) {
+                AdjustChip(icon: "timer", label: minutes == nil ? tr("Time") : tr("{0} min", minutes!), selected: minutes != nil) { showTime = true }
+                AdjustChip(icon: "bed.double", label: tr("Feeling tired"), selected: model.choices.feelingOff) {
                     model.choices.feelingOff.toggle()
                 }
-                QuickReply(label: "🚫 " + (model.choices.avoid.isEmpty ? tr("Avoid an area")
-                                          : tr("Avoiding: {0}", Joint.allCases.filter { model.choices.avoid.contains($0) }.map { $0.label.lowercased() }.joined(separator: ", "))),
+                AdjustChip(icon: "nosign", label: model.choices.avoid.isEmpty ? tr("Avoid an area")
+                                          : tr("Avoiding: {0}", Joint.allCases.filter { model.choices.avoid.contains($0) }.map { $0.label.lowercased() }.joined(separator: ", ")),
                            selected: !model.choices.avoid.isEmpty) { showAvoid = true }
             }
         }
+    }
+
+    /// One Start button, always in reach.
+    private func startBar(_ p: WorkoutPlan) -> some View {
+        VStack(spacing: 0) {
+            Divider().overlay(Brand.line)
+            Button {
+                if model.active == nil { model.startPlannedWorkout() }
+                goToWorkout()
+            } label: {
+                Text(model.active != nil ? tr("Continue workout") : (p.items.isEmpty ? tr("Rest day") : tr("Start workout")))
+                    .font(Typo.headline).foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 56)
+                    .background(Brand.blue.opacity(model.active == nil && p.items.isEmpty ? 0.4 : 1), in: RoundedRectangle(cornerRadius: 16))
+            }
+            .buttonStyle(.plain)
+            .disabled(model.active == nil && p.items.isEmpty)
+            .padding(.horizontal, 16).padding(.vertical, 10)
+        }
+        .background(Brand.page)
     }
 
     private func greeting(_ p: WorkoutPlan) -> String {
@@ -560,5 +583,104 @@ struct ShareUsageCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Brand.blueSoft, in: RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.blueBorder))
+    }
+}
+
+
+// MARK: - Today (week strip + today card)
+
+/// Monday to Sunday: a green dot for each day you trained, today in blue.
+struct WeekStripRow: View {
+    let days: [StripDay]
+    let goal: WeekGoal?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let g = goal {
+                Text(g.done ? tr("Weekly goal reached. Anything extra is a bonus.") : tr("{0} of {1} workouts this week", g.workouts, g.target))
+                    .font(Typo.small).foregroundStyle(Brand.muted)
+            }
+            HStack(spacing: 0) {
+                ForEach(days, id: \.date) { d in
+                    let today = d.state == .today || d.state == .todayDone
+                    let trained = d.state == .done || d.state == .todayDone
+                    VStack(spacing: 6) {
+                        Text(d.letter).font(Typo.label).foregroundStyle(today ? Brand.ink : Brand.muted).fontWeight(today ? .bold : .regular)
+                        ZStack {
+                            if trained { Circle().fill(Brand.up) }
+                            else if today { Circle().fill(Brand.blue) }
+                            else { Circle().stroke(Brand.line, lineWidth: 1.5) }
+                            if trained && today { Circle().stroke(Brand.blue, lineWidth: 2) }
+                        }
+                        .frame(width: 12, height: 12)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(d.date.formatted(Date.FormatStyle().weekday(.wide).locale(Locale(identifier: I18n.lang)))
+                                        + (trained ? ", " + tr("trained") : "") + (today ? ", " + tr("today") : ""))
+                }
+            }
+        }
+    }
+}
+
+/// Today's workout in one card: what, how long, why, and the three quick changes.
+struct TodayCard<Chips: View>: View {
+    let plan: WorkoutPlan
+    let program: ProgramView?
+    let note: String
+    let inProgress: Bool
+    @ViewBuilder var chips: () -> Chips
+
+    private var label: String {
+        if inProgress { return tr("IN PROGRESS") }
+        if let v = program, !v.locked {
+            if let w = v.progress.weeks { return tr("{0} · WEEK {1} OF {2}", v.program.name.uppercased(), v.progress.week, w) }
+            return v.program.name.uppercased()
+        }
+        return tr("TODAY")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(label).font(Typo.caps).foregroundStyle(Brand.blueInk)
+            Text(plan.items.isEmpty ? tr("Rest day") : plan.title).font(Typo.title).foregroundStyle(Brand.ink)
+            if !plan.items.isEmpty {
+                Text([tr("{0} min", plan.estimatedMinutes),
+                      plan.items.count == 1 ? tr("1 exercise") : tr("{0} exercises", plan.items.count),
+                      plan.day.muscles.prefix(2).map(\.label).joined(separator: tr(" and "))]
+                    .filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(Typo.body).foregroundStyle(Brand.blueInk)
+            }
+            if !note.isEmpty { Text(note).font(Typo.body).foregroundStyle(Brand.ink) }
+            chips()
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Brand.blueSoft, in: RoundedRectangle(cornerRadius: 22))
+        .overlay(RoundedRectangle(cornerRadius: 22).stroke(Brand.blueBorder))
+    }
+}
+
+/// A quick change to today's plan (icon + words, 44 pt tall).
+struct AdjustChip: View {
+    let icon: String
+    let label: String
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: icon).font(.system(size: 15, weight: .semibold))
+                Text(label).font(Typo.label)
+            }
+            .foregroundStyle(selected ? .white : Brand.blueInk)
+            .padding(.horizontal, 14).frame(minHeight: 44)
+            .background(selected ? Brand.blue : Brand.card, in: Capsule())
+            .overlay(Capsule().stroke(selected ? Brand.blue : Brand.blueBorder))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

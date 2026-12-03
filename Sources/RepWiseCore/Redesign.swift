@@ -1,0 +1,171 @@
+import Foundation
+
+// MARK: - Body map: which parts of the body a program works (for the program pictures)
+
+/// Areas drawn on the body picture. Front: shoulders, chest, arms, core, legs, calves. Back: upper back, back, arms, glutes, legs.
+public enum BodyArea: String, CaseIterable, Sendable {
+    case shoulders, chest, arms, core, legs, calves, upperBack, back, armsBack, glutes, legsBack
+
+    public var isBack: Bool { [.upperBack, .back, .armsBack, .glutes, .legsBack].contains(self) }
+
+    public var label: String {
+        switch self {
+        case .shoulders: return tr("Shoulders")
+        case .chest: return tr("Chest")
+        case .arms, .armsBack: return tr("Arms")
+        case .core: return tr("Core")
+        case .legs: return tr("Legs")
+        case .calves: return tr("Calves")
+        case .upperBack: return tr("Upper back")
+        case .back: return tr("Back")
+        case .glutes: return tr("Glutes")
+        case .legsBack: return tr("Back of legs")
+        }
+    }
+}
+
+/// A goal people pick on the Programs screen, and the programs that fit it (first = the suggestion).
+public struct ProgramGoal: Hashable, Identifiable, Sendable {
+    public let id: String
+    let titleEn: String
+    public let programIds: [String]
+    public var title: String { tr(titleEn) }
+}
+
+public enum BodyMap {
+    private static func all(_ level: Int) -> [BodyArea: Int] { Dictionary(uniqueKeysWithValues: BodyArea.allCases.map { ($0, level) }) }
+    private static func with(_ base: [BodyArea: Int], _ changes: [BodyArea: Int]) -> [BodyArea: Int] { base.merging(changes) { _, n in n } }
+
+    private static let table: [String: [BodyArea: Int]] = {
+        let full = with(all(2), [.core: 1, .calves: 1])
+        return [
+            "first_steps": all(1),
+            "strength_foundations": with(all(1), [.legs: 2, .back: 2, .chest: 2, .calves: 0]),
+            "push_pull_legs": full,
+            "upper_lower_12": full,
+            "glute_focus": with(all(0), [.glutes: 2, .legsBack: 2, .legs: 1, .calves: 1, .core: 1]),
+            "lean_strong": with(all(1), [.core: 2]),
+            "dumbbells_only": all(1),
+            "busy_week": with(all(1), [.core: 0]),
+            "arms_shoulders": with(all(0), [.shoulders: 2, .arms: 2, .armsBack: 2, .chest: 1, .upperBack: 1]),
+            "comeback": all(1),
+        ]
+    }()
+
+    /// 0 = little, 1 = also worked, 2 = main focus. A program we don't know shows the whole body, lightly.
+    public static func levels(_ programId: String) -> [BodyArea: Int] { table[programId] ?? all(1) }
+
+    public static let goals: [ProgramGoal] = [
+        ProgramGoal(id: "glutes", titleEn: "Stronger glutes and legs", programIds: ["glute_focus"]),
+        ProgramGoal(id: "strong", titleEn: "Feel strong all over", programIds: ["strength_foundations", "upper_lower_12"]),
+        ProgramGoal(id: "muscle", titleEn: "Build muscle", programIds: ["push_pull_legs", "upper_lower_12"]),
+        ProgramGoal(id: "arms", titleEn: "Toned arms and shoulders", programIds: ["arms_shoulders"]),
+        ProgramGoal(id: "lean", titleEn: "Lose fat, keep muscle", programIds: ["lean_strong"]),
+        ProgramGoal(id: "home", titleEn: "Train at home", programIds: ["dumbbells_only"]),
+        ProgramGoal(id: "start", titleEn: "Start, or come back", programIds: ["first_steps", "comeback"]),
+        ProgramGoal(id: "busy", titleEn: "Only 2 days a week", programIds: ["busy_week"]),
+    ]
+
+    /// Show the back first when the back side holds more of the work (glutes, back of the legs).
+    public static func backFirst(_ levels: [BodyArea: Int]) -> Bool {
+        let back = levels.filter { $0.key.isBack && $0.key != .armsBack }.values.reduce(0, +)
+        let front = levels.filter { !$0.key.isBack && $0.key != .shoulders && $0.key != .calves }.values.reduce(0, +)
+        return back > front
+    }
+
+    /// "Glutes, Back of legs" (main focus), or nil when nothing stands out (whole body).
+    public static func mainText(_ levels: [BodyArea: Int]) -> String? {
+        let main = BodyArea.allCases.filter { levels[$0] == 2 }
+        if main.isEmpty || main.count >= 8 { return nil }
+        var seen = Set<String>(), out: [String] = []
+        for a in main where seen.insert(a.label).inserted { out.append(a.label) }
+        return out.joined(separator: ", ")
+    }
+}
+
+// MARK: - Week strip: Monday to Sunday, which days you trained
+
+public enum StripState: Sendable { case done, today, todayDone, past, future }
+
+public struct StripDay: Hashable, Sendable {
+    public let letter: String
+    public let date: Date
+    public let state: StripState
+}
+
+public enum WeekStrip {
+    /// `trainedAt`: start times (ms) of finished workouts (any period; only this week counts).
+    public static func compute(trainedAt: [Int64], now: Date, calendar: Calendar = .current, locale: Locale = Locale(identifier: I18n.lang)) -> [StripDay] {
+        var cal = calendar
+        cal.firstWeekday = 2   // the week starts on Monday
+        let today = cal.startOfDay(for: now)
+        let weekday = cal.component(.weekday, from: today)   // 1 = Sunday
+        let back = (weekday + 5) % 7                          // days since Monday
+        guard let monday = cal.date(byAdding: .day, value: -back, to: today) else { return [] }
+        let days = Set(trainedAt.map { cal.startOfDay(for: Date(timeIntervalSince1970: Double($0) / 1000)) })
+        let f = DateFormatter()
+        f.locale = locale
+        f.calendar = cal
+        f.timeZone = cal.timeZone
+        f.dateFormat = "EEEEE"
+        return (0..<7).compactMap { i -> StripDay? in
+            guard let d = cal.date(byAdding: .day, value: i, to: monday) else { return nil }
+            let trained = days.contains(d)
+            let state: StripState
+            if d == today { state = trained ? .todayDone : .today }
+            else if trained { state = .done }
+            else { state = d < today ? .past : .future }
+            return StripDay(letter: f.string(from: d).uppercased(with: locale), date: d, state: state)
+        }
+    }
+}
+
+// MARK: - All your records, newest first (same rules as Records.detect, in one pass)
+
+public struct DatedRecord: Hashable, Sendable {
+    public let record: PersonalRecord
+    public let at: Int64
+    public let workoutId: Int64
+}
+
+public enum RecordHistory {
+    private struct Best { var e1rm = 0.0, heaviest = 0.0, bodyReps = -1, maxReps = 0, seen = false }
+
+    public static func compute(_ rows: [LoggedSet], names: [Int64: String], timed: Set<Int64> = []) -> [DatedRecord] {
+        var out: [DatedRecord] = []
+        var best: [Int64: Best] = [:]
+        let workouts = Dictionary(grouping: rows, by: \.workoutId).values
+            .map { w in (at: w.map(\.startedAt).min() ?? 0, id: w[0].workoutId, sets: w) }
+            .sorted { ($0.at, $0.id) < ($1.at, $1.id) }
+        for w in workouts {
+            var order: [Int64] = []
+            for s in w.sets where !order.contains(s.exerciseId) { order.append(s.exerciseId) }
+            for id in order {
+                let sets = w.sets.filter { $0.exerciseId == id }
+                var b = best[id] ?? Best()
+                let name = names[id] ?? tr("Exercise")
+                let e = sets.map { ProgressionEngine.e1rm($0.weightKg, $0.reps, $0.rir) }.max() ?? 0
+                let h = sets.map(\.weightKg).max() ?? 0
+                let r = sets.map(\.reps).max() ?? 0
+                let bodyR = sets.filter { $0.weightKg == 0 }.map(\.reps).max()
+                if b.seen {
+                    if timed.contains(id) {
+                        if r > b.maxReps { out.append(DatedRecord(record: PersonalRecord(exerciseId: id, name: name, kind: .longestHold, value: Double(r), previous: Double(b.maxReps)), at: w.at, workoutId: w.id)) }
+                    } else if sets.contains(where: { $0.weightKg > 0 }) {
+                        if b.e1rm > 0 && e > b.e1rm + 0.05 { out.append(DatedRecord(record: PersonalRecord(exerciseId: id, name: name, kind: .estimatedMax, value: e, previous: b.e1rm), at: w.at, workoutId: w.id)) }
+                        if b.heaviest > 0 && h > b.heaviest + 0.01 { out.append(DatedRecord(record: PersonalRecord(exerciseId: id, name: name, kind: .heaviest, value: h, previous: b.heaviest), at: w.at, workoutId: w.id)) }
+                    } else if b.bodyReps >= 0 && r > b.bodyReps {
+                        out.append(DatedRecord(record: PersonalRecord(exerciseId: id, name: name, kind: .mostReps, value: Double(r), previous: Double(b.bodyReps)), at: w.at, workoutId: w.id))
+                    }
+                }
+                b.seen = true
+                b.e1rm = max(b.e1rm, e)
+                b.heaviest = max(b.heaviest, h)
+                b.maxReps = max(b.maxReps, r)
+                if let bodyR { b.bodyReps = max(b.bodyReps, bodyR) }
+                best[id] = b
+            }
+        }
+        return out.sorted { $0.at > $1.at }
+    }
+}
