@@ -227,6 +227,7 @@ struct MainTabs: View {
     @State private var tab: MainTab = .today
     @State private var showPro = false
     @State private var showHistory = false
+    @State private var showAccount = false
 
     var body: some View {
         TabView(selection: $tab) {
@@ -257,6 +258,8 @@ struct MainTabs: View {
         // Fewer server calls: check for crew sessions every 30 s only while Together is on screen.
         .onChange(of: tab) { _, t in partner.setFocused(t == .together) }
         .sheet(isPresented: $showPro) { NavigationStack { ProView() } }
+        .sheet(isPresented: $showAccount) { AccountSheet() }
+        .environment(\.openAccount, { showAccount = true })
     }
 }
 
@@ -280,6 +283,7 @@ struct ProgressHub: View {
                     .pickerStyle(.segmented)
                     .frame(width: 200)
                 }
+                ToolbarItem(placement: .primaryAction) { AccountButton() }
             }
         }
     }

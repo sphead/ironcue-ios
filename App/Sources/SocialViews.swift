@@ -169,6 +169,7 @@ struct CommunityTab: View {
                         .accessibilityLabel(tr("Your profile"))
                     }
                 }
+                ToolbarItem(placement: .primaryAction) { AccountButton() }
             }
             .task(id: model.account != nil) {
                 guard model.account != nil else { return }

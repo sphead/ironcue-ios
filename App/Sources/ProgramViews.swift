@@ -294,6 +294,7 @@ struct ProgramsTab: View {
             .background(Brand.page)
             .navigationTitle(tr("Programs"))
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .primaryAction) { AccountButton() } }
             .navigationDestination(isPresented: $showPro) { ProView() }
         }
     }

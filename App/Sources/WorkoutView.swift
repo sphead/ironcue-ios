@@ -26,6 +26,7 @@ private struct NoActiveWorkout: View {
 
     var body: some View {
         VStack(spacing: 16) {
+            HStack { Spacer(); AccountButton() }
             Spacer()
             Image(systemName: "dumbbell").font(.system(size: 48)).foregroundStyle(Brand.blue)
             JoinLiveCard()
@@ -48,6 +49,7 @@ private struct Block: Identifiable {
 
 private struct FocusWorkout: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openAccount) private var openAccount
     let workout: Workout
     let onFinished: () -> Void
 
@@ -190,6 +192,7 @@ private struct FocusWorkout: View {
             Menu {
                 Button { showSafety = true } label: { Label(tr("When to stop: safety info"), systemImage: "cross.case") }
                 Button { model.toggleUnits() } label: { Label(model.useLbs ? tr("Show weights in kg") : tr("Show weights in lb"), systemImage: "scalemass") }
+                Button { openAccount() } label: { Label(tr("Account and settings"), systemImage: "person.crop.circle") }
                 Button(role: .destructive) { confirmDiscard = true } label: { Label(tr("Discard workout"), systemImage: "trash") }
             } label: {
                 Image(systemName: "ellipsis").foregroundStyle(Focus.text)
