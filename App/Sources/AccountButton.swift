@@ -1,4 +1,5 @@
 import SwiftUI
+import RepWiseCore
 
 /// Opens Account and settings from any main screen (one sheet, owned by the tab view).
 private struct OpenAccountKey: EnvironmentKey { static let defaultValue: () -> Void = {} }
