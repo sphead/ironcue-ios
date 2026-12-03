@@ -48,6 +48,7 @@ struct ChatLine: Identifiable, Equatable {
 struct SwapChoice: Identifiable {
     let exercise: ExerciseInfo
     let preview: String
+    var best = false
     var id: Int64 { exercise.id }
 }
 
@@ -78,6 +79,77 @@ final class AppModel {
 
     /// Pro on your Ironcue account (for example bought on Android), checked by the server. Cached for offline use.
     private(set) var serverPro: Bool = UserDefaults.standard.double(forKey: "serverProUntil") > Date().timeIntervalSince1970
+
+    // MARK: invite a friend
+
+    private(set) var invite: SocialAPI.InviteInfo?
+    /// Joined with a code and not yet qualified: workouts get timed by the server.
+    private var invitePending: Bool {
+        get { UserDefaults.standard.bool(forKey: "invitePending") }
+        set { UserDefaults.standard.set(newValue, forKey: "invitePending") }
+    }
+    /// "<workout id>:<server token>" for the workout being timed.
+    private var inviteWorkout: String? {
+        get { UserDefaults.standard.string(forKey: "inviteWorkout") }
+        set { UserDefaults.standard.set(newValue, forKey: "inviteWorkout") }
+    }
+    @ObservationIgnored private var inviteSeenActive: Int64?
+
+    /// Loads your code and progress; also tells the app whether to have workouts timed for an invite.
+    @discardableResult
+    func loadInvite() async -> SocialAPI.Outcome<SocialAPI.InviteInfo> {
+        let r = await SocialAPI.invite()
+        if case .ok(let i) = r { await MainActor.run { applyInvite(i) } }
+        return r
+    }
+    func claimInvite(_ code: String) async -> SocialAPI.Outcome<SocialAPI.InviteInfo> {
+        let r = await SocialAPI.claimInvite(code)
+        if case .ok(let i) = r { await MainActor.run { applyInvite(i) } }
+        return r
+    }
+    private func resetInvite() {
+        invite = nil
+        invitePending = false
+        inviteWorkout = nil
+        UserDefaults.standard.removeObject(forKey: "pickToFollowShown")
+    }
+    private func applyInvite(_ i: SocialAPI.InviteInfo) {
+        invite = i
+        invitePending = i.joined.map { !$0.qualified } ?? false
+        // An invite started while a workout was already open: time that one too.
+        if invitePending, let id = active?.id { inviteWorkoutStarted(id) }
+    }
+    /// Called whenever the active workout may have changed.
+    private func inviteWatch() {
+        let id = active?.id
+        guard id != inviteSeenActive else { return }
+        inviteSeenActive = id
+        if let id { inviteWorkoutStarted(id) }
+    }
+    /// A workout started while an invite is pending: the server notes the time (the phone's clock isn't trusted).
+    private func inviteWorkoutStarted(_ workoutId: Int64) {
+        guard invitePending, SessionKeychain.token != nil else { return }
+        if inviteWorkout?.split(separator: ":").first.map(String.init) == String(workoutId) { return }
+        Task {
+            switch await SocialAPI.inviteStart() {
+            case .ok(let token?): await MainActor.run { self.inviteWorkout = "\(workoutId):\(token)" }
+            case .ok(nil): await MainActor.run { self.invitePending = false }
+            case .failed: break
+            }
+        }
+    }
+    private func inviteWorkoutFinished(_ workoutId: Int64, sets: Int) {
+        guard let saved = inviteWorkout else { return }
+        let parts = saved.split(separator: ":", maxSplits: 1).map(String.init)
+        guard parts.count == 2, parts[0] == String(workoutId) else { return }
+        inviteWorkout = nil
+        Task {
+            if case .ok(let f) = await SocialAPI.inviteFinish(token: parts[1], sets: sets), f.qualified {
+                await MainActor.run { self.invitePending = false }
+                await loadInvite()
+            }
+        }
+    }
 
     func refreshServerPro() {
         guard let t = SessionKeychain.token else { return }
@@ -204,6 +276,7 @@ final class AppModel {
         Units.lbs = d.profile?.useLbs == true
         stage = store.stage()
         active = store.activeWorkout
+        inviteWatch()
         testPro = d.pro
         updateLiveActivity()
         if light { return }
@@ -387,12 +460,14 @@ final class AppModel {
         }
         UserDefaults.standard.removeObject(forKey: "serverProUntil")
         serverPro = false
+        resetInvite()
     }
     func acceptTerms() { store.acceptTerms(); refresh(); syncTerms() }
     func completeHealthCheck(clearanceAdvised: Bool) { store.completeHealthCheck(clearanceAdvised: clearanceAdvised); refresh() }
     func retakeHealthCheck() { store.resetHealthCheck(); refresh() }
 
     func deleteAllData() {
+        resetInvite()
         cancelRestNotification()
         Notifier.clear()
         PlatePrefs.clear()
@@ -424,17 +499,28 @@ final class AppModel {
     private func preview(_ from: ExerciseInfo, _ to: ExerciseInfo, _ weight: Double?) -> String {
         let converted = SessionPlanner.convertLoad(from, to, weight)
         let load: String
-        if converted == nil { load = tr("you pick the weight") }
+        if to.timed { load = tr("timed") }
+        else if converted == nil { load = tr("you pick the weight") }
         else if converted == 0 { load = tr("bodyweight") }
         else if to.equipType == .dumbbell { load = tr("≈ {0} per dumbbell", Units.w(converted!)) }
         else { load = "≈ \(Units.w(converted!))" }
-        return "\(to.equipType.label) · \(to.pattern == from.pattern ? tr("same movement") : tr("same muscle")) · \(load)"
+        return "\(to.gear.label) · \(to.pattern == from.pattern ? tr("same movement") : tr("same muscle")) · \(load)"
     }
 
     func swapOptions(forPlanned item: PlannedExercise) -> [SwapChoice] {
         let inPlan = Set(plan?.items.map(\.exercise.id) ?? [])
-        return SessionPlanner.swapOptions(item.exercise, exercises, profile?.equipment ?? .fullGym, choices.avoid, inPlan)
-            .map { SwapChoice(exercise: $0, preview: preview(item.exercise, $0, item.sets.first?.weightKg)) }
+        let options = SessionPlanner.swapOptions(item.exercise, exercises, profile?.equipment ?? .fullGym, choices.avoid, inPlan)
+        return bestFirst(item.exercise, options) { preview(item.exercise, $0, item.sets.first?.weightKg) }
+    }
+
+    /// The 3 best alternatives (marked), then everything else in the usual order.
+    private func bestFirst(_ from: ExerciseInfo, _ options: [ExerciseInfo], _ text: (ExerciseInfo) -> String) -> [SwapChoice] {
+        var workouts: [Int64: Set<Int64>] = [:]
+        for s in completedSets { workouts[s.exerciseId, default: []].insert(s.workoutId) }
+        let best = SessionPlanner.bestSwaps(from, options, timesDone: workouts.mapValues(\.count))
+        let ids = Set(best.map(\.id))
+        return best.map { SwapChoice(exercise: $0, preview: text($0), best: true) }
+            + options.filter { !ids.contains($0.id) }.map { SwapChoice(exercise: $0, preview: text($0)) }
     }
 
     func swapPlanned(_ currentId: Int64, to newId: Int64) {
@@ -448,11 +534,21 @@ final class AppModel {
     func swapOptions(inWorkout exerciseId: Int64, refWeight: Double?) -> [SwapChoice] {
         guard let from = exercise(exerciseId) else { return [] }
         let inWorkout = Set(active?.sets.map(\.exerciseId) ?? [])
-        return SessionPlanner.swapOptions(from, exercises, profile?.equipment ?? .fullGym, choices.avoid, inWorkout)
-            .map { SwapChoice(exercise: $0, preview: preview(from, $0, refWeight)) }
+        let options = SessionPlanner.swapOptions(from, exercises, profile?.equipment ?? .fullGym, choices.avoid, inWorkout)
+        return bestFirst(from, options) { preview(from, $0, refWeight) }
     }
 
     func swapInWorkout(order: Int, to newId: Int64) { store.swapInWorkout(order: order, newExerciseId: newId); refresh() }
+
+    // MARK: too heavy today
+
+    func tooHeavyToday(order: Int) -> RepWiseStore.TooHeavyResult? {
+        let r = store.tooHeavyToday(order: order)
+        refresh()
+        return r
+    }
+
+    func undoTooHeavy(_ r: RepWiseStore.TooHeavyResult) { store.undoTooHeavy(r); refresh() }
 
     // MARK: workout logging
 
@@ -551,6 +647,7 @@ final class AppModel {
 
     func finishWorkout() {
         let summary = active.flatMap(partnerSummary)
+        let finishing = active.map { ($0.id, $0.sets.filter(\.completed).count) }
         let started = active.map { Date(timeIntervalSince1970: Double($0.startedAt) / 1000) }
         // Who was in the live session with you (before leaving it below).
         var togetherWith: [String] = []
@@ -573,6 +670,7 @@ final class AppModel {
         }
         if celebration != nil, let started { HealthSync.saveWorkout(start: started, end: Date()) }
         if celebration != nil { Telemetry.shared.workoutFinished() }
+        if celebration != nil, let finishing { inviteWorkoutFinished(finishing.0, sets: finishing.1) }
         restEndsAt = nil
         cancelRestNotification()
         choices = SessionChoices()
@@ -600,7 +698,8 @@ final class AppModel {
             let kgText = kg == kg.rounded() ? String(Int(kg)) : String(kg)
             let reps = d.map { $0.targetReps ?? $0.reps }.sorted()[d.count / 2]
             return ["name": canonicalName(b.sets[0].exerciseId) ?? "", "sets": d.count, "reps": min(max(reps, 1), 100),
-                    "best": best.weightKg > 0 ? "\(kgText) kg × \(best.reps)" : "\(best.reps) reps"]
+                    "best": store.timedIds.contains(best.exerciseId) ? "\(best.reps) s"
+                        : best.weightKg > 0 ? "\(kgText) kg × \(best.reps)" : "\(best.reps) reps"]
         }
         return ["startedAt": w.startedAt, "finishedAt": now, "title": w.title, "minutes": Int((now - w.startedAt) / 60_000),
                 "sets": done.count, "volumeKg": volume, "exercises": exercises, "records": [String]()]
@@ -767,7 +866,7 @@ final class AppModel {
         for e in exercises { infos[e.id] = e }
         var names: [Int64: String] = [:]
         for e in exercises { names[e.id] = e.name }
-        let records = Records.detect(logged, before: before, names: names)
+        let records = Records.detect(logged, before: before, names: names, timed: store.timedIds)
         let f = WorkoutSummary.compute(workout: logged, history: before, infos: infos, records: records.count)
         s["records"] = Array(records.prefix(10).map(\.text))
         s["muscles"] = f.muscleSets.map { ["key": $0.0.rawValue.lowercased(), "sets": $0.1] as [String: Any] }
@@ -797,7 +896,7 @@ final class AppModel {
         var records = 0
         for (wid, sets) in Dictionary(grouping: rows, by: \.workoutId) {
             let t = sets[0].startedAt
-            records += Records.detect(sets, before: all.filter { $0.startedAt < t && $0.workoutId != wid }, names: names).count
+            records += Records.detect(sets, before: all.filter { $0.startedAt < t && $0.workoutId != wid }, names: names, timed: store.timedIds).count
         }
         return ["workouts": Set(rows.map(\.workoutId)).count, "sets": rows.count, "records": records]
     }
@@ -876,6 +975,32 @@ final class AppModel {
     private var crewUnlocked: Bool {
         guard let a = store.data.program, a.together, let c = partner?.crew, c.ownerPro, c.program?.id == a.id else { return false }
         return true
+    }
+
+    /// Week whose Monday plan card was closed.
+    var planSeenWeek: Int64 = Int64(UserDefaults.standard.object(forKey: "planSeenWeek") as? Int ?? Int.min)
+
+    /// The Monday plan card on Today: shown on Monday and Tuesday until you close it. Recomputed from your history,
+    /// profile, program and streak, so it always matches what the coach will do.
+    var weekPlan: WeekPlan? {
+        guard let p = profile else { return nil }
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let weekday = Calendar(identifier: .gregorian).component(.weekday, from: Date()) // 1 = Sunday, 2 = Monday
+        guard weekday == 2 || weekday == 3 else { return nil }
+        let week = Streaks.weekIndex(now)
+        guard week != planSeenWeek else { return nil }
+        var muscleOf: [Int64: Muscle] = [:]
+        for e in exercises { muscleOf[e.id] = e.muscle }
+        let balance = MuscleBalance.compute(completedSets, muscleOf: muscleOf, days: 14, now: now)
+        let pv = programView
+        return WeekPlanner.compute(week: week, daysPerWeek: p.daysPerWeek, balance: balance, block: blockStatus,
+                                   programName: pv?.program.name, program: pv?.progress, streak: streak)
+    }
+
+    func dismissWeekPlan() {
+        guard let w = weekPlan?.week else { return }
+        planSeenWeek = w
+        UserDefaults.standard.set(Int(w), forKey: "planSeenWeek")
     }
 
     /// The program you follow and where you are in it.

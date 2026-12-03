@@ -23,7 +23,7 @@ public enum MuscleGroup: String, CaseIterable, Sendable {
         case .back: return .back
         case .shoulders: return .shoulders
         case .biceps, .triceps: return .arms
-        case .quads, .hamstrings, .glutes: return .legs
+        case .quads, .hamstrings, .glutes, .calves: return .legs
         case .core: return .core
         }
     }
@@ -99,5 +99,51 @@ public struct WeekGoal: Hashable, Sendable {
         let d = Date(timeIntervalSince1970: Double(now) / 1000)
         let start = cal.dateInterval(of: .weekOfYear, for: d)?.start ?? d
         return Int64(start.timeIntervalSince1970 * 1000)
+    }
+}
+
+/// The Monday plan card: what this week looks like, in a few lines. Suggestions only; the daily plan still comes
+/// from the coach (or your program) each day. Mirrors WeekPlanner in WeekSummary.kt.
+public struct WeekPlan: Hashable, Sendable {
+    public let week: Int64
+    public let lines: [String]
+}
+
+public enum WeekPlanner {
+    public static func compute(
+        week: Int64, daysPerWeek: Int, balance: MuscleBalance, block: BlockStatus?,
+        programName: String?, program: ProgramProgress?, streak: Streak?
+    ) -> WeekPlan {
+        let days = min(7, max(1, daysPerWeek))
+        var lines: [String] = []
+        if let programName, let program, !program.finished {
+            if let weeks = program.weeks {
+                lines.append(tr("{0}, week {1} of {2}: {3} workouts this week.", programName, program.week, weeks, program.daysPerWeek))
+            } else {
+                lines.append(tr("{0}, week {1}: {2} workouts this week.", programName, program.week, program.daysPerWeek))
+            }
+        } else {
+            lines.append(tr("{0} workouts this week.", days))
+        }
+        if let program, !program.finished, let phase = program.phase {
+            lines.append(tr("Focus: {0}.", phase.name))
+        } else if let lag = balance.lagging {
+            lines.append(tr("Focus: {0}. It fell behind lately, so the coach adds more.", lag.label.lowercased()))
+        } else {
+            lines.append(tr("Focus: balance. The coach picks your most recovered muscles each day."))
+        }
+        if program?.deload == true || block?.phase == .lighter {
+            lines.append(tr("Lighter week: weights drop a little so you recover and come back stronger."))
+        } else if block?.phase == .test {
+            lines.append(tr("Test week: go for new bests on your main lifts."))
+        }
+        if let streak {
+            if streak.restWeekLastWeek {
+                lines.append(tr("Last week was your rest week for this month, so your {0}-week streak is safe.", streak.weeks))
+            } else if streak.weeks > 0 {
+                lines.append(tr("{0}-week streak. {1} workouts keep it going.", streak.weeks, streak.target))
+            }
+        }
+        return WeekPlan(week: week, lines: lines)
     }
 }

@@ -24,16 +24,21 @@ def main() -> int:
     os.makedirs(out, exist_ok=True)
     base = f"https://raw.githubusercontent.com/{mapping['repo']}/{mapping['commit']}/images/flat/"
     n = 0
+    single = set(mapping.get("single", []))
     for name, rid in sorted(mapping["images"].items()):
-        for pose in ("start", "peak"):
+        # Holds (plank, carries) have one picture; it is stored as the start pose only.
+        poses = [("main", "start")] if name in single else [("start", "start"), ("peak", "peak")]
+        for src, pose in poses:
             dest = os.path.join(out, f"{clip_name(name)}_{pose}.webp")
             if os.path.exists(dest) and os.path.getsize(dest) > 0:
                 n += 1
                 continue
-            with urllib.request.urlopen(base + f"{rid}-{pose}.webp", timeout=30) as r:
+            if not re.fullmatch(r"[a-z0-9-]{2,80}", rid):
+                raise SystemExit(f"{name}: bad picture id {rid!r}")
+            with urllib.request.urlopen(base + f"{rid}-{src}.webp", timeout=30) as r:
                 data = r.read()
             if not data.startswith(b"RIFF"):
-                raise SystemExit(f"{rid}-{pose}: not a WebP image")
+                raise SystemExit(f"{rid}-{src}: not a WebP image")
             with open(dest, "wb") as f:
                 f.write(data)
             n += 1

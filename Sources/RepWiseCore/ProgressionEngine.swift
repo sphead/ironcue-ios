@@ -109,8 +109,11 @@ public enum ProgressionEngine {
         let readiness = roundToInt(avgFresh(day) * 100)
 
         // ---- exercise selection (equipment + areas to avoid today)
-        let equipmentOk = exercises.filter { profile.equipment.allows($0.equipType) }
+        let equipmentOk = exercises.filter { profile.equipment.allows($0.equipType) && profile.equipment.allowsGear($0.gear) }
         let available = equipmentOk.filter { !SessionPlanner.loadsAvoided($0, avoid) }
+        // What the coach may pick on its own: the original library, plus any extra exercise you've already logged.
+        let autoPool = available.filter { !$0.extra || !(history[$0.id] ?? []).isEmpty }
+        let autoIds = Set(autoPool.map(\.id))
         var picks: [(ExerciseInfo, Bool)] = [] // exercise, isPrimary
         var slotFor: [Int64: ProgramSlot] = [:]
         if let program {
@@ -119,7 +122,7 @@ public enum ProgressionEngine {
                 let free = available.filter { !taken.contains($0.id) }
                 var ex = slot.names.lazy.compactMap { n in free.first { $0.name.caseInsensitiveCompare(n) == .orderedSame } }.first
                 if ex == nil, let pat = (ExerciseCatalog.byName[slot.names[0]] ?? ExerciseCatalog.byName[I18n.english(slot.names[0])])?.pattern {
-                    let same = free.filter { $0.pattern == pat }
+                    let same = free.filter { $0.pattern == pat && autoIds.contains($0.id) }
                     if !same.isEmpty { ex = pickPrimary(same, history) }
                 }
                 guard let ex else { continue }
@@ -129,7 +132,7 @@ public enum ProgressionEngine {
         } else { for m in day.muscles {
             if picks.count >= maxExercises { break }
             let taken = Set(picks.map { $0.0.id })
-            let candidates = available.filter { $0.muscle == m && !taken.contains($0.id) }
+            let candidates = autoPool.filter { $0.muscle == m && !taken.contains($0.id) }
             if candidates.isEmpty { continue }
             let first = pickPrimary(candidates, history)
             // Main lifts = the first pick for each large muscle (kept longest when time is short).
@@ -363,6 +366,12 @@ public enum ProgressionEngine {
     ) -> PlannedExercise {
         let fromScheme = scheme(profile.goal, profile.experience, compound: from.isCompound)
         let toScheme = scheme(profile.goal, profile.experience, compound: to.isCompound)
+        if to.timed || from.timed {
+            // Seconds and reps don't convert: start the new exercise fresh.
+            var p = prescribe(to, toScheme, history[to.id] ?? [], personal[to.id], starting)
+            p.reason = tr("Swapped in for {0}. {1}", from.name, p.reason)
+            return p
+        }
         if (history[from.id] ?? []).isEmpty, starting != nil,
            let est = StartingWeights.forExercise(to, starting, reps: toScheme.repMax, rir: toScheme.targetRir) {
             // Neither lift has history: estimate the new exercise directly.
@@ -409,6 +418,7 @@ public enum ProgressionEngine {
     // MARK: - "Why?" breakdown
 
     public static func explain(_ ex: ExerciseInfo, _ sch: Scheme, _ sessions: [ExerciseSession], _ personal: PersonalStats?) -> [String] {
+        if ex.timed { return explainTimed(sessions) }
         var lines: [String] = []
         lines.append(tr("Target: {0}–{1} reps, {2} sets, stop ~{3} reps before failure.", sch.repMin, sch.repMax, sch.sets, sch.targetRir))
         if let last = sessions.filter({ !$0.sets.isEmpty }).max(by: { $0.timestamp < $1.timestamp }) {
@@ -424,12 +434,45 @@ public enum ProgressionEngine {
         return lines
     }
 
+    // MARK: - holds and carries (logged in seconds)
+
+    /// Seconds per set for timed exercises: start at the bottom, add 5 s a session, settle at the top.
+    public static let timedStart = 20
+    public static let timedStep = 5
+    public static let timedCap = 90
+
+    static func explainTimed(_ sessions: [ExerciseSession]) -> [String] {
+        var lines = [tr("Target: hold each set for the time shown, with good form.")]
+        if let last = sessions.filter({ !$0.sets.isEmpty }).max(by: { $0.timestamp < $1.timestamp }) {
+            lines.append(tr("Last time: {0}", last.sets.map { tr("{0} s", $0.reps) }.joined(separator: ", ")))
+        }
+        lines.append(tr("Progression: about {0} seconds more each session, up to {1} seconds.", timedStep, timedCap))
+        return lines
+    }
+
+    static func prescribeTimed(_ ex: ExerciseInfo, _ sch: Scheme, _ sessions: [ExerciseSession]) -> PlannedExercise {
+        let n = min(4, max(2, sch.sets))
+        func sets(_ sec: Int) -> [PlannedSet] { Array(repeating: PlannedSet(0.0, sec, sch.targetRir), count: n) }
+        guard let last = sessions.filter({ !$0.sets.isEmpty }).max(by: { $0.timestamp < $1.timestamp }) else {
+            return PlannedExercise(ex, sets(timedStart),
+                                   tr("New exercise: hold for about {0} seconds per set, and stop early if your form slips.", timedStart))
+        }
+        let shortest = max(0, last.sets.map(\.reps).min() ?? 0)
+        if shortest >= timedCap {
+            return PlannedExercise(ex, sets(timedCap), tr("You held {0} seconds or more. Keep it there, or try a harder variation.", timedCap))
+        }
+        let target = shortest < timedStart ? timedStart : min(timedCap, shortest + timedStep)
+        return PlannedExercise(ex, sets(target),
+                               tr("Last time your shortest set was {0} seconds → aim for {1} seconds on every set.", shortest, target))
+    }
+
     // MARK: - per-exercise progression
 
     public static func prescribe(
         _ ex: ExerciseInfo, _ sch: Scheme, _ sessions: [ExerciseSession],
         _ personal: PersonalStats? = nil, _ starting: StartingEstimates? = nil
     ) -> PlannedExercise {
+        if ex.timed { return prescribeTimed(ex, sch, sessions) }
         var p = prescribeRaw(ex, sch, sessions, personal, starting)
         if !Units.lbs { return p }
         // In lb mode, land every prescribed weight on a loadable 5 lb step.
@@ -584,6 +627,14 @@ public enum ProgressionEngine {
     // MARK: - helpers
 
     public static func stepOf(_ ex: ExerciseInfo) -> Double { Units.stepKg(ex.equipType, ex.incrementKg) }
+
+    /// "Too heavy today": about 5% lighter, at least one step, landing on a loadable step, never below one step.
+    public static func lighterToday(_ current: Double, _ step: Double) -> Double {
+        if step <= 0 || current <= step { return current }
+        let target = (current * 0.95 / step).rounded(.down) * step
+        let next = target >= current ? current - step : min(target, current - step)
+        return max(step, next)
+    }
 
     /// Kotlin's kotlin.math.round rounds halves to even; match it exactly.
     public static func roundTo(_ value: Double, _ step: Double) -> Double {

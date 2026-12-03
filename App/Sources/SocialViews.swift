@@ -61,12 +61,35 @@ private func programName(_ id: String?) -> String? { id.flatMap { ProgramCatalog
 
 private func reasonText(_ p: SocialAPI.Person) -> String {
     switch p.reason {
+    case "official": return tr("Weekly tips and news from Ironcue")
+    case "active": return tr("Active this week")
     case "crew": return tr("In your crew")
     case "program": return programName(p.programId).map { tr("Also on {0}", $0) } ?? tr("On the same program")
     case "gym": return tr("Trains at your gym")
     case "friends": return (p.count ?? 1) == 1 ? tr("Followed by 1 person you follow") : tr("Followed by {0} people you follow", p.count ?? 1)
     case "level": return tr("Similar level and schedule")
     default: return p.level.map { tr("Level {0}", $0) } ?? ""
+    }
+}
+
+/// The checkmark next to the official Ironcue account's name (set by the server only).
+struct OfficialBadge: View {
+    var size: CGFloat = 14
+    var body: some View {
+        Image(systemName: "checkmark.seal.fill").font(.system(size: size)).foregroundStyle(Brand.blue)
+            .accessibilityLabel(tr("Official Ironcue account"))
+    }
+}
+
+/// A display name with the checkmark when it's the official account.
+struct NameLine: View {
+    let name: String, official: Bool
+    var font: Font = Typo.bodyBold
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(name).font(font).foregroundStyle(Brand.ink).lineLimit(1)
+            if official { OfficialBadge() }
+        }
     }
 }
 
@@ -209,6 +232,9 @@ private struct FeedSection: View {
             }
             .pickerStyle(.segmented)
             .listRowSeparator(.hidden)
+            if model.socialProfile?.official == true {
+                OfficialToolsCard(onPosted: { reload += 1 }).listRowSeparator(.hidden)
+            }
             if model.socialProfile?.isPublic != true {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(tr("Share your workouts with the community")).font(Typo.bodyBold).foregroundStyle(Brand.blueInk)
@@ -230,7 +256,7 @@ private struct FeedSection: View {
                             ForEach(suggested) { p in
                                 VStack(spacing: 4) {
                                     Button { openUser(p.username) } label: { Avatar(name: p.displayName) }.buttonStyle(.plain)
-                                    Text(p.displayName).font(Typo.label).lineLimit(1)
+                                    NameLine(name: p.displayName, official: p.official, font: Typo.label)
                                     Text(reasonText(p)).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(2)
                                         .multilineTextAlignment(.center).frame(height: 34)
                                     Button(tr("Follow")) {
@@ -301,6 +327,9 @@ struct StoryPostRow: View {
     var onCopy: () -> Void
     var onLike: () -> Void
     var preview = false
+    /// The official account's own posts: pin to / unpin from the top of its page.
+    var onPin: (() -> Void)? = nil
+    var pinned = false
     @State private var reporting = false
     @State private var confirmBlock = false
 
@@ -314,7 +343,7 @@ struct StoryPostRow: View {
                     HStack(spacing: 10) {
                         Avatar(name: post.displayName, size: 36)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(post.displayName).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1)
+                            NameLine(name: post.displayName, official: post.official)
                             Text("@\(post.username) · \(postDate(post.createdAt))").font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
                         }
                     }
@@ -322,6 +351,9 @@ struct StoryPostRow: View {
                 .buttonStyle(.plain)
                 Spacer()
                 if !preview { Menu {
+                    if post.mine, let onPin {
+                        Button(pinned ? tr("Unpin from profile") : tr("Pin to profile"), action: onPin)
+                    }
                     if post.mine {
                         Button(tr("Delete post"), role: .destructive) { Task { _ = await SocialAPI.deletePost(post.id); onChanged() } }
                     } else {
@@ -333,6 +365,15 @@ struct StoryPostRow: View {
                 }
                 .accessibilityLabel(tr("More")) }
             }
+            if pinned { Text(tr("PINNED")).font(Typo.small.weight(.bold)).foregroundStyle(Brand.blue) }
+            if post.kind == "text" {
+                Text(post.text ?? "").font(Typo.body)
+            } else if post.kind == "tip" {
+                Text(tr("TIP OF THE WEEK")).font(Typo.small.weight(.bold)).foregroundStyle(Brand.blue)
+                Text(post.tip.flatMap { OfficialTips.text($0) } ?? tr("Update Ironcue to see this tip.")).font(Typo.bodyBold)
+                Text(OfficialTips.disclaimer).font(Typo.small).foregroundStyle(Brand.muted)
+            }
+            if post.kind == "workout" {
             if !post.caption.isEmpty { Text(post.caption).font(Typo.body) }
             Text(storyLine(post)).font(Typo.bodyBold)
             if !muscles.isEmpty {
@@ -351,6 +392,7 @@ struct StoryPostRow: View {
             Text(tr("{0} min · {1} sets", w.minutes, w.sets)).font(Typo.small).foregroundStyle(Brand.muted)
             ForEach(Array(w.records.prefix(3).enumerated()), id: \.offset) { _, r in
                 Text("★ \(r)").font(Typo.small.weight(.semibold)).foregroundStyle(Brand.blue)
+            }
             }
             if !preview { HStack(spacing: 4) {
                 Button(action: onLike) {
@@ -777,6 +819,7 @@ struct ProfileEditor: View {
     @State private var busy = false
     @State private var confirmDelete = false
     @State private var loaded = false
+    @State private var pickToFollow = false
 
     var body: some View {
         NavigationStack {
@@ -785,6 +828,7 @@ struct ProfileEditor: View {
                     HStack(spacing: 2) {
                         Text("@").foregroundStyle(Brand.muted)
                         TextField(tr("Username"), text: $username)
+                            .disabled(model.socialProfile?.official == true)
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
                             .onChange(of: username) { _, v in
                                 let clean = String(v.lowercased().filter { ("a"..."z").contains($0) || ("0"..."9").contains($0) || $0 == "_" || $0 == "." }.prefix(20))
@@ -849,6 +893,7 @@ struct ProfileEditor: View {
                     name = String((model.account?.name ?? "").split(separator: " ").first ?? "")
                 }
             }
+            .sheet(isPresented: $pickToFollow, onDismiss: { dismiss() }) { PickToFollowSheet() }
             .alert(tr("Delete your public profile?"), isPresented: $confirmDelete) {
                 Button(tr("Delete"), role: .destructive) {
                     Task { _ = await SocialAPI.deleteProfile(); model.socialProfile = nil; dismiss() }
@@ -877,6 +922,7 @@ struct ProfileEditor: View {
             return
         }
         busy = true; error = nil
+        let firstTime = model.socialProfile == nil
         let trimmedGym = gym.trimmingCharacters(in: .whitespacesAndNewlines)
         let p = SocialAPI.Profile(username: username, displayName: String(name.trimmingCharacters(in: .whitespaces).prefix(40)), isPublic: isPublic,
                                   discoverable: discoverable, onBoards: onBoards, showProgram: showProgram, gym: trimmedGym.isEmpty ? nil : trimmedGym,
@@ -887,7 +933,7 @@ struct ProfileEditor: View {
         case .ok(let saved):
             model.socialProfile = saved
             await model.syncCommunity(force: true)
-            dismiss()
+            if firstTime && saved.isPublic && !PickToFollowSheet.shown { pickToFollow = true } else { dismiss() }
         case .failed(let m, _): error = m
         }
     }
@@ -908,11 +954,23 @@ struct UserPageView: View {
         NavigationStack {
             List {
                 if let p = page {
+                    if p.official {
+                        HStack(spacing: 10) {
+                            Image(systemName: "checkmark.seal.fill").foregroundStyle(.white)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(tr("Official Ironcue account")).font(Typo.bodyBold).foregroundStyle(.white)
+                                Text(tr("Weekly tips and news from the Ironcue team.")).font(Typo.small).foregroundStyle(.white.opacity(0.85))
+                            }
+                            Spacer()
+                        }
+                        .padding(14).background(Brand.blue, in: RoundedRectangle(cornerRadius: 16))
+                        .listRowSeparator(.hidden)
+                    }
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(spacing: 14) {
                             Avatar(name: p.displayName, size: 64)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(p.displayName).font(Typo.title)
+                                NameLine(name: p.displayName, official: p.official, font: Typo.title)
                                 let sub = [p.level.map { tr("Level {0}", $0) }, programName(p.programId)].compactMap { $0 }.joined(separator: " · ")
                                 if !sub.isEmpty { Text(sub).foregroundStyle(Brand.muted) }
                                 if let g = p.gym { Text(tr("Trains at {0}", g)).font(Typo.small).foregroundStyle(Brand.muted) }
@@ -938,10 +996,15 @@ struct UserPageView: View {
                         }
                     }
                     .padding(.vertical, 4)
-                    ForEach(p.posts) { post in
+                    if let pinnedPost = p.pinned {
+                        StoryPostRow(post: pinnedPost, onUser: {}, onChanged: { reload += 1 }, onCopy: { copying = pinnedPost }, onLike: {
+                            Task { _ = await SocialAPI.like(pinnedPost.id, !pinnedPost.liked); reload += 1 }
+                        }, onPin: pinAction(p, pinnedPost), pinned: true)
+                    }
+                    ForEach(p.posts.filter { $0.id != p.pinned?.id }) { post in
                         StoryPostRow(post: post, onUser: {}, onChanged: { reload += 1 }, onCopy: { copying = post }, onLike: {
                             Task { _ = await SocialAPI.like(post.id, !post.liked); reload += 1 }
-                        })
+                        }, onPin: pinAction(p, post))
                     }
                 } else {
                     Text(error ?? tr("Loading…")).foregroundStyle(Brand.muted)
@@ -967,6 +1030,13 @@ struct UserPageView: View {
             }
             .sheet(item: $copying) { p in CopyWorkoutSheet(post: p, goToWorkout: { dismiss(); goToWorkout() }) }
         }
+    }
+
+    /// Only the official account pins, on its own page.
+    private func pinAction(_ p: SocialAPI.UserPage, _ post: SocialAPI.Post) -> (() -> Void)? {
+        guard p.mine && p.official else { return nil }
+        let target: String? = p.pinned?.id == post.id ? nil : post.id
+        return { Task { _ = await SocialAPI.pinPost(target); reload += 1 } }
     }
 
     private func stat(_ v: String, _ l: String) -> some View {
@@ -1301,6 +1371,199 @@ struct ShareRoutineButton: View {
             Button(tr("OK"), role: .cancel) {}
         } message: {
             Text(tr("Sign in to share routines, and check your connection."))
+        }
+    }
+}
+
+// MARK: - Day one: pick people to follow
+
+/// Shown once, right after you create your public profile: the official account and a few active people.
+struct PickToFollowSheet: View {
+    static var shown: Bool { UserDefaults.standard.bool(forKey: "pickToFollowShown") }
+    @Environment(\.dismiss) private var dismiss
+    @State private var people: [SocialAPI.Person] = []
+    @State private var picked: Set<String> = []
+    @State private var loading = true
+    @State private var busy = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Text(tr("Their workouts show up in your feed. You can unfollow any time.")).font(Typo.small).foregroundStyle(Brand.muted)
+                if loading { ProgressView().frame(maxWidth: .infinity) }
+                ForEach(people) { p in
+                    Button {
+                        if picked.contains(p.username) { picked.remove(p.username) } else { picked.insert(p.username) }
+                    } label: {
+                        HStack(spacing: 10) {
+                            Avatar(name: p.displayName)
+                            VStack(alignment: .leading, spacing: 2) {
+                                NameLine(name: p.displayName, official: p.official)
+                                Text(reasonText(p)).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
+                            }
+                            Spacer()
+                            Image(systemName: picked.contains(p.username) ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(picked.contains(p.username) ? Brand.blue : Brand.muted).font(.system(size: 22))
+                        }
+                        .frame(minHeight: 52)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(picked.contains(p.username) ? .isSelected : [])
+                }
+            }
+            .listStyle(.plain)
+            .navigationTitle(tr("Pick 3 people to follow"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(tr("Skip")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(picked.count == 1 ? tr("Follow 1") : tr("Follow {0}", picked.count)) {
+                        busy = true
+                        Task {
+                            for u in picked { _ = await SocialAPI.follow(u, true) }
+                            busy = false
+                            dismiss()
+                        }
+                    }
+                    .disabled(busy || picked.isEmpty)
+                }
+            }
+            .task {
+                UserDefaults.standard.set(true, forKey: "pickToFollowShown")
+                if case .ok(let list) = await SocialAPI.suggestions() {
+                    people = Array(list.prefix(8))
+                    picked = Set(list.prefix(3).map(\.username))
+                }
+                loading = false
+                if people.isEmpty { dismiss() }
+            }
+        }
+    }
+}
+
+// MARK: - The official account's tools
+
+/// Only for the official Ironcue account: post an announcement, see and skip the upcoming weekly tips.
+struct OfficialToolsCard: View {
+    var onPosted: () -> Void
+    @State private var announcing = false
+    @State private var tips = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                OfficialBadge()
+                Text(tr("Official tools")).font(Typo.bodyBold).foregroundStyle(Brand.blueInk)
+            }
+            Text(tr("Weekly tips post themselves once a week. Pin a post from your profile page.")).font(Typo.small).foregroundStyle(Brand.blueInk)
+            HStack {
+                Button(tr("New announcement")) { announcing = true }.buttonStyle(.borderedProminent)
+                Button(tr("Upcoming tips")) { tips = true }.buttonStyle(.bordered)
+            }
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Brand.blueSoft, in: RoundedRectangle(cornerRadius: 16))
+        .sheet(isPresented: $announcing) { AnnounceSheet(onPosted: onPosted) }
+        .sheet(isPresented: $tips) { UpcomingTipsSheet() }
+    }
+}
+
+private struct AnnounceSheet: View {
+    var onPosted: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @State private var error: String?
+    @State private var busy = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextEditor(text: $text).frame(minHeight: 140)
+                        .onChange(of: text) { _, v in
+                            let clean = String(String(v.unicodeScalars.filter { $0 == "\n" || !CharacterSet.controlCharacters.contains($0) }).prefix(500))
+                            if clean != v { text = clean }
+                        }
+                } footer: { Text("\(text.count)/500 · " + tr("Text only, no links.")) }
+                if let error { Text(error).foregroundStyle(Brand.down).font(Typo.small) }
+            }
+            .navigationTitle(tr("New announcement"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(tr("Post")) {
+                        busy = true; error = nil
+                        Task {
+                            let r = await SocialAPI.announce(text.trimmingCharacters(in: .whitespacesAndNewlines))
+                            busy = false
+                            switch r {
+                            case .ok: onPosted(); dismiss()
+                            case .failed(let m, _): error = m
+                            }
+                        }
+                    }
+                    .disabled(busy || text.trimmingCharacters(in: .whitespacesAndNewlines).count < 2)
+                }
+            }
+        }
+    }
+}
+
+private struct UpcomingTipsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var tools: SocialAPI.OfficialTools?
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let t = tools {
+                    Text(t.nextAt.map { tr("Next one goes out {0}.", postDate($0)) }
+                         ?? tr("Next one goes out next week, at a random time between 9:00 and 19:00 New York time."))
+                        .font(Typo.small).foregroundStyle(Brand.muted)
+                    ForEach(Array(t.upcoming.enumerated()), id: \.element.tip) { i, u in
+                        HStack(alignment: .top) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(i == 0 ? tr("Next: tip {0}", u.tip) : tr("Tip {0}", u.tip)).font(Typo.label).foregroundStyle(Brand.blue)
+                                Text(OfficialTips.text(u.tip) ?? u.english).font(Typo.small)
+                            }
+                            Spacer()
+                            Button(tr("Skip")) { Task { await toggle(u.tip, true) } }.buttonStyle(.borderless)
+                        }
+                    }
+                    if !t.skipped.isEmpty {
+                        Section(tr("Skipped")) {
+                            ForEach(t.skipped, id: \.self) { n in
+                                HStack {
+                                    Text(tr("Tip {0}", n)).font(Typo.small)
+                                    Spacer()
+                                    Button(tr("Undo")) { Task { await toggle(n, false) } }.buttonStyle(.borderless)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Text(error ?? tr("Loading…")).foregroundStyle(Brand.muted)
+                }
+                if tools != nil, let error { Text(error).foregroundStyle(Brand.down).font(Typo.small) }
+            }
+            .navigationTitle(tr("Upcoming tips"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("Done")) { dismiss() } } }
+            .task {
+                switch await SocialAPI.officialTools() {
+                case .ok(let t): tools = t
+                case .failed(let m, _): error = m
+                }
+            }
+        }
+    }
+
+    private func toggle(_ tip: Int, _ skip: Bool) async {
+        switch await SocialAPI.skipTip(tip, skip: skip) {
+        case .ok(let t): tools = t; error = nil
+        case .failed(let m, _): error = m
         }
     }
 }

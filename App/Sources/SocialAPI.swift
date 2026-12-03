@@ -13,6 +13,8 @@ enum SocialAPI {
         var username: String; var displayName: String; var isPublic: Bool
         var discoverable = true; var onBoards = false; var showProgram = true; var gym: String? = nil
         var allowCopy = true
+        /// The official Ironcue account (set by the server only).
+        var official = false
     }
     struct Post: Hashable, Identifiable {
         let id: String, username: String, displayName: String, mine: Bool, caption: String, createdAt: Int64
@@ -21,11 +23,18 @@ enum SocialAPI {
         var extras = PostExtras(changePct: nil, muscles: [], reps: [])
         /// The author lets people copy this workout (the server leaves out reps otherwise).
         var copyable = false
+        /// "workout", "text" (official announcement) or "tip" (official weekly tip, by number).
+        var kind = "workout"
+        var text: String? = nil, tip: Int? = nil
+        /// Posted by the official Ironcue account.
+        var official = false
     }
     struct UserPage: Hashable {
         let username: String, displayName: String, mine: Bool, followers: Int, following: Int, isFollowing: Bool
         let posts: [Post]
         var level: Int? = nil, programId: String? = nil, streak: Int? = nil, gym: String? = nil
+        var official = false
+        var pinned: Post? = nil
     }
     /// Extra post data for the story line (kept beside the shared FeedItem).
     struct PostExtras: Hashable { let changePct: Int?; let muscles: [MuscleSets]; let reps: [Int] }
@@ -35,6 +44,7 @@ enum SocialAPI {
         let username: String, displayName: String, level: Int?
         var isFollowing = false
         var reason: String? = nil, programId: String? = nil, count: Int? = nil
+        var official = false
     }
     struct FoundRoutine: Hashable, Identifiable { var id: String { code }; let code: String, name: String, exercises: Int, by: String }
     struct BoardEntry: Hashable, Identifiable { var id: String { username }; let rank: Int, username: String, displayName: String, value: Double, goal: Int, mine: Bool }
@@ -67,6 +77,10 @@ enum SocialAPI {
         case "gym_unavailable": return tr("Gym names aren't available yet. Try again later.")
         case "signed_out": return tr("Sign in to use the community.")
         case "offline": return tr("No connection. Try again.")
+        case "invalid_code": return tr("That code doesn't exist. Check it and try again.")
+        case "own_code": return tr("That's your own code. Share it with a friend instead.")
+        case "not_new": return tr("Invite codes are for new accounts, within 7 days of signing up.")
+        case "already_joined": return tr("You already used an invite code.")
         default: return code == 404 ? tr("This profile isn't available.") : tr("Something went wrong. Try again.")
         }
     }
@@ -94,13 +108,13 @@ enum SocialAPI {
         return await call("DELETE", "/v1/social/posts/\(id)", nil) { _ in () }
     }
     static func feed(discover: Bool, before: Int64? = nil) async -> Outcome<[Post]> {
-        var path = "/v1/social/feed?kind=\(discover ? "discover" : "following")"
+        var path = "/v1/social/feed?v=2&kind=\(discover ? "discover" : "following")"
         if let before { path += "&before=\(before)" }
         return await call("GET", path, nil) { o in (o["posts"] as? [[String: Any]])?.compactMap(post) }
     }
     static func user(_ username: String) async -> Outcome<UserPage> {
         guard validUsername(username) else { return .failed(message("", code: 404), code: 404) }
-        return await call("GET", "/v1/social/users/\(username)", nil) { o in
+        return await call("GET", "/v1/social/users/\(username)?v=2", nil) { o in
             guard let u = o["username"] as? String else { return nil }
             var page = UserPage(username: u, displayName: o["displayName"] as? String ?? u, mine: o["mine"] as? Bool ?? false,
                                 followers: int(o["followers"]), following: int(o["following"]), isFollowing: o["isFollowing"] as? Bool ?? false,
@@ -109,6 +123,8 @@ enum SocialAPI {
             page.programId = o["programId"] as? String
             page.streak = o["streak"] as? Int
             page.gym = o["gym"] as? String
+            page.official = o["official"] as? Bool ?? false
+            page.pinned = (o["pinned"] as? [String: Any]).flatMap(post)
             return page
         }
     }
@@ -137,7 +153,8 @@ enum SocialAPI {
         guard let u = o["username"] as? String else { return nil }
         return Person(username: u, displayName: o["displayName"] as? String ?? u, level: o["level"] as? Int,
                       isFollowing: o["isFollowing"] as? Bool ?? false, reason: o["reason"] as? String,
-                      programId: o["programId"] as? String, count: o["count"] as? Int)
+                      programId: o["programId"] as? String, count: o["count"] as? Int,
+                      official: o["official"] as? Bool ?? false)
     }
     private static func challengesOf(_ o: [String: Any]) -> Challenges? {
         guard let list = o["challenges"] as? [[String: Any]] else { return nil }
@@ -206,6 +223,69 @@ enum SocialAPI {
         return await call("PUT", "/v1/social/stats", body) { _ in () }
     }
 
+    // MARK: the official account's tools (only it gets answers)
+
+    struct UpcomingTip: Hashable, Identifiable { var id: Int { tip }; let tip: Int; let english: String }
+    struct OfficialTools: Hashable { let upcoming: [UpcomingTip]; let skipped: [Int]; let nextAt: Int64?; let lastPosted: Int? }
+    private static func toolsOf(_ o: [String: Any]) -> OfficialTools? {
+        guard let up = o["upcoming"] as? [[String: Any]] else { return nil }
+        let next = (o["nextAt"] as? NSNumber)?.int64Value
+        return OfficialTools(
+            upcoming: up.map { UpcomingTip(tip: int($0["tip"]), english: $0["text"] as? String ?? "") }.filter { (1...999).contains($0.tip) },
+            skipped: (o["skipped"] as? [Any] ?? []).map { int($0) },
+            nextAt: (next ?? 0) > 0 ? next : nil, lastPosted: (o["lastPosted"] as? NSNumber)?.intValue)
+    }
+    static func officialTools() async -> Outcome<OfficialTools> { await call("GET", "/v1/official", nil, parse: toolsOf) }
+    static func skipTip(_ tip: Int, skip: Bool) async -> Outcome<OfficialTools> {
+        await call("POST", "/v1/official/tips/skip", ["tip": tip, "skip": skip], parse: toolsOf)
+    }
+    static func announce(_ text: String) async -> Outcome<String> {
+        await call("POST", "/v1/official/announce", ["text": String(text.prefix(500))]) { $0["id"] as? String }
+    }
+    static func pinPost(_ postId: String?) async -> Outcome<Void> {
+        if let postId, !validPostId(postId) { return .failed(message("", code: 400), code: 400) }
+        return await call("POST", "/v1/official/pin", ["postId": postId.map { $0 as Any } ?? NSNull()]) { _ in () }
+    }
+
+    // MARK: invite a friend
+
+    struct InviteJoined: Hashable { let progress: Int, needed: Int, qualified: Bool }
+    struct InviteReward: Hashable { let reason: String; let code: String?; let platform: String? }
+    struct InviteInfo: Hashable {
+        let code: String, url: String, friendsJoined: Int, friendsQualified: Int, inviterRewarded: Bool
+        let joined: InviteJoined?, reward: InviteReward?
+    }
+    struct InviteFinish: Hashable { let counted: Bool, progress: Int, qualified: Bool }
+    static func validInviteCode(_ c: String) -> Bool { c.range(of: "^[A-Z2-9]{8}$", options: .regularExpression) != nil }
+    private static func inviteOf(_ o: [String: Any]) -> InviteInfo? {
+        guard let code = o["code"] as? String, validInviteCode(code) else { return nil }
+        let url = (o["url"] as? String).flatMap { $0.hasPrefix("https://ironcue.app/") ? $0 : nil } ?? "https://ironcue.app/invite/?c=\(code)"
+        let j = o["joined"] as? [String: Any], r = o["reward"] as? [String: Any]
+        return InviteInfo(code: code, url: url, friendsJoined: int(o["friendsJoined"]), friendsQualified: int(o["friendsQualified"]),
+                          inviterRewarded: o["inviterRewarded"] as? Bool ?? false,
+                          joined: j.map { InviteJoined(progress: int($0["progress"]), needed: int($0["needed"], 2), qualified: $0["qualified"] as? Bool ?? false) },
+                          reward: r.map { InviteReward(reason: $0["reason"] as? String ?? "", code: $0["code"] as? String, platform: $0["platform"] as? String) })
+    }
+    static func invite() async -> Outcome<InviteInfo> { await call("GET", "/v1/invite", nil, parse: inviteOf) }
+    static func claimInvite(_ code: String) async -> Outcome<InviteInfo> {
+        let clean = String(code.uppercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }.prefix(8))
+        return await call("POST", "/v1/invite/claim", ["code": clean], parse: inviteOf)
+    }
+    /// The server notes when the workout started (the phone's clock isn't trusted). nil token = nothing pending.
+    static func inviteStart() async -> Outcome<String?> { await call("POST", "/v1/invite/start", [:]) { .some($0["token"] as? String) } }
+    static func inviteFinish(token: String, sets: Int) async -> Outcome<InviteFinish> {
+        await call("POST", "/v1/invite/finish", ["token": token, "sets": min(max(sets, 0), 500)]) { o in
+            InviteFinish(counted: o["counted"] as? Bool ?? false, progress: int(o["progress"]), qualified: o["qualified"] as? Bool ?? false)
+        }
+    }
+    /// Your 2-week App Store offer code (handed out once). code 409 = no codes uploaded yet.
+    static func rewardCode() async -> Outcome<InviteReward> {
+        await call("POST", "/v1/invite/reward", ["platform": "ios"]) { o in
+            let c = (o["code"] as? String).flatMap { $0.range(of: "^[A-Za-z0-9-]{6,40}$", options: .regularExpression) != nil ? $0 : nil }
+            return InviteReward(reason: "", code: c, platform: o["platform"] as? String)
+        }
+    }
+
     // MARK: share links
 
     static func shareRoutine(name: String, items: [(String, Int, Int)]) async -> Outcome<String> {
@@ -231,7 +311,11 @@ enum SocialAPI {
         guard let u = o["username"] as? String else { return nil }
         return Profile(username: u, displayName: o["displayName"] as? String ?? u, isPublic: o["public"] as? Bool ?? false,
                        discoverable: o["discoverable"] as? Bool ?? true, onBoards: o["onBoards"] as? Bool ?? false,
-                       showProgram: o["showProgram"] as? Bool ?? true, gym: o["gym"] as? String, allowCopy: o["allowCopy"] as? Bool ?? true)
+                       showProgram: o["showProgram"] as? Bool ?? true, gym: o["gym"] as? String, allowCopy: o["allowCopy"] as? Bool ?? true, official: o["official"] as? Bool ?? false)
+    }
+    private static func postKind(_ v: Any?) -> String {
+        let k = v as? String ?? "workout"
+        return ["workout", "text", "tip"].contains(k) ? k : "workout"
     }
     private static func post(_ o: [String: Any]) -> Post? {
         guard let id = o["id"] as? String else { return nil }
@@ -253,7 +337,10 @@ enum SocialAPI {
                     mine: o["mine"] as? Bool ?? false, caption: o["caption"] as? String ?? "",
                     createdAt: (o["createdAt"] as? NSNumber)?.int64Value ?? 0, likes: int(o["likes"]), liked: o["liked"] as? Bool ?? false,
                     workout: item, extras: PostExtras(changePct: w["changePct"] as? Int, muscles: muscles, reps: reps),
-                    copyable: o["copyable"] as? Bool ?? false)
+                    copyable: o["copyable"] as? Bool ?? false,
+                    kind: postKind(o["kind"]),
+                    text: (o["text"] as? String).map { String($0.prefix(600)) }, tip: (o["tip"] as? NSNumber)?.intValue,
+                    official: o["official"] as? Bool ?? false)
     }
 
     private static let session: URLSession = {

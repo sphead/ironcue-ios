@@ -47,6 +47,8 @@ struct ExercisePoses: View {
     var body: some View {
         let start = PoseCache.image(name, "start", small: false)
         let end = PoseCache.image(name, "peak", small: false)
+        // Holds (plank, carries) have a single picture: shown smaller and without a Start/End label.
+        let single = start == nil || end == nil
         if start != nil || end != nil {
             VStack(spacing: 4) {
                 HStack(spacing: 10) {
@@ -55,10 +57,10 @@ struct ExercisePoses: View {
                             VStack(spacing: 4) {
                                 Image(uiImage: img).resizable().scaledToFit()
                                     .clipShape(RoundedRectangle(cornerRadius: 14))
-                                    .accessibilityLabel(tr("{0}: {1} position", name, pair.0))
-                                Text(pair.0).font(Typo.small).foregroundStyle(Brand.muted)
+                                    .accessibilityLabel(single ? tr("Demonstration of {0}", name) : tr("{0}: {1} position", name, pair.0))
+                                if !single { Text(pair.0).font(Typo.small).foregroundStyle(Brand.muted) }
                             }
-                            .frame(maxWidth: .infinity)
+                            .frame(maxWidth: single ? 220 : .infinity)
                         }
                     }
                 }
@@ -129,7 +131,8 @@ struct ExercisePage: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("\(exercise.muscle.label) · \(exercise.equipType.label)").font(Typo.body).foregroundStyle(Brand.muted)
+                    Text("\(exercise.muscle.label) · \(exercise.gear.label)" + (exercise.timed ? " · " + tr("Logged in seconds") : ""))
+                        .font(Typo.body).foregroundStyle(Brand.muted)
                     ExercisePoses(name: exercise.name)
                     card {
                         if let h = ExerciseHowTo.forName(exercise.name) {
@@ -168,7 +171,7 @@ struct ExercisePage: View {
                 tile(tr("Best estimated max"), Units.w(st.bestMaxKg))
                 tile(tr("Heaviest set"), st.heaviest.map { "\(Units.w($0.weightKg)) × \($0.reps)" } ?? "–")
             } else {
-                tile(tr("Most reps"), st.mostReps.map { "\($0.reps)" } ?? "–")
+                tile(exercise.timed ? tr("Longest") : tr("Most reps"), st.mostReps.map { exercise.timed ? tr("{0} s", $0.reps) : "\($0.reps)" } ?? "–")
                 tile(tr("Sets done"), "\(st.totalSets)")
             }
         }
@@ -230,7 +233,7 @@ struct ExercisePage: View {
                     Spacer()
                     if d.bestMaxKg > 0 { Text(tr("est. max {0}", Units.w(d.bestMaxKg))).font(Typo.small).foregroundStyle(Brand.muted) }
                 }
-                Text(d.sets.map { $0.weightKg > 0 ? "\(Units.w($0.weightKg)) × \($0.reps)" : tr("{0} reps", $0.reps) }.joined(separator: "   "))
+                Text(d.sets.map { exercise.timed ? tr("{0} s", $0.reps) : $0.weightKg > 0 ? "\(Units.w($0.weightKg)) × \($0.reps)" : tr("{0} reps", $0.reps) }.joined(separator: "   "))
                     .font(Typo.body)
             }
         }

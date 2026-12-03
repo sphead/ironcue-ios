@@ -23,11 +23,29 @@ public func defaultPattern(_ m: Muscle) -> Pattern {
     case .biceps: return .curl
     case .triceps: return .triceps
     case .core: return .coreStability
+    case .calves: return .calfRaise
     }
 }
 
 public enum ExerciseCatalog {
-    public static let byName: [String: CatalogEntry] = [
+    /// The original 49 plus the extra exercises (ExerciseCatalogMore, generated).
+    public static let byName: [String: CatalogEntry] = original.merging(
+        ExerciseCatalogMore.all.map { ($0.name, $0.entry) }, uniquingKeysWith: { a, _ in a })
+
+    private static let moreByName: [String: MoreExercise] = Dictionary(
+        ExerciseCatalogMore.all.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
+
+    /// Equipment kind of a built-in exercise (English name); your own exercises follow their equipment type.
+    public static func gear(_ name: String, _ type: EquipType) -> Gear { moreByName[name]?.gear ?? Gear.of(type) }
+
+    /// Logged in seconds with no weight (plank, side plank, carries).
+    public static func isTimed(_ name: String) -> Bool { ExerciseCatalogMore.timed.contains(name) }
+
+    /// One of the extra exercises. The coach never picks these on its own: they come in only when you choose them
+    /// (picker, swap, program) or once you've logged them, so automatic plans stay exactly as before.
+    public static func isExtra(_ name: String) -> Bool { moreByName[name] != nil }
+
+    private static let original: [String: CatalogEntry] = [
         "Barbell Bench Press": CatalogEntry(pattern: .horizontalPush, loadFactor: 1.0, stress: [.shoulder, .elbow, .wrist]),
         "Incline Dumbbell Press": CatalogEntry(pattern: .horizontalPush, loadFactor: 0.35, stress: [.shoulder, .elbow]),
         "Dumbbell Bench Press": CatalogEntry(pattern: .horizontalPush, loadFactor: 0.40, stress: [.shoulder, .elbow]),
@@ -145,14 +163,25 @@ public enum ExerciseCatalog {
         }
     }
 
-    /// The full library as engine-ready exercises, ids 1...n in seed order.
-    public static func library() -> [ExerciseInfo] {
-        seed.enumerated().map { i, s in
+    /// The full library as engine-ready exercises, ids 1...n: the original 49 in seed order, then the extra ones,
+    /// so ids of the original exercises never change.
+    public static func library() -> [ExerciseInfo] { builtLibrary }
+
+    private static let builtLibrary: [ExerciseInfo] = {
+        let base = seed.enumerated().map { i, s in
             let meta = lookup(s.0, s.1)
             return ExerciseInfo(
                 id: Int64(i + 1), name: s.0, muscle: s.1, equipType: s.2, isCompound: s.3,
                 incrementKg: increment(for: s.2), pattern: meta.pattern, loadFactor: .some(meta.loadFactor), stress: meta.stress
             )
         }
-    }
+        let more = ExerciseCatalogMore.all.enumerated().map { i, m in
+            ExerciseInfo(
+                id: Int64(seed.count + i + 1), name: m.name, muscle: m.muscle, equipType: m.equipType, isCompound: m.compound,
+                incrementKg: m.incrementKg, pattern: m.entry.pattern, loadFactor: .some(m.entry.loadFactor), stress: m.entry.stress,
+                gear: m.gear, timed: ExerciseCatalogMore.timed.contains(m.name), extra: true
+            )
+        }
+        return base + more
+    }()
 }

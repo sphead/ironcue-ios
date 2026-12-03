@@ -46,9 +46,9 @@ final class CsvImportTests: EngineTestCase {
         var mapping: [String: String?] = [:]
         for e in p.exercises { mapping[e] = CsvImport.match(e) }
         let b = CsvImport.toBackup(p, mapping: mapping, lbs: true, now: 0)
-        XCTAssertEqual(b.workouts[0].sets.first { $0.exercise.hasPrefix("Deadlift") }!.weightKg, 142.88, accuracy: 0.01)
-        XCTAssertEqual(b.exercises.map(\.name), ["Deadlift (Barbell)"])
-        XCTAssertEqual(b.exercises[0].muscle, "BACK")
+        // Deadlift is now in the built-in library, so no custom exercise is created for it.
+        XCTAssertEqual(b.workouts[0].sets.first { $0.exercise == "Barbell Deadlift" }?.weightKg ?? 0, 142.88, accuracy: 0.01)
+        XCTAssertTrue(b.exercises.isEmpty)
         XCTAssertTrue(b.workouts[0].sets.contains { $0.exercise == "Lat Pulldown" })
         XCTAssertTrue(b.workouts[0].sets.contains { $0.exercise == "Dumbbell Curl" })
     }
@@ -68,12 +68,13 @@ final class CsvImportTests: EngineTestCase {
             "Pull Up": "Pull-Up", "Chin Up": "Chin-Up", "Push Up": "Push-Up", "Triceps Dip": "Dips",
             "Chest Fly (Dumbbell)": "Dumbbell Fly", "Cable Fly Crossovers": "Cable Fly", "Face Pull": "Face Pull",
             "Bulgarian Split Squat": "Bulgarian Split Squat", "Dumbbell Row": "One-Arm Dumbbell Row",
-            "Hanging Knee Raise": "Hanging Leg Raise", "Glute Kickback (Cable)": "Cable Kickback",
+            "Hanging Knee Raise": "Hanging Knee Raise", "Hanging Leg Raise": "Hanging Leg Raise",
+            "Deadlift (Barbell)": "Barbell Deadlift", "Front Squat (Barbell)": "Front Squat",
+            "Seated Calf Raise (Machine)": "Seated Calf Raise", "Plank": "Plank",
+            "Glute Kickback (Cable)": "Cable Kickback",
         ]
         let wrong = cases.filter { CsvImport.match($0.key) != $0.value }.map { "\($0.key) -> \(CsvImport.match($0.key) ?? "nil")" }
         XCTAssertEqual(wrong, [])
-        XCTAssertNil(CsvImport.match("Deadlift (Barbell)"))
-        XCTAssertNil(CsvImport.match("Front Squat (Barbell)"))
         XCTAssertEqual(CsvImport.guessMuscle("Nordic Hamstring Curl"), .hamstrings)
     }
 
@@ -120,7 +121,7 @@ final class CsvImportTests: EngineTestCase {
     func testTrialBonusAndJoin() {
         let ul = ProgramCatalog.byId("upper_lower_12")!, fs = ProgramCatalog.byId("first_steps")!, ppl = ProgramCatalog.byId("push_pull_legs")!
         let t = ProgramTrial(programId: ul.id, startedAt: 0)
-        XCTAssertTrue(ProgramCatalog.canStartTrial(ul, pro: false, trial: nil))
+        XCTAssertFalse(ProgramCatalog.canStartTrial(ul, pro: false, trial: nil))   // the store trial replaces it
         XCTAssertFalse(ProgramCatalog.canStartTrial(ul, pro: false, trial: t))
         XCTAssertTrue(ProgramCatalog.canFollow(ul, pro: false, trial: t, now: 20 * day))
         var t4 = t; t4.workouts = 4

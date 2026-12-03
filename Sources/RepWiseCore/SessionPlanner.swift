@@ -188,7 +188,7 @@ public enum SessionPlanner {
         _ ex: ExerciseInfo, _ all: [ExerciseInfo], _ equipment: Equipment, _ avoid: Set<Joint>, _ exclude: Set<Int64>
     ) -> [ExerciseInfo] {
         let ok = all.filter {
-            $0.id != ex.id && !exclude.contains($0.id) && equipment.allows($0.equipType) && !loadsAvoided($0, avoid)
+            $0.id != ex.id && !exclude.contains($0.id) && equipment.allows($0.equipType) && equipment.allowsGear($0.gear) && !loadsAvoided($0, avoid)
         }
         let same = ok.filter { $0.pattern == ex.pattern }
         let sameMuscle = ok.filter { $0.muscle == ex.muscle && $0.pattern != ex.pattern }
@@ -197,6 +197,23 @@ public enum SessionPlanner {
 
     /// Converts a working weight between two exercises of the same pattern, rounded down ~5% to be safe.
     /// nil when no sensible conversion exists, so the user picks the weight.
+    /// "Machine busy": the `n` best alternatives from `options` (already filtered by swapOptions). Same movement and
+    /// muscle first; then lifts you've done before (so your own numbers carry over), then a different piece of
+    /// equipment, then the original library over the extra exercises. Mirrors SessionPlanner.kt.
+    public static func bestSwaps(_ ex: ExerciseInfo, _ options: [ExerciseInfo], timesDone: [Int64: Int], n: Int = 3) -> [ExerciseInfo] {
+        func score(_ o: ExerciseInfo) -> Int {
+            (o.pattern == ex.pattern ? 8 : 0) + (o.muscle == ex.muscle ? 4 : 0) + ((timesDone[o.id] ?? 0) > 0 ? 2 : 0)
+                + (o.gear != ex.gear ? 1 : 0) + (o.extra ? 0 : 1)
+        }
+        let pool = options.filter { $0.muscle == ex.muscle || $0.pattern == ex.pattern }
+        let ranked = pool.enumerated().sorted { a, b in
+            let sa = score(a.element) * 1000 + min(999, timesDone[a.element.id] ?? 0)
+            let sb = score(b.element) * 1000 + min(999, timesDone[b.element.id] ?? 0)
+            return sa != sb ? sa > sb : a.offset < b.offset   // stable: library order on ties
+        }
+        return ranked.prefix(n).map(\.element)
+    }
+
     public static func convertLoad(_ from: ExerciseInfo, _ to: ExerciseInfo, _ weightKg: Double?) -> Double? {
         if to.equipType == .bodyweight && to.loadFactor == nil { return 0 }
         guard let f = from.loadFactor, let t = to.loadFactor else { return nil }

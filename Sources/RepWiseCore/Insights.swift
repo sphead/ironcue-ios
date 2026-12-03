@@ -15,7 +15,16 @@ public struct Streak: Hashable, Sendable {
     public let best: Int
     public let thisWeek: Int
     public let target: Int
+    /// Missed weeks inside the current streak that a monthly rest week covered (Monday-based week numbers).
+    public var restWeeks: [Int64] = []
+    /// Last week was covered by this month's rest week: tell the user their streak is safe.
+    public var restWeekLastWeek: Bool = false
     public var thisWeekDone: Bool { thisWeek >= target }
+
+    public init(weeks: Int, best: Int, thisWeek: Int, target: Int, restWeeks: [Int64] = [], restWeekLastWeek: Bool = false) {
+        self.weeks = weeks; self.best = best; self.thisWeek = thisWeek; self.target = target
+        self.restWeeks = restWeeks; self.restWeekLastWeek = restWeekLastWeek
+    }
 }
 
 public enum Streaks {
@@ -28,31 +37,56 @@ public enum Streaks {
         floorDiv(floorDiv(t + offsetMs(t), day) + 3, 7)
     }
 
+    /// Calendar month (year * 12 + month) of a week's Monday.
+    public static func monthOfWeek(_ week: Int64) -> Int {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "UTC")!
+        let d = Date(timeIntervalSince1970: TimeInterval((week * 7 - 3) * 86_400))
+        let c = cal.dateComponents([.year, .month], from: d)
+        return c.year! * 12 + c.month!
+    }
+
     /// A week counts when you hit your weekly target. The current week never breaks the streak while it's running.
+    /// Streak protection: one missed week per calendar month (the month its Monday falls in) is a rest week. It keeps
+    /// the streak alive without adding to it, is used automatically, only inside a streak (never two missed weeks in
+    /// a row), and is worked out from your history alone, so every phone agrees. Mirrors Insights.kt.
     public static func compute(_ workoutTimes: [Int64], target: Int, now: Int64, offsetMs: (Int64) -> Int64 = localOffset) -> Streak {
         let goal = max(1, target)
         var perWeek: [Int64: Int] = [:]
         for t in workoutTimes { perWeek[weekIndex(t, offsetMs: offsetMs), default: 0] += 1 }
         let current = weekIndex(now, offsetMs: offsetMs)
         let thisWeek = perWeek[current] ?? 0
-        var streak = 0
-        var w = current - 1
-        while (perWeek[w] ?? 0) >= goal { streak += 1; w -= 1 }
-        if thisWeek >= goal { streak += 1 }
-        var best = 0
         var run = 0
-        if let first = perWeek.keys.min(), first <= current {
-            for wk in first...current {
-                if (perWeek[wk] ?? 0) >= goal { run += 1; best = max(best, run) } else if wk != current { run = 0 }
+        var best = 0
+        var restInRun: [Int64] = []
+        var usedMonths = Set<Int>()
+        var lastWasRest = false
+        if let first = perWeek.keys.filter({ $0 <= current }).min(), first < current {
+            for w in first..<current {
+                if (perWeek[w] ?? 0) >= goal {
+                    run += 1
+                    lastWasRest = false
+                } else if run > 0 && !lastWasRest && usedMonths.insert(monthOfWeek(w)).inserted {
+                    restInRun.append(w)
+                    lastWasRest = true
+                } else {
+                    run = 0
+                    restInRun = []
+                    lastWasRest = false
+                }
+                best = max(best, run)
             }
         }
-        return Streak(weeks: streak, best: max(best, streak), thisWeek: thisWeek, target: goal)
+        if thisWeek >= goal { run += 1 }
+        best = max(best, run)
+        return Streak(weeks: run, best: best, thisWeek: thisWeek, target: goal,
+                      restWeeks: run > 0 ? restInRun : [], restWeekLastWeek: run > 0 && restInRun.contains(current - 1))
     }
 }
 
 // MARK: - Personal records
 
-public enum PrKind: Sendable { case estimatedMax, heaviest, mostReps }
+public enum PrKind: Sendable { case estimatedMax, heaviest, mostReps, longestHold }
 
 public struct PersonalRecord: Hashable, Sendable {
     public let exerciseId: Int64
@@ -66,13 +100,14 @@ public struct PersonalRecord: Hashable, Sendable {
         case .estimatedMax: return tr("{0}: new best estimated max {1} (was {2})", name, Units.w(value), Units.w(previous))
         case .heaviest: return tr("{0}: heaviest ever, {1} (was {2})", name, Units.w(value), Units.w(previous))
         case .mostReps: return tr("{0}: most reps ever, {1} (was {2})", name, Int(value), Int(previous))
+        case .longestHold: return tr("{0}: longest ever, {1} s (was {2} s)", name, Int(value), Int(previous))
         }
     }
 }
 
 public enum Records {
     /// PRs set in one workout compared with everything logged before it. First-time exercises don't count.
-    public static func detect(_ workout: [LoggedSet], before: [LoggedSet], names: [Int64: String]) -> [PersonalRecord] {
+    public static func detect(_ workout: [LoggedSet], before: [LoggedSet], names: [Int64: String], timed: Set<Int64> = []) -> [PersonalRecord] {
         var out: [PersonalRecord] = []
         var order: [Int64] = []
         for s in workout where !order.contains(s.exerciseId) { order.append(s.exerciseId) }
@@ -81,6 +116,14 @@ public enum Records {
             let prior = before.filter { $0.exerciseId == id }
             if prior.isEmpty { continue }
             let name = names[id] ?? tr("Exercise")
+            if timed.contains(id) {
+                // Holds and carries: the reps field holds seconds, and there's no weight.
+                let r = sets.map(\.reps).max() ?? 0
+                if let pr = prior.map(\.reps).max(), r > pr {
+                    out.append(PersonalRecord(exerciseId: id, name: name, kind: .longestHold, value: Double(r), previous: Double(pr)))
+                }
+                continue
+            }
             if sets.contains(where: { $0.weightKg > 0 }) {
                 let e = sets.map { ProgressionEngine.e1rm($0.weightKg, $0.reps, $0.rir) }.max()!
                 let pe = prior.map { ProgressionEngine.e1rm($0.weightKg, $0.reps, $0.rir) }.max()!
@@ -393,6 +436,7 @@ public enum CoachQA {
     }
 
     static func findMuscle(_ q: String) -> Muscle? {
+        if q.contains("calf") || q.contains("calves") || q.contains("mollet") || q.contains("gemelo") { return .calves }
         if q.contains("leg") || q.contains("jambe") || q.contains("pierna") || q.contains("quad") || q.contains("squat") { return .quads }
         if q.contains("hamstring") { return .hamstrings }
         if q.contains("glute") { return .glutes }

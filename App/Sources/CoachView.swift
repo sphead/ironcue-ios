@@ -133,6 +133,9 @@ struct CoachView: View {
         if model.legal.clearanceAdvised {
             NoteCard(text: tr("Reminder: your health check suggested talking to a doctor before training hard. Until you have, keep the effort light and stop if you feel unwell."), warning: true)
         }
+        if model.active == nil, let wp = model.weekPlan {
+            WeekPlanCard(plan: wp) { model.dismissWeekPlan() }
+        }
         if askReminders && model.active == nil {
             ReminderInviteCard(daysPerWeek: model.profile?.daysPerWeek) { askReminders = false }
         } else if Telemetry.shared.choice == nil && model.active == nil {
@@ -320,6 +323,9 @@ struct PlanRow: View {
     private var setsSummary: String {
         let s = item.sets
         guard let f = s.first else { return "" }
+        if item.exercise.timed {
+            return s.allSatisfy({ $0.reps == f.reps }) ? tr("{0} sets of {1} s", s.count, f.reps) : tr("{0} sets", s.count)
+        }
         return s.allSatisfy({ $0.reps == f.reps }) ? tr("{0} sets of {1}", s.count, f.reps) : "\(s.count) sets"
     }
 
@@ -337,7 +343,7 @@ struct PlanRow: View {
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text(loadText(item.sets.first?.weightKg, perHand: item.exercise.equipType == .dumbbell))
+                        Text(item.exercise.timed ? tr("Timed") : loadText(item.sets.first?.weightKg, perHand: item.exercise.equipType == .dumbbell))
                             .font(Typo.headline).foregroundStyle(Brand.ink)
                         if let d = item.deltaKg, d != 0 {
                             Text("\(d > 0 ? "↑" : "↓") \(Units.w(abs(d)))")
@@ -475,20 +481,41 @@ struct SwapSheet: View {
     let options: [SwapChoice]
     let onPick: (SwapChoice) -> Void
     @Environment(\.dismiss) private var dismiss
+    @State private var more = false
+
+    private func row(_ o: SwapChoice) -> some View {
+        Button { onPick(o) } label: {
+            HStack(spacing: 12) {
+                ExerciseThumb(name: o.exercise.name)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(o.exercise.name).font(Typo.label).foregroundStyle(Brand.ink)
+                    Text(o.preview).font(Typo.small).foregroundStyle(Brand.muted)
+                }
+            }
+            .padding(.vertical, 4)
+        }
+    }
 
     var body: some View {
+        let best = options.filter(\.best)
+        let rest = options.filter { !$0.best }
         NavigationStack {
             List {
-                if options.isEmpty {
-                    Text(tr("Nothing else fits your equipment and the areas you're avoiding.")).font(Typo.body)
+                Section {
+                    Text(tr("Machine taken or not feeling it? Same muscle and movement, with your weight carried over."))
+                        .font(Typo.small).foregroundStyle(Brand.muted)
+                    if options.isEmpty {
+                        Text(tr("Nothing else fits your equipment and the areas you're avoiding.")).font(Typo.body)
+                    }
                 }
-                ForEach(options) { o in
-                    Button { onPick(o) } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(o.exercise.name).font(Typo.label).foregroundStyle(Brand.ink)
-                            Text(o.preview).font(Typo.small).foregroundStyle(Brand.muted)
-                        }
-                        .padding(.vertical, 4)
+                if !best.isEmpty {
+                    Section(tr("Best matches")) { ForEach(best) { row($0) } }
+                }
+                if !rest.isEmpty {
+                    if more || best.isEmpty {
+                        Section(best.isEmpty ? "" : tr("Other options")) { ForEach(rest) { row($0) } }
+                    } else {
+                        Section { Button(tr("Show {0} more", rest.count)) { more = true } }
                     }
                 }
             }
@@ -497,6 +524,27 @@ struct SwapSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
+    }
+}
+
+/// Monday plan: this week's workouts, focus, lighter week and streak, in a few lines.
+struct WeekPlanCard: View {
+    let plan: WeekPlan
+    let onClose: () -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(tr("YOUR WEEK")).font(Typo.caps).foregroundStyle(Brand.blue)
+                Spacer()
+                Button(tr("Got it"), action: onClose).font(Typo.label)
+            }
+            ForEach(plan.lines, id: \.self) { Text($0).font(Typo.body).foregroundStyle(Brand.ink) }
+            Text(tr("A suggestion based on your history. Train within your own capacity.")).font(Typo.small).foregroundStyle(Brand.muted)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
     }
 }
 

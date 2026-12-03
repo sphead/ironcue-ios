@@ -193,8 +193,13 @@ public final class RepWiseStore {
     private let catalog: [ExerciseInfo]
     /// Built-in exercises plus your own.
     /// Built-in names are shown in the phone's language; your own exercises keep the name you gave them.
+    /// Ids of the exercises logged in seconds (plank, side plank, farmer's walk).
+    public var timedIds: Set<Int64> { Set(catalog.filter(\.timed).map(\.id)) }
+
+    /// An exercise you created before a built-in one got the same name keeps your history; the built-in one is hidden.
     public var exercises: [ExerciseInfo] {
-        catalog.map { e in
+        let mine = Set(data.customExercises.map { $0.name.lowercased() })
+        return catalog.filter { !mine.contains($0.name.lowercased()) }.map { e in
             var t = e
             t.name = tr(e.name)
             return t
@@ -472,6 +477,13 @@ public final class RepWiseStore {
             let pr = ProgressionEngine.prescribe(newEx, sch, h)
             newSets = (0..<count).map { pr.sets[min($0, pr.sets.count - 1)] }
             note = tr("Swapped in for {0}. {1}", oldEx.name, pr.reason)
+        } else if newEx.timed || oldEx.timed {
+            // Seconds and reps don't convert: the new exercise starts fresh.
+            let sch = data.profile.map { ProgressionEngine.scheme($0.goal, $0.experience, compound: newEx.isCompound) }
+                ?? ProgressionEngine.Scheme(8, 12, 3, 2)
+            let pr = ProgressionEngine.prescribe(newEx, sch, [])
+            newSets = (0..<count).map { pr.sets[min($0, pr.sets.count - 1)] }
+            note = tr("Swapped in for {0}. {1}", oldEx.name, pr.reason)
         } else {
             let ref = todo.first ?? block.last!
             let refWeight = ref.targetWeightKg ?? (ref.weightKg > 0 ? ref.weightKg : nil)
@@ -515,6 +527,60 @@ public final class RepWiseStore {
 
     public func removeExercise(order: Int) { mutateActive { $0.sets.removeAll { $0.order == order } } }
 
+    /// What a "Too heavy today" tap changed, so it can be undone.
+    public struct TooHeavyResult: Sendable {
+        public let weightKg: Double
+        let before: [WorkoutSet]
+        let exerciseId: Int64
+        let feedbackAt: Int64
+    }
+
+    /// "Too heavy today" during a workout: the rest of this exercise's sets today go one step lighter (about 5%, at
+    /// least one step), and the tap is saved as feedback. After two of these in 30 days the coach gets more careful
+    /// with that exercise. nil when there's nothing to lower (holds, bodyweight, already at the lightest step).
+    public func tooHeavyToday(order: Int) -> TooHeavyResult? {
+        guard let w = activeWorkout else { return nil }
+        let open = w.sets.filter { $0.order == order && !$0.completed }.sorted { $0.index < $1.index }
+        guard let first = open.first, let ex = exercise(first.exerciseId), !ex.timed else { return nil }
+        let step = ProgressionEngine.stepOf(ex)
+        var before: [WorkoutSet] = []
+        var after: [WorkoutSet] = []
+        for s in open {
+            guard let current = s.weightKg > 0 ? s.weightKg : s.targetWeightKg, current > step else { continue }
+            let next = ProgressionEngine.lighterToday(current, step)
+            var t = s
+            t.targetWeightKg = next
+            if s.weightKg > 0 { t.weightKg = next }
+            before.append(s)
+            after.append(t)
+        }
+        guard let shown = after.first else { return nil }
+        mutateActive { w in
+            for t in after { if let i = w.sets.firstIndex(where: { $0.id == t.id }) { w.sets[i] = t } }
+        }
+        let at = clock()
+        data.feedback.append(Feedback(exerciseId: first.exerciseId, kind: .tooHeavy, at: at))
+        save()
+        return TooHeavyResult(weightKg: shown.weightKg > 0 ? shown.weightKg : (shown.targetWeightKg ?? 0),
+                              before: before, exerciseId: first.exerciseId, feedbackAt: at)
+    }
+
+    /// Puts the weights back (only on sets not logged since) and forgets the feedback.
+    public func undoTooHeavy(_ r: TooHeavyResult) {
+        mutateActive { w in
+            for old in r.before {
+                if let i = w.sets.firstIndex(where: { $0.id == old.id }), !w.sets[i].completed {
+                    w.sets[i].targetWeightKg = old.targetWeightKg
+                    w.sets[i].weightKg = old.weightKg
+                }
+            }
+        }
+        if let i = data.feedback.lastIndex(where: { $0.exerciseId == r.exerciseId && $0.at == r.feedbackAt && $0.kind == .tooHeavy }) {
+            data.feedback.remove(at: i)
+        }
+        save()
+    }
+
     public func updateSet(_ s: WorkoutSet) {
         mutateActive { w in if let i = w.sets.firstIndex(where: { $0.id == s.id }) { w.sets[i] = s } }
     }
@@ -548,10 +614,11 @@ public final class RepWiseStore {
         let w = data.workouts[i]
         let names = Dictionary(exercises.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
         let logged = w.sets.map { LoggedSet(exerciseId: $0.exerciseId, workoutId: w.id, weightKg: $0.weightKg, reps: $0.reps, rir: $0.rir, startedAt: w.startedAt) }
-        let records = Records.detect(logged, before: before, names: names)
+        let records = Records.detect(logged, before: before, names: names, timed: timedIds)
         let lines = w.blocks.map { b -> String in
             let best = b.sets.max { ($0.weightKg, $0.reps) < ($1.weightKg, $1.reps) }!
-            let bt = best.weightKg > 0 ? "\(Units.w(best.weightKg)) × \(best.reps)" : "\(best.reps) reps"
+            let bt = timedIds.contains(best.exerciseId) ? tr("{0} s", best.reps)
+                : best.weightKg > 0 ? "\(Units.w(best.weightKg)) × \(best.reps)" : "\(best.reps) reps"
             return tr("{0} · {1} sets · {2}", names[b.sets[0].exerciseId] ?? tr("Exercise"), b.sets.count, bt)
         }
         let volume = w.sets.reduce(0) { $0 + $1.weightKg * Double($1.reps) }
@@ -644,7 +711,8 @@ public final class RepWiseStore {
         let clean = name.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         if clean.count < 3 { return tr("Give it a name of at least 3 letters.") }
         if clean.count > 40 { return tr("Keep the name under 40 characters.") }
-        if exercises.contains(where: { $0.name.lowercased() == clean.lowercased() }) { return tr("You already have an exercise called \"{0}\".", clean) }
+        if exercises.contains(where: { $0.name.lowercased() == clean.lowercased() })
+            || catalog.contains(where: { $0.name.lowercased() == clean.lowercased() }) { return tr("You already have an exercise called \"{0}\".", clean) }
         let inc: Double = equip == .dumbbell ? 2.0 : (equip == .bodyweight ? 2.5 : (compound ? 2.5 : 1.25))
         let id = 100_000 + newId()
         let meta = ExerciseCatalog.lookup(clean, muscle)

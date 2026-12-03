@@ -70,6 +70,45 @@ public enum Equipment: String, CaseIterable, Codable, Sendable {
         case .bodyweight: return type == .bodyweight
         }
     }
+
+    /// Whether this setup has the kind of equipment (strict: a dumbbell home setup has no kettlebells or bands).
+    public func allowsGear(_ g: Gear) -> Bool {
+        switch self {
+        case .fullGym: return true
+        case .dumbbells: return g == .dumbbell || g == .bodyweight
+        case .bodyweight: return g == .bodyweight
+        }
+    }
+}
+
+/// Finer equipment kind, for the exercise filters and "My gym" (EquipType drives the coach's loading rules).
+public enum Gear: String, CaseIterable, Codable, Sendable {
+    case barbell = "BARBELL", ezBar = "EZ_BAR", dumbbell = "DUMBBELL", kettlebell = "KETTLEBELL", machine = "MACHINE"
+    case smith = "SMITH", cable = "CABLE", bodyweight = "BODYWEIGHT", band = "BAND"
+
+    public var label: String {
+        switch self {
+        case .barbell: return tr("Barbell")
+        case .ezBar: return tr("EZ bar")
+        case .dumbbell: return tr("Dumbbell")
+        case .kettlebell: return tr("Kettlebell")
+        case .machine: return tr("Machine")
+        case .smith: return tr("Smith machine")
+        case .cable: return tr("Cable")
+        case .bodyweight: return tr("Bodyweight")
+        case .band: return tr("Band")
+        }
+    }
+
+    public static func of(_ type: EquipType) -> Gear {
+        switch type {
+        case .barbell: return .barbell
+        case .dumbbell: return .dumbbell
+        case .machine: return .machine
+        case .cable: return .cable
+        case .bodyweight: return .bodyweight
+        }
+    }
 }
 
 public enum EquipType: String, CaseIterable, Codable, Sendable {
@@ -80,7 +119,7 @@ public enum EquipType: String, CaseIterable, Codable, Sendable {
 
 public enum Muscle: String, CaseIterable, Codable, Sendable {
     case chest = "CHEST", back = "BACK", quads = "QUADS", hamstrings = "HAMSTRINGS", glutes = "GLUTES"
-    case shoulders = "SHOULDERS", biceps = "BICEPS", triceps = "TRICEPS", core = "CORE"
+    case shoulders = "SHOULDERS", biceps = "BICEPS", triceps = "TRICEPS", core = "CORE", calves = "CALVES"
 
     public var label: String {
         switch self {
@@ -93,6 +132,7 @@ public enum Muscle: String, CaseIterable, Codable, Sendable {
         case .biceps: return tr("Biceps")
         case .triceps: return tr("Triceps")
         case .core: return tr("Core")
+        case .calves: return tr("Calves")
         }
     }
 
@@ -127,6 +167,7 @@ public enum Pattern: String, CaseIterable, Codable, Sendable {
     case kneeExtension = "KNEE_EXTENSION", kneeFlexion = "KNEE_FLEXION"
     case lateralRaise = "LATERAL_RAISE", rearDelt = "REAR_DELT", curl = "CURL", triceps = "TRICEPS"
     case coreFlexion = "CORE_FLEXION", coreStability = "CORE_STABILITY"
+    case calfRaise = "CALF_RAISE", shrug = "SHRUG", adduction = "ADDUCTION", frontRaise = "FRONT_RAISE"
 
     public var label: String {
         switch self {
@@ -148,6 +189,10 @@ public enum Pattern: String, CaseIterable, Codable, Sendable {
         case .triceps: return tr("Triceps")
         case .coreFlexion: return tr("Core flexion")
         case .coreStability: return tr("Core stability")
+        case .calfRaise: return tr("Calf raise")
+        case .shrug: return tr("Shrug")
+        case .adduction: return tr("Hip adduction")
+        case .frontRaise: return tr("Front raise")
         }
     }
 }
@@ -166,11 +211,38 @@ public struct ExerciseInfo: Hashable, Codable, Sendable, Identifiable {
     public var loadFactor: Double?
     /// Joints that take meaningful load (used by "Avoid an area today").
     public var stress: Set<Joint>
+    /// Finer equipment kind (filters, "My gym", swaps). Not stored: rebuilt from the library on load.
+    public var gear: Gear
+    /// Logged in seconds with no weight; the reps field holds the seconds. Not stored.
+    public var timed: Bool = false
+    /// One of the extra exercises: the coach doesn't pick it on its own (see ExerciseCatalog.isExtra). Not stored.
+    public var extra: Bool = false
+
+    // Custom exercises are saved with these keys only (gear/timed/extra are derived), so old files still load.
+    enum CodingKeys: String, CodingKey { case id, name, muscle, equipType, isCompound, incrementKg, pattern, loadFactor, stress }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(Int64.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        muscle = try c.decode(Muscle.self, forKey: .muscle)
+        equipType = try c.decode(EquipType.self, forKey: .equipType)
+        isCompound = try c.decode(Bool.self, forKey: .isCompound)
+        incrementKg = try c.decode(Double.self, forKey: .incrementKg)
+        pattern = try c.decode(Pattern.self, forKey: .pattern)
+        loadFactor = try c.decodeIfPresent(Double.self, forKey: .loadFactor)
+        stress = try c.decode(Set<Joint>.self, forKey: .stress)
+        gear = Gear.of(equipType)
+    }
 
     public init(
         id: Int64, name: String, muscle: Muscle, equipType: EquipType, isCompound: Bool, incrementKg: Double,
-        pattern: Pattern? = nil, loadFactor: Double?? = nil, stress: Set<Joint> = []
+        pattern: Pattern? = nil, loadFactor: Double?? = nil, stress: Set<Joint> = [],
+        gear: Gear? = nil, timed: Bool = false, extra: Bool = false
     ) {
+        self.gear = gear ?? Gear.of(equipType)
+        self.timed = timed
+        self.extra = extra
         self.id = id
         self.name = name
         self.muscle = muscle

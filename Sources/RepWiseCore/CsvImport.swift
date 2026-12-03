@@ -277,7 +277,7 @@ public enum CsvImport {
     public static func guessMuscle(_ name: String) -> Muscle {
         let n = " \(norm(name)) "
         func has(_ k: String...) -> Bool { k.contains { n.contains(" \($0)") } }
-        if has("calf", "calves") { return .quads }
+        if has("calf", "calves") { return .calves }
         if has("leg curl", "rdl", "romanian", "good morning", "hamstring", "nordic") { return .hamstrings }
         if has("hip thrust", "glute", "kickback", "abduct") { return .glutes }
         if has("squat", "lunge", "leg press", "leg extension", "step up", "quad") { return .quads }

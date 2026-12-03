@@ -5,7 +5,17 @@ import RepWiseCore
 struct UndoBar: Identifiable {
     let message: String
     let undo: () -> Void
+    var showUndo = true
     let id = UUID()
+}
+
+/// "Too heavy today": lowers the rest of today's sets for this exercise; the coach learns from it. Undo puts them back.
+@MainActor func tooHeavyBar(_ model: AppModel, order: Int, name: String) -> UndoBar {
+    guard let r = model.tooHeavyToday(order: order) else {
+        return UndoBar(message: tr("Already at the lightest step for {0}.", name), undo: {}, showUndo: false)
+    }
+    return UndoBar(message: tr("{0}: {1} for the rest of today. I'll remember this.", name, Units.w(r.weightKg)),
+                   undo: { model.undoTooHeavy(r) })
 }
 
 private func effortLabel(_ rir: Int?) -> String {
@@ -16,16 +26,17 @@ private func effortLabel(_ rir: Int?) -> String {
 private func repsOf(_ s: WorkoutSet) -> Int { s.completed || s.reps > 0 ? s.reps : (s.targetReps ?? 8) }
 
 private func weightText(_ s: WorkoutSet, _ ex: ExerciseInfo?) -> String {
+    if ex?.timed == true { return "" }
     let w = s.completed || s.weightKg > 0 ? s.weightKg : (s.targetWeightKg ?? 0)
     return ex?.equipType == .bodyweight && w == 0 ? "BW" : Units.num(w)
 }
 
 /// The set as it would be logged if ticked now (the coach's numbers unless you changed them).
-private func asLogged(_ s: WorkoutSet) -> WorkoutSet {
+private func asLogged(_ s: WorkoutSet, timed: Bool) -> WorkoutSet {
     var t = s
-    if t.weightKg <= 0 { t.weightKg = t.targetWeightKg ?? 0 }
+    if timed { t.weightKg = 0 } else if t.weightKg <= 0 { t.weightKg = t.targetWeightKg ?? 0 }
     t.reps = repsOf(s)
-    t.rir = s.rir ?? s.targetRir
+    t.rir = timed ? nil : (s.rir ?? s.targetRir)
     t.completed = true
     return t
 }
@@ -96,7 +107,7 @@ struct ChecklistBody: View {
                 model.moveSetToNewExercise(workoutId: workout.id, s, exerciseId: ex.id)
                 onBar(UndoBar(message: tr("Set moved to {0}", ex.name), undo: { model.restoreExactly(workoutId: workout.id, s) }))
                 movingToNew = nil
-            }, onCreate: { movingToNew = nil })
+            }, onCreate: { movingToNew = nil }, equipment: model.profile?.equipment)
         }
     }
 
@@ -162,36 +173,44 @@ struct ChecklistBody: View {
                 }
                 .accessibilityLabel(tr("More for {0}", name))
             }
+            let canLighten = ex?.timed != true && sets.contains { !$0.completed && (($0.targetWeightKg ?? 0) > 0 || $0.weightKg > 0) }
             if let note = workout.notes[first.exerciseId] {
                 if whyFor == first.order {
                     Text(plainLanguage(note)).font(Typo.small).foregroundStyle(Focus.muted)
                 }
-                Button(whyFor == first.order ? tr("Hide why") : tr("Why this weight?")) {
-                    whyFor = whyFor == first.order ? nil : first.order
-                }
-                .font(Typo.small).foregroundStyle(Focus.accent)
             }
+            HStack(spacing: 18) {
+                if workout.notes[first.exerciseId] != nil {
+                    Button(whyFor == first.order ? tr("Hide why") : tr("Why this weight?")) {
+                        whyFor = whyFor == first.order ? nil : first.order
+                    }
+                }
+                if canLighten {
+                    Button(tr("Too heavy today")) { onBar(tooHeavyBar(model, order: first.order, name: name)) }
+                }
+            }
+            .font(Typo.small).foregroundStyle(Focus.accent)
             if !warmups.isEmpty {
                 Text(tr("Warm-up: {0}", warmups.map { "\(Units.num($0.weightKg))×\($0.reps)" }.joined(separator: ", ")))
                     .font(Typo.small).foregroundStyle(Focus.muted)
             }
             HStack {
                 Text(tr("SET")).frame(width: 36, alignment: .leading)
-                Text(Units.label.uppercased()).frame(maxWidth: .infinity, alignment: .leading)
-                Text(tr("REPS")).frame(maxWidth: .infinity, alignment: .leading)
+                Text(ex?.timed == true ? "" : Units.label.uppercased()).frame(maxWidth: .infinity, alignment: .leading)
+                Text(ex?.timed == true ? tr("SECONDS") : tr("REPS")).frame(maxWidth: .infinity, alignment: .leading)
                 Color.clear.frame(width: 56)
             }
             .font(Typo.caps).foregroundStyle(Focus.muted).padding(.top, 4)
             ForEach(Array(sets.enumerated()), id: \.element.id) { i, s in
                 SetRow(
                     number: i + 1, set: s, exercise: ex,
-                    showEffort: justLogged == s.id && s.completed,
+                    showEffort: justLogged == s.id && s.completed && ex?.timed != true,
                     onTick: {
                         if s.completed {
                             model.undoSet(s)
                             if justLogged == s.id { justLogged = nil }
                         } else {
-                            model.logSet(asLogged(s))
+                            model.logSet(asLogged(s, timed: ex?.timed == true))
                             justLogged = s.id
                             onBar(UndoBar(message: tr("{0}: set {1} logged", name, i + 1), undo: { model.undoSet(s); justLogged = nil }))
                         }
@@ -249,7 +268,7 @@ private struct SetRow: View {
                             Text("\(number)").font(Typo.label).foregroundStyle(Focus.muted).frame(width: 36, alignment: .leading).padding(.leading, 4)
                             Text(weightText(set, exercise)).font(Typo.number(22)).foregroundStyle(Focus.text.opacity(set.completed ? 1 : 0.8))
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                            Text("\(repsOf(set))" + (set.completed && set.rir != nil ? "  ·  \(effortLabel(set.rir))" : ""))
+                            Text((exercise?.timed == true ? tr("{0} s", repsOf(set)) : "\(repsOf(set))") + (set.completed && set.rir != nil ? "  ·  \(effortLabel(set.rir))" : ""))
                                 .font(Typo.number(22)).foregroundStyle(Focus.text.opacity(set.completed ? 1 : 0.8))
                                 .lineLimit(1).minimumScaleFactor(0.7)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -327,17 +346,23 @@ struct SetEditorSheet: View {
 
     init(set: WorkoutSet, exercise: ExerciseInfo?, onSave: @escaping (WorkoutSet) -> Void) {
         self.set = set; self.exercise = exercise; self.onSave = onSave
-        _weight = State(initialValue: set.completed || set.weightKg > 0 ? set.weightKg : (set.targetWeightKg ?? 0))
+        _weight = State(initialValue: exercise?.timed == true ? 0 : (set.completed || set.weightKg > 0 ? set.weightKg : (set.targetWeightKg ?? 0)))
         _reps = State(initialValue: repsOf(set))
-        _rir = State(initialValue: set.rir ?? set.targetRir)
+        _rir = State(initialValue: exercise?.timed == true ? nil : (set.rir ?? set.targetRir))
     }
+
+    private var timed: Bool { exercise?.timed == true }
 
     private var step: Double { exercise.map(ProgressionEngine.stepOf) ?? 2.5 }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 14) {
-                HStack(spacing: 8) {
+                if timed {
+                    NumberStepper(label: tr("SECONDS"), value: "\(reps)",
+                                  onMinus: { reps = max(0, reps - 5) }, onPlus: { reps = min(3600, reps + 5) },
+                                  onTapValue: { typing = "reps" }, minusLabel: tr("5 seconds less"), plusLabel: tr("5 seconds more"))
+                } else { HStack(spacing: 8) {
                     let bw = exercise?.equipType == .bodyweight && weight == 0
                     NumberStepper(label: bw ? tr("ADDED {0}", Units.label.uppercased()) : Units.label.uppercased(),
                                   value: bw ? "BW" : Units.num(weight),
@@ -346,8 +371,8 @@ struct SetEditorSheet: View {
                     NumberStepper(label: tr("REPS"), value: "\(reps)",
                                   onMinus: { reps = max(0, reps - 1) }, onPlus: { reps += 1 },
                                   onTapValue: { typing = "reps" }, minusLabel: tr("Fewer reps"), plusLabel: tr("More reps"))
-                }
-                if set.completed {
+                } }
+                if set.completed && !timed {
                     Text(tr("How many more reps could you have done?")).font(Typo.small).foregroundStyle(Focus.muted)
                     HStack(spacing: 6) {
                         ForEach(0..<4, id: \.self) { r in
@@ -372,14 +397,14 @@ struct SetEditorSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(tr("Save")) {
                         var t = set
-                        t.weightKg = weight; t.reps = reps
-                        if set.completed { t.rir = rir }
+                        if timed { t.weightKg = 0; t.reps = min(max(reps, 0), 3600); t.rir = nil }
+                        else { t.weightKg = weight; t.reps = reps; if set.completed { t.rir = rir } }
                         onSave(t)
                     }
                 }
             }
             .sheet(item: Binding(get: { typing.map { HowToName(name: $0) } }, set: { typing = $0?.name })) { f in
-                NumberEntry(title: f.name == "kg" ? tr("Weight ({0})", Units.label) : tr("Reps"),
+                NumberEntry(title: f.name == "kg" ? tr("Weight ({0})", Units.label) : (timed ? tr("Seconds") : tr("Reps")),
                             initial: f.name == "kg" ? Units.num(weight) : "\(reps)", decimal: f.name == "kg") { text in
                     if f.name == "kg" { weight = Units.fromDisplay(Double(text.replacingOccurrences(of: ",", with: ".")) ?? Units.toDisplay(weight)) }
                     else { reps = Int(text) ?? reps }

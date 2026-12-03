@@ -493,13 +493,10 @@ struct ProgramDetailSheet: View {
                 if !p.free && !model.pro { WhatProAdds() }
                 SafetyNote()
 
-                if !canFollow && model.canTry(p) {
-                    PrimaryButton(title: tr("Try your first 5 workouts free")) { start(p, chosen, trial: true) }
-                    SecondaryButton(title: tr("Unlock with Pro"), action: onOpenPro)
-                    Text(tr("One free trial of any Pro program: its first 5 workouts. After that the coach goes back to picking your days unless you have Pro."))
-                        .font(Typo.small).foregroundStyle(Brand.muted)
-                } else if !canFollow {
+                if !canFollow {
                     PrimaryButton(title: tr("Unlock with Pro"), action: onOpenPro)
+                    Text(tr("New Pro subscribers can try it free for 1 week. Cancel anytime in the App Store before the week ends and you won't be charged."))
+                        .font(Typo.small).foregroundStyle(Brand.muted)
                 } else if isCurrent {
                     if chosen != current!.active.daysPerWeek {
                         PrimaryButton(title: tr("Restart with {0} days", chosen)) { start(p, chosen) }
