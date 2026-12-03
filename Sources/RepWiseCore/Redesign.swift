@@ -169,3 +169,64 @@ public enum RecordHistory {
         return out.sorted { $0.at > $1.at }
     }
 }
+
+/// Splits an SVG path string into commands with their numbers. Handles letters glued to numbers ("M50"),
+/// commas, minus signs and repeated coordinates after one letter. Only M, L, C and Z are used by the app.
+public enum SVGPathParser {
+    public struct Command: Equatable {
+        public let op: Character
+        public let args: [Double]
+    }
+
+    public static func parse(_ d: String) -> [Command] {
+        var tokens: [String] = []
+        var cur = ""
+        func flush() { if !cur.isEmpty { tokens.append(cur); cur = "" } }
+        for ch in d {
+            if ch.isLetter && ch != "e" && ch != "E" {
+                flush(); tokens.append(String(ch))
+            } else if ch == " " || ch == "," || ch == "\n" || ch == "\t" {
+                flush()
+            } else if ch == "-" && !cur.isEmpty && cur.last != "e" && cur.last != "E" {
+                flush(); cur.append(ch)
+            } else {
+                cur.append(ch)
+            }
+        }
+        flush()
+
+        var out: [Command] = []
+        var op: Character? = nil
+        var nums: [Double] = []
+        func arity(_ c: Character) -> Int {
+            switch c { case "M", "L": return 2; case "C": return 6; default: return 0 }
+        }
+        func emit() {
+            guard let o = op else { return }
+            let n = arity(o)
+            if n == 0 { out.append(Command(op: o, args: [])); nums = []; return }
+            var i = 0
+            var cmd = o
+            while i + n <= nums.count {
+                out.append(Command(op: cmd, args: Array(nums[i..<i + n])))
+                i += n
+                if cmd == "M" { cmd = "L" }   // extra pairs after M are lines
+            }
+            nums = []
+        }
+        for t in tokens {
+            if let c = t.first, t.count == 1, c.isLetter {
+                emit()
+                // Lowercase (relative) commands are not used by the app's outlines, so they are skipped; z == Z.
+                let up: Character = c == "z" ? "Z" : c
+                guard "MLCZ".contains(up) else { op = nil; continue }
+                op = up
+                if up == "Z" { emit(); op = nil }
+            } else if let v = Double(t) {
+                nums.append(v)
+            }
+        }
+        emit()
+        return out
+    }
+}

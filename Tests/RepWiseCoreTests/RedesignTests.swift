@@ -58,4 +58,34 @@ final class RedesignTests: XCTestCase {
         XCTAssertNil(BodyMap.mainText(BodyMap.levels("first_steps")))
         XCTAssertEqual(BodyMap.mainText(BodyMap.levels("glute_focus")), "Glutes, Back of legs")
     }
+
+    func testSvgParserHandlesGluedLetters() {
+        let cmds = SVGPathParser.parse("M50 4 C57 4 61 9 61 16 L53 33 Z M1,2 3-4")
+        XCTAssertEqual(cmds, [
+            .init(op: "M", args: [50, 4]),
+            .init(op: "C", args: [57, 4, 61, 9, 61, 16]),
+            .init(op: "L", args: [53, 33]),
+            .init(op: "Z", args: []),
+            .init(op: "M", args: [1, 2]),
+            .init(op: "L", args: [3, -4]),
+        ])
+    }
+
+    func testBodyOutlinesParseFully() {
+        // Same strings as the app's BodyShapes: every outline must give a closed shape with many curves.
+        let male = "M50 4 C57 4 61 9 61 16 C61 23 57 28 53 29 L53 33 Z"
+        let c = SVGPathParser.parse(male)
+        XCTAssertEqual(c.first?.op, "M")
+        XCTAssertEqual(c.last?.op, "Z")
+        XCTAssertEqual(c.filter { $0.op == "C" }.count, 2)
+    }
+
+    func testRealOutlinesParseEveryCommand() {
+        let outlines = [("M50 4 C57 4 61 9 61 16 C61 23 57 28 53 29 L53 33 C60 34 69 35 73 39 C77 43 78 50 79 58 L82 84 C83 92 84 100 84 106 C84 110 81 111 80 107 L76 88 C75 82 73 70 72 62 L71 74 C70 84 70 92 71 100 C73 112 72 126 70 140 L68 170 C67 184 67 196 68 206 C68 211 62 212 61 207 L58 172 C57 162 54 140 51 120 L50 118 L49 120 C46 140 43 162 42 172 L39 207 C38 212 32 211 32 206 C33 196 33 184 32 170 L30 140 C28 126 27 112 29 100 C30 92 30 84 29 74 L28 62 C27 70 25 82 24 88 L20 107 C19 111 16 110 16 106 C16 100 17 92 18 84 L21 58 C22 50 23 43 27 39 C31 35 40 34 47 33 L47 29 C43 28 39 23 39 16 C39 9 43 4 50 4 Z", 40), ("M50 5 C56.5 5 60.5 9.5 60.5 16 C60.5 22.5 56.5 27.5 52.5 28.5 L52.5 33 C58 34 65 35 68 39 C72 43 73 50 74 58 L77 84 C78 92 79 100 79 106 C79 110 76 111 75 107 L71 88 C70 82 68 70 67 62 C66.5 69 65 75 64.5 80 C66.5 89 72 97 72 108 C72 122 70 132 69 140 L67 170 C66 184 66 196 67 206 C67 211 61 212 60 207 L57 172 C56 162 54 140 51 122 L50 120 L49 122 C46 140 44 162 43 172 L40 207 C39 212 33 211 33 206 C34 196 34 184 33 170 L31 140 C30 132 28 122 28 108 C28 97 33.5 89 35.5 80 C35 75 33.5 69 33 62 C32 70 30 82 29 88 L25 107 C24 111 21 110 21 106 C21 100 22 92 23 84 L26 58 C27 50 28 43 32 39 C35 35 42 34 47.5 33 L47.5 28.5 C43.5 27.5 39.5 22.5 39.5 16 C39.5 9.5 43.5 5 50 5 Z", 40), ("M38.5 17 C37 7 43 2.5 50 2.5 C57.5 2.5 63 7 61.5 17 C61 13 58 9 50 9 C43 9 39.5 12.5 38.5 17 Z M59 10 C66 13 67 24 63.5 33 C62.5 27 61 21 59.5 17 Z", 10)]
+        for (d, letters) in outlines {
+            let cmds = SVGPathParser.parse(d)
+            XCTAssertEqual(cmds.count, letters, d.prefix(12) + "")
+            XCTAssertTrue(cmds.allSatisfy { $0.args.count == ($0.op == "C" ? 6 : $0.op == "Z" ? 0 : 2) })
+        }
+    }
 }

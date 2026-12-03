@@ -26,31 +26,16 @@ enum BodyShapes {
         Spot(area: .calves, x: 37.5, y: 182, rx: 5.5, ry: 13), Spot(area: .calves, x: 62.5, y: 182, rx: 5.5, ry: 13),
     ]
 
-    /// Parses the absolute M, L, C and Z commands these outlines use.
+    /// Builds a path from the shared parser (handles letters glued to numbers, like "M50").
     static func path(_ d: String) -> Path {
         var p = Path()
-        let tokens = d.replacingOccurrences(of: ",", with: " ").split(separator: " ").map(String.init)
-        var i = 0
-        var cmd: Character = "M"
-        func num() -> CGFloat? {
-            guard i < tokens.count, let v = Double(tokens[i]) else { return nil }
-            i += 1
-            return CGFloat(v)
-        }
-        while i < tokens.count {
-            if let c = tokens[i].first, c.isLetter { cmd = c; i += 1; if c == "Z" || c == "z" { p.closeSubpath(); continue } }
-            switch cmd {
-            case "M":
-                guard let x = num(), let y = num() else { return p }
-                p.move(to: CGPoint(x: x, y: y)); cmd = "L"
-            case "L":
-                guard let x = num(), let y = num() else { return p }
-                p.addLine(to: CGPoint(x: x, y: y))
-            case "C":
-                guard let x1 = num(), let y1 = num(), let x2 = num(), let y2 = num(), let x = num(), let y = num() else { return p }
-                p.addCurve(to: CGPoint(x: x, y: y), control1: CGPoint(x: x1, y: y1), control2: CGPoint(x: x2, y: y2))
-            default:
-                return p
+        for c in SVGPathParser.parse(d) {
+            let a = c.args.map { CGFloat($0) }
+            switch c.op {
+            case "M": p.move(to: CGPoint(x: a[0], y: a[1]))
+            case "L": p.addLine(to: CGPoint(x: a[0], y: a[1]))
+            case "C": p.addCurve(to: CGPoint(x: a[4], y: a[5]), control1: CGPoint(x: a[0], y: a[1]), control2: CGPoint(x: a[2], y: a[3]))
+            default: p.closeSubpath()
             }
         }
         return p
