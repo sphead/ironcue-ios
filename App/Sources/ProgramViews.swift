@@ -358,8 +358,6 @@ struct ProgramsView: View {
     var onStarted: (() -> Void)? = nil
     @State private var open: ProgramPick?
     @State private var openGoal: ProgramGoal?
-    @AppStorage(BodyPrefs.key) private var bodyFigure = ""
-    private var woman: Bool { BodyPrefs.woman(stored: bodyFigure, profileSex: model.profile?.sex) }
     @State private var quiz = false
     @State private var confirmStop = false
     @State private var showPro = false
@@ -375,17 +373,14 @@ struct ProgramsView: View {
                         .font(Typo.label).foregroundStyle(Brand.link)
                 }
                 Text(tr("What do you want from your training?")).font(Typo.title).foregroundStyle(Brand.ink).padding(.top, 4)
-                HStack(spacing: 8) {
-                    Text(tr("SHOW ME AS")).font(Typo.caps).foregroundStyle(Brand.muted)
-                    PillChip(label: tr("Woman"), selected: woman) { bodyFigure = "woman" }
-                    PillChip(label: tr("Man"), selected: !woman) { bodyFigure = "man" }
-                }
-                ForEach(BodyMap.goals) { g in
-                    if let first = ProgramCatalog.byId(g.programIds.first) {
-                        GoalCard(goal: g, program: first, woman: woman, active: g.programIds.contains(model.programView?.program.id ?? ""), pro: model.pro) {
-                            openGoal = g
-                            let v = model.programView
-                            open = ProgramPick(first, v?.program.id == first.id ? v!.active.daysPerWeek : first.dayOptions[0])
+                LazyVGrid(columns: columns, spacing: 10) {
+                    ForEach(BodyMap.goals) { g in
+                        if let first = ProgramCatalog.byId(g.programIds.first) {
+                            GoalTile(goal: g, program: first, active: g.programIds.contains(model.programView?.program.id ?? ""), pro: model.pro) {
+                                openGoal = g
+                                let v = model.programView
+                                open = ProgramPick(first, v?.program.id == first.id ? v!.active.daysPerWeek : first.dayOptions[0])
+                            }
                         }
                     }
                 }
@@ -415,7 +410,6 @@ struct ProgramsView: View {
             ProgramDetailSheet(pick: pick,
                                alternatives: (openGoal?.programIds ?? []).compactMap { ProgramCatalog.byId($0) }.count > 1
                                    ? (openGoal?.programIds ?? []).compactMap { ProgramCatalog.byId($0) } : [],
-                               woman: woman,
                                onStarted: { open = nil; if let onStarted { onStarted() } else { dismiss() } }, onOpenPro: { open = nil; showPro = true })
         }
         .sheet(isPresented: $quiz) {
@@ -442,7 +436,6 @@ struct ProgramDetailSheet: View {
     let pick: ProgramPick
     /// Other programs for the same goal (switch between them here).
     var alternatives: [TrainingProgram] = []
-    var woman = false
     let onStarted: () -> Void
     let onOpenPro: () -> Void
     @State private var days = 0
@@ -458,16 +451,17 @@ struct ProgramDetailSheet: View {
         let levels = BodyMap.levels(p.id)
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 8) {
+                HStack(spacing: 4) {
                     VStack(spacing: 4) {
-                        BodyFigure(levels: levels, back: false, woman: woman).frame(height: 222)
+                        BodyPicture(programId: p.id, back: false).frame(maxWidth: .infinity).frame(height: 210)
                         Text(tr("FRONT")).font(Typo.caps).foregroundStyle(Brand.muted)
                     }
                     VStack(spacing: 4) {
-                        BodyFigure(levels: levels, back: true, woman: woman).frame(height: 222)
+                        BodyPicture(programId: p.id, back: true).frame(maxWidth: .infinity).frame(height: 210)
                         Text(tr("BACK")).font(Typo.caps).foregroundStyle(Brand.muted)
                     }
                 }
+                .padding(.horizontal, 6)
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity)
                 .background(Brand.card, in: RoundedRectangle(cornerRadius: 22))
@@ -715,35 +709,38 @@ struct QuizSheet: View {
 }
 
 
-/// One goal: the body it works, in plain words, and the program behind it.
-struct GoalCard: View {
+/// One goal as a tile: a man and a woman with the worked muscles coloured, the goal, and the program behind it.
+struct GoalTile: View {
     let goal: ProgramGoal
     let program: TrainingProgram
-    let woman: Bool
     let active: Bool
     let pro: Bool
     let action: () -> Void
 
     var body: some View {
         let levels = BodyMap.levels(program.id)
+        let badge: String? = active ? tr("Active") : (program.free ? tr("Free") : (pro ? nil : tr("Pro")))
         Button(action: action) {
-            HStack(spacing: 8) {
-                BodyFigure(levels: levels, back: BodyMap.backFirst(levels), woman: woman).frame(width: 62, height: 120)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(goal.title).font(Typo.headline).foregroundStyle(Brand.ink).multilineTextAlignment(.leading)
-                    Text(BodyMap.mainText(levels).map { tr("Works {0}", $0.lowercased()) } ?? tr("Works your whole body"))
-                        .font(Typo.label).foregroundStyle(Brand.blue)
-                    Text(program.name + " · " + program.schedule).font(Typo.small).foregroundStyle(Brand.muted).multilineTextAlignment(.leading)
-                    if let badge = active ? tr("Active") : (program.free ? tr("Free") : (pro ? nil : tr("Pro"))) {
-                        Text(badge).font(Typo.small).foregroundStyle(Brand.blueInk)
-                            .padding(.horizontal, 9).padding(.vertical, 4)
-                            .background(Brand.blueSoft, in: RoundedRectangle(cornerRadius: 8))
+            VStack(alignment: .leading, spacing: 4) {
+                BodyPicture(programId: program.id, back: BodyMap.backFirst(levels))
+                    .frame(maxWidth: .infinity).frame(height: 150)
+                    .padding(.top, 4)
+                    .overlay(alignment: .topTrailing) {
+                        if let badge {
+                            Text(badge).font(Typo.small).foregroundStyle(Brand.blueInk)
+                                .padding(.horizontal, 8).padding(.vertical, 3)
+                                .background(Brand.blueSoft, in: RoundedRectangle(cornerRadius: 8))
+                        }
                     }
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").foregroundStyle(Brand.muted)
+                Text(goal.title).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                    .multilineTextAlignment(.leading).lineLimit(2, reservesSpace: true)
+                Text(BodyMap.mainText(levels).map { tr("Works {0}", $0.lowercased()) } ?? tr("Works your whole body"))
+                    .font(Typo.label).foregroundStyle(Brand.blue)
+                    .multilineTextAlignment(.leading).lineLimit(2, reservesSpace: true)
+                Text(program.name).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
             }
-            .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 8)
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
             .overlay(RoundedRectangle(cornerRadius: 20).stroke(active ? Brand.blue : Brand.line, lineWidth: active ? 2 : 1))
         }

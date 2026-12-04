@@ -88,4 +88,20 @@ final class RedesignTests: XCTestCase {
             XCTAssertTrue(cmds.allSatisfy { $0.args.count == ($0.op == "C" ? 6 : $0.op == "Z" ? 0 : 2) })
         }
     }
+
+    func testEveryProgramHasBodyPictures() {
+        var used = Set<String>()
+        for p in ProgramCatalog.all {
+            let v = BodyPictures.of(p.id)
+            XCTAssertTrue(BodyPictures.all.contains(v.front), p.id)
+            XCTAssertTrue(BodyPictures.all.contains(v.back), p.id)
+            XCTAssertFalse(v.front.hasSuffix("_back") || v.front == "body_allback", p.id)
+            XCTAssertTrue(v.back.hasSuffix("_back") || v.back == "body_allback", p.id)
+            used.insert(v.front); used.insert(v.back)
+        }
+        XCTAssertEqual(Set(BodyPictures.all), used)
+        XCTAssertEqual(BodyPictures.all.count, Set(BodyPictures.all).count)
+        XCTAssertEqual(BodyPictures.of("glute_focus").side(back: true), "body_glute_back")
+        XCTAssertEqual(BodyPictures.of("upper_lower_12").front, "body_ppl_front")
+    }
 }

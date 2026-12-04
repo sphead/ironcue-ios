@@ -230,3 +230,31 @@ public enum SVGPathParser {
         return out
     }
 }
+
+/// The body pictures (man and woman together) that show what a program works, front and back.
+/// Names match the image sets in the app. Programs that work everything lightly share one pair.
+public enum BodyPictures {
+    public struct Views: Equatable {
+        public let front: String
+        public let back: String
+        public func side(back isBack: Bool) -> String { isBack ? back : front }
+    }
+
+    public static let all: [String] = [
+        "body_glute_front", "body_glute_back", "body_strength_front", "body_strength_back",
+        "body_ppl_front", "body_ppl_back", "body_arms_front", "body_arms_back",
+        "body_lean_front", "body_busy_front", "body_allfront", "body_allback",
+    ]
+
+    public static func of(_ programId: String) -> Views {
+        switch programId {
+        case "glute_focus": return Views(front: "body_glute_front", back: "body_glute_back")
+        case "strength_foundations": return Views(front: "body_strength_front", back: "body_strength_back")
+        case "push_pull_legs", "upper_lower_12": return Views(front: "body_ppl_front", back: "body_ppl_back")
+        case "arms_shoulders": return Views(front: "body_arms_front", back: "body_arms_back")
+        case "lean_strong": return Views(front: "body_lean_front", back: "body_allback")
+        case "busy_week": return Views(front: "body_busy_front", back: "body_allback")
+        default: return Views(front: "body_allfront", back: "body_allback")
+        }
+    }
+}
