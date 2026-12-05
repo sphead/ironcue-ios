@@ -474,6 +474,7 @@ public enum ProgressionEngine {
     ) -> PlannedExercise {
         if ex.timed { return prescribeTimed(ex, sch, sessions) }
         var p = prescribeRaw(ex, sch, sessions, personal, starting)
+        if let line = safetyLine(ex) { p.reason += " " + line }
         if !Units.lbs { return p }
         // In lb mode, land every prescribed weight on a loadable 5 lb step.
         let step = stepOf(ex)
@@ -485,6 +486,26 @@ public enum ProgressionEngine {
         }
         return p
     }
+
+    /// Barbell squats, bench presses and deadlifts carry a short safety line.
+    public static func safetyLine(_ ex: ExerciseInfo) -> String? {
+        guard ex.equipType == .barbell else { return nil }
+        switch ex.pattern {
+        case .squat, .horizontalPush: return tr("Use safety bars or a spotter, and don't add weight if your form breaks.")
+        case .hinge: return tr("Don't add weight if your form breaks (a rounding back is the sign to stop).")
+        default: return nil
+        }
+    }
+
+    public static let maxJumpShare = 0.10
+
+    /// The biggest jump from `top`: about 10%, landing on a loadable step, but always at least one step.
+    public static func maxJump(_ top: Double, _ step: Double) -> Double {
+        step <= 0 ? top * maxJumpShare : max(step, (top * maxJumpShare / step).rounded(.down) * step)
+    }
+
+    /// Bar weight in kg (20 kg, or 45 lb in lb mode).
+    public static func emptyBar() -> Double { Units.lbs ? 45 * Units.kgPerLb : 20.0 }
 
     static func prescribeRaw(
         _ ex: ExerciseInfo, _ sch: Scheme, _ sessions: [ExerciseSession],
@@ -511,9 +532,17 @@ public enum ProgressionEngine {
                         tr("If {0} reps feel easy, go up a step. Ironcue calibrates after this session.", sch.repMax)
                 )
             }
+            if ex.equipType == .barbell {
+                // Careful first weights: the empty bar, then more only while every rep looks the same.
+                return PlannedExercise(
+                    ex, sets(emptyBar(), sch.repMax),
+                    tr("First time: start with the empty bar ({0}) to learn the movement. ", Units.w(emptyBar())) +
+                        tr("Add weight only if every rep looks the same. Next time Ironcue sets the weight for you.")
+                )
+            }
             return PlannedExercise(
                 ex, sets(nil, sch.repMax),
-                tr("New exercise: pick a weight you can lift for {0} reps with ~{1} left in the tank. ", sch.repMax, sch.targetRir) +
+                tr("New exercise: start light. Pick a weight you could lift for {0} reps with ~{1} left in the tank. ", sch.repMax, sch.targetRir) +
                     tr("Next time Ironcue sets the weight for you.")
             )
         }
@@ -545,9 +574,12 @@ public enum ProgressionEngine {
         if sorted.count > 1 {
             let prevTop = topOf(sorted[1])
             if top < prevTop * 0.93 {
+                let back = min(prevTop, top + maxJump(top, step))
                 return PlannedExercise(
-                    ex, sets(prevTop, sch.repMin),
-                    tr("Deload done. Back to {0} for {1} reps; you should feel fresher.", Units.w(prevTop), sch.repMin)
+                    ex, sets(back, sch.repMin),
+                    back >= prevTop
+                        ? tr("Deload done. Back to {0} for {1} reps; you should feel fresher.", Units.w(prevTop), sch.repMin)
+                        : tr("Deload done. Heading back to {0}: {1} today for {2} reps (at most about 10% more than last time).", Units.w(prevTop), Units.w(back), sch.repMin)
                 )
             }
         }
@@ -607,8 +639,11 @@ public enum ProgressionEngine {
             let easy = !rirs.isEmpty && avgRir >= Double(sch.targetRir + 2)
             let learned = personal?.incrementSteps ?? 1
             let multiplier = max(learned, easy ? 2 : 1)
-            let inc = step * Double(multiplier)
-            let why = learned >= 2 ? tr(" (bigger jump: you progress fast on this lift)") : (easy ? tr(" (double jump: it looked easy)") : "")
+            let cap = maxJump(top, step)
+            let capped = step * Double(multiplier) > cap
+            let inc = capped ? cap : step * Double(multiplier)
+            let why = capped ? tr(" (kept to about 10% so the jump stays safe)")
+                : learned >= 2 ? tr(" (bigger jump: you progress fast on this lift)") : (easy ? tr(" (double jump: it looked easy)") : "")
             return PlannedExercise(
                 ex, sets(top + inc, sch.repMin),
                 tr("Hit {0}+ reps on every set at {1}{2} → +{3}{4}. Reps reset to {5}.", sch.repMax, Units.w(top), rirTxt, Units.w(inc), why, sch.repMin)

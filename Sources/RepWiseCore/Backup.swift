@@ -324,8 +324,10 @@ extension RepWiseStore {
                          displayName: p.displayName, createdAt: p.createdAt)
             },
             exercises: exList, workouts: workouts,
-            body: data.body.map { BBody(metric: $0.metric.rawValue, value: $0.value, takenAt: $0.takenAt) },
-            feedback: feedback, routines: routines, deleted: data.deleted,
+            // The body log stays on this phone: it isn't sent to the server (privacy: less sensitive data stored).
+            body: forUpload ? [] : data.body.map { BBody(metric: $0.metric.rawValue, value: $0.value, takenAt: $0.takenAt) },
+            feedback: feedback, routines: routines,
+            deleted: forUpload ? data.deleted.filter { !$0.hasPrefix("b:") } : data.deleted,
             program: data.program.map { BProgram(id: $0.id, daysPerWeek: $0.daysPerWeek, startedAt: $0.startedAt, completed: $0.completed, together: $0.together) },
             trial: data.trial.map { BTrial(programId: $0.programId, startedAt: $0.startedAt, workouts: $0.workouts) })
     }

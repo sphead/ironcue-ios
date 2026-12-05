@@ -84,7 +84,7 @@ final class V08Tests: EngineTestCase {
         XCTAssertTrue(month.notes.contains { $0.hasPrefix("Welcome back") })
         let after = ProgressionEngine.prescribe(bench, ProgressionEngine.scheme(.hypertrophy, .intermediate, compound: true),
                                                 [sess(1, 0, 80, 8, 8, 8), sess(1, 35 * day, 65, 10, 10, 10)])
-        XCTAssertEqual(80, after.sets[0].weightKg!, accuracy: 0.001)
+        XCTAssertEqual(70, after.sets[0].weightKg!, accuracy: 0.001) // at most ~10% more: 65 → 70
     }
 
     func testWeeklyStreakForgivesCurrentWeek() {

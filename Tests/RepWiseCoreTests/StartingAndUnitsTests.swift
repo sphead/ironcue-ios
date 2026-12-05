@@ -10,11 +10,11 @@ final class StartingAndUnitsTests: EngineTestCase {
     let est = StartingEstimates([.squat: 100, .bench: 80, .deadlift: 120])
 
     func testBenchIsConservative() {
-        XCTAssertEqual(47.5, StartingWeights.forExercise(bench, est, reps: 10, rir: 2))
+        XCTAssertEqual(42.5, StartingWeights.forExercise(bench, est, reps: 10, rir: 2))
     }
 
     func testDumbbellPerHand() {
-        XCTAssertEqual(12, StartingWeights.forExercise(dbPress, est, reps: 10, rir: 2))
+        XCTAssertEqual(10, StartingWeights.forExercise(dbPress, est, reps: 10, rir: 2))
     }
 
     func testNilWithoutEstimatesOrForBodyweight() {
@@ -24,7 +24,7 @@ final class StartingAndUnitsTests: EngineTestCase {
 
     func testPrescribeUsesEstimateForFirstSession() {
         let p = ProgressionEngine.prescribe(bench, scheme, [], nil, est)
-        XCTAssertEqual(47.5, p.sets[0].weightKg)
+        XCTAssertEqual(42.5, p.sets[0].weightKg)
         XCTAssertTrue(p.reason.contains("First time"))
     }
 

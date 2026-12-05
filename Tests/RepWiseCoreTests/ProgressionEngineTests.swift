@@ -29,10 +29,10 @@ final class ProgressionEngineTests: EngineTestCase {
 
     // MARK: progression
 
-    func testNewExerciseLetsUserPickWeight() {
+    func testNewBarbellExerciseStartsWithTheEmptyBar() {
         let p = ProgressionEngine.prescribe(bench, scheme, [])
         XCTAssertEqual(3, p.sets.count)
-        XCTAssertNil(p.sets[0].weightKg)
+        XCTAssertEqual(20, p.sets[0].weightKg)
     }
 
     func testInRangeAddsOneRep() {

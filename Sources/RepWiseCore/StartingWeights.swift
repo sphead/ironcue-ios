@@ -47,7 +47,7 @@ public enum StartingWeightModel {
 
 /// Turns base-lift estimates into a conservative first working weight for any exercise.
 /// base max → pattern ratio → equipment load factor → working weight for target reps (inverse Epley)
-/// → 15% safety margin, rounded DOWN. Only used for the first session of an exercise.
+/// → 25% safety margin, rounded DOWN (careful first weights). Only used for the first session of an exercise.
 public enum StartingWeights {
     public static func populationScale(_ exp: Experience) -> Double {
         switch exp {
@@ -65,7 +65,7 @@ public enum StartingWeights {
         }
     }
 
-    static let safety = 0.85
+    static let safety = 0.75
 
     static let patternRatio: [Pattern: (BaseLift, Double)] = [
         .horizontalPush: (.bench, 1.00),
