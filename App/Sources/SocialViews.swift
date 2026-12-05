@@ -102,6 +102,8 @@ struct CommunityTab: View {
     var openPrograms: () -> Void = {}
     @Environment(AppModel.self) private var model
     @Environment(PartnerModel.self) private var partner
+    @Environment(FriendsModel.self) private var friends
+    @State private var invite = false
     @State private var path: [CommunitySection] = []
     @State private var search = false
     @State private var editProfile = false
@@ -112,7 +114,8 @@ struct CommunityTab: View {
         NavigationStack(path: $path) {
             Group {
                 if model.account != nil {
-                    CommunityHome(open: { path.append($0) }, openUser: { openUser = $0 }, editProfile: { editProfile = true }, search: { search = true })
+                    CommunityHome(open: { path.append($0) }, openUser: { openUser = $0 }, editProfile: { editProfile = true }, search: { search = true },
+                                  invite: { invite = true }, goToWorkout: goToWorkout)
                 } else {
                     SignedOutCard()
                 }
@@ -143,6 +146,8 @@ struct CommunityTab: View {
                 await model.loadActivity()
             }
             .onChange(of: model.openCommunityRequest) { _, _ in if model.account != nil { inbox = true } }
+            .onChange(of: model.openSearchRequest) { _, _ in if model.account != nil { path = []; search = true } }
+            .sheet(isPresented: $invite) { NavigationStack { InviteView().toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Done")) { invite = false } } } } }
             .sheet(isPresented: $inbox) {
                 ActivityInboxView(openUser: { u in inbox = false; openUser = u }, openChallenges: { inbox = false; path = [.challenges] })
             }
@@ -161,6 +166,9 @@ struct CommunityTab: View {
     @ToolbarContentBuilder
     private var toolbarItems: some ToolbarContent {
         if model.account != nil {
+            ToolbarItem(placement: .topBarLeading) {
+                Button { friends.showFriends = true } label: { Label(tr("Friends"), systemImage: "person.2").labelStyle(.titleAndIcon) }
+            }
             ToolbarItem(placement: .primaryAction) {
                 Button { search = true } label: { Image(systemName: "magnifyingglass").frame(width: 44, height: 44) }
                     .accessibilityLabel(tr("Search people and routines"))
@@ -186,13 +194,18 @@ private struct CommunityHome: View {
     let openUser: (String) -> Void
     let editProfile: () -> Void
     let search: () -> Void
+    var invite: () -> Void = {}
+    var goToWorkout: () -> Void = {}
     @State private var posts: [SocialAPI.Post] = []
     @State private var loading = true
     @State private var reload = 0
+    @State private var myRank: Int?
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
+                FriendRequestBanner()
+                TrainingNowStrip(onAdd: search, goToWorkout: goToWorkout)
                 me
                 if model.socialProfile?.official == true { OfficialToolsCard(onPosted: { reload += 1 }) }
                 tiles
@@ -206,7 +219,9 @@ private struct CommunityHome: View {
                 if loading && posts.isEmpty {
                     ProgressView().frame(maxWidth: .infinity)
                 } else if latest.isEmpty {
-                    Text(tr("Follow people from Discover to see their workouts here.")).font(Typo.small).foregroundStyle(Brand.muted)
+                    EmptyStateCard(title: tr("Your feed starts here"),
+                                   message: tr("Follow a few people to see their workouts. Same program or same gym is a good start."),
+                                   action: tr("Find people"), onAction: search, secondary: tr("Log a workout"), onSecondary: goToWorkout)
                 } else {
                     ForEach(latest) { p in
                         Button { openUser(p.username) } label: {
@@ -232,6 +247,8 @@ private struct CommunityHome: View {
             loading = true
             if case .ok(let list) = await SocialAPI.feed(discover: false) { posts = list } else { posts = [] }
             loading = false
+            _ = await model.loadInvite()
+            if case .ok(let b) = await SocialAPI.board(improvers: false, scope: "everyone") { myRank = b.youRank }
         }
     }
 
@@ -275,19 +292,30 @@ private struct CommunityHome: View {
         let crew = partner.crew
         let main = model.communityChallenges?.list.first { $0.kind == "workouts" } ?? model.communityChallenges?.list.first
         let local = model.monthProgress()
+        let week = crew.map { c in
+            CrewGoals.compute(partner.feed.map { PairSession(userId: $0.userId, startedAt: $0.startedAt) },
+                              members: c.members.map(\.id), weeklyGoal: c.weeklyGoal,
+                              now: Int64(Date().timeIntervalSince1970 * 1000), since: c.createdAt)
+        }
         let crewTitle: String = partner.liveAvailable != nil ? tr("Training now")
-            : crew.map { $0.members.count == 1 ? tr("Just you so far") : tr("{0} members", $0.members.count) } ?? tr("Train together")
-        let crewSub: String? = partner.liveAvailable != nil ? tr("Tap to join live") : (crew == nil ? tr("Up to 6 people") : nil)
-        let chTitle = main.map { c in c.joined ? "\(min(local[c.kind] ?? c.progress, c.target)) / \(c.target)" : challengeTitle(c.kind, c.target) } ?? tr("This month")
-        let chSub = main.map { c in c.joined ? challengeTitle(c.kind, c.target) : tr("Not joined yet") }
+            : crew.map { c in c.members.count > 1 ? tr("{0} of {1} this week", week?.total ?? 0, week?.weeklyGoal ?? c.weeklyGoal) : tr("Just you so far") } ?? tr("Train together")
+        let crewSub: String? = partner.liveAvailable != nil ? tr("Tap to join live")
+            : crew.map { c in c.members.count <= 1 ? tr("Invite someone to your crew") : c.othersLabel(partner.myId) } ?? tr("Up to {0} people", 3)
+        let fw = model.firstWeek.flatMap { $0.phase == .active ? $0 : nil }
+        let chTitle = fw.map { "\($0.done) / \($0.target)" }
+            ?? main.map { c in c.joined ? "\(min(local[c.kind] ?? c.progress, c.target)) / \(c.target)" : challengeTitle(c.kind, c.target) } ?? tr("This month")
+        let chSub = fw != nil ? tr("First week") : main.map { c in c.joined ? challengeTitle(c.kind, c.target) : tr("Not joined yet") }
+        let inv = model.invite
+        let invTitle = inv.flatMap { i in i.nextMilestone.map { tr("{0} of {1} friends", i.friendsQualified, $0.friends) } } ?? tr("Invite friends")
+        let invSub = inv?.nextMilestone != nil ? tr("to your next reward") : tr("Pro time for you both")
         return VStack(spacing: 10) {
             HStack(spacing: 10) {
                 homeTile(tr("Crew"), crewTitle, crewSub, blue: true) { open(.crew) }
                 homeTile(tr("Challenge"), chTitle, chSub) { open(.challenges) }
             }
             HStack(spacing: 10) {
-                homeTile(tr("Boards"), tr("Most consistent"), tr("Biggest improvers")) { open(.boards) }
-                homeTile(tr("Find people"), tr("Same program, same gym"), nil, action: search)
+                homeTile(tr("Boards"), myRank.map { "#\($0)" } ?? tr("Most consistent"), myRank != nil ? tr("Most consistent") : tr("See where you rank")) { open(.boards) }
+                homeTile(tr("Invite"), invTitle, invSub, action: invite)
             }
         }
     }
@@ -409,8 +437,13 @@ private struct FeedSection: View {
             if loading { ProgressView().frame(maxWidth: .infinity) }
             if let error { Text(error).foregroundStyle(Brand.muted) }
             if !loading && error == nil && posts.isEmpty {
-                Text(forYou ? tr("No posts yet. Be the first: finish a workout and tap Post.") : tr("Follow people from Discover to see their workouts here."))
-                    .foregroundStyle(Brand.muted)
+                if forYou {
+                    EmptyStateCard(title: tr("No posts yet"), message: tr("Be the first: finish a workout and tap Post. You choose every post."),
+                                   action: tr("Start a workout"), onAction: goToWorkout)
+                } else {
+                    EmptyStateCard(title: tr("Nothing from people you follow yet"), message: tr("Follow a few people to see their workouts here, or look at For you."),
+                                   action: tr("Find people"), onAction: openSearch, secondary: tr("For you"), onSecondary: { forYou = true })
+                }
             }
             ForEach(posts) { p in
                 StoryPostRow(post: p, onUser: { openUser(p.username) }, onChanged: { reload += 1 }, onCopy: { copying = p }, onLike: {
@@ -761,7 +794,10 @@ private struct BoardsSection: View {
             Section(improvers ? tr("Stronger in 30 days") : tr("Weeks in a row on goal")) {
                 if let error { Text(error).foregroundStyle(Brand.muted) }
                 else if let b = board {
-                    if b.entries.isEmpty { Text(tr("No one here yet. Boards fill up as people opt in.")).foregroundStyle(Brand.muted) }
+                    if b.entries.isEmpty {
+                        Text(tr("No one here yet. You could be the first.")).foregroundStyle(Brand.muted)
+                        if !b.onBoards { Button(tr("Show me on the boards"), action: openSettings).buttonStyle(.bordered) }
+                    }
                     ForEach(b.entries) { e in
                         row(rank: e.rank, name: e.displayName, detail: improvers ? "" : tr("Goal {0}×/week", e.goal), value: value(e.value), mine: e.mine) {
                             openUser(e.username)
@@ -848,6 +884,7 @@ private struct ChallengesSection: View {
         let local = model.monthProgress()
         ScrollView {
             VStack(spacing: 12) {
+                FirstWeekCard()
                 if let d = model.communityChallenges {
                     if let c = d.list.first(where: { $0.kind == "workouts" }) {
                         let progress = c.joined ? (local[c.kind] ?? c.progress) : 0
@@ -1364,7 +1401,9 @@ struct ActivityInboxView: View {
         NavigationStack {
             List {
                 if model.activity.isEmpty {
-                    Text(tr("Nothing new yet. New followers, likes and challenge badges show up here.")).foregroundStyle(Brand.muted)
+                    EmptyStateCard(title: tr("Nothing new yet"),
+                                   message: tr("New followers, likes, requests to train together and challenge badges show up here."),
+                                   action: tr("Join a challenge"), onAction: openChallenges)
                 }
                 ForEach(model.activity) { i in
                     Button {

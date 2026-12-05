@@ -5,3 +5,5 @@
 "PUSH_JOIN_REQUEST_BODY" = "Ouvre Ironcue pour accepter ou refuser.";
 "PUSH_JOIN_ACCEPTED_TITLE" = "%@ a dit oui";
 "PUSH_JOIN_ACCEPTED_BODY" = "Touche pour commencer à vous entraîner ensemble.";
+"PUSH_FRIEND_JOINED_TITLE" = "%@ a rejoint ta séance";
+"PUSH_FRIEND_JOINED_BODY" = "Vous vous entraînez ensemble maintenant.";

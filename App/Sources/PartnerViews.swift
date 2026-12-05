@@ -41,7 +41,6 @@ struct TogetherView: View {
                         membersSection(crew)
                         Section {
                             Toggle(tr("Share my workouts with the crew"), isOn: Binding(get: { pm.shareSummaries }, set: { pm.shareSummaries = $0 }))
-                            CardioToggle()
                         }
                         if let invite = pm.invite, pm.hasRoom { InviteSection(invite: invite) }
                         Section {
@@ -108,10 +107,9 @@ struct TogetherView: View {
             .navigationTitle(embedded ? tr("Community") : tr("Together"))
             .sheet(isPresented: Binding(get: { pm.justJoined && pm.crew != nil }, set: { if !$0 { pm.justJoined = false } })) {
                 if let c = pm.crew {
-                    CrewWelcomeView(crew: c, myId: pm.myId, pro: model.pro,
+                    CrewWelcomeView(crew: c, myId: pm.myId,
                                     share: Binding(get: { pm.shareSummaries }, set: { pm.shareSummaries = $0 }),
-                                    onStart: { pm.justJoined = false; goToWorkout() },
-                                    onTrial: { pm.justJoined = false; openPro() })
+                                    onStart: { pm.justJoined = false; goToWorkout() })
                 }
             }
             .task { await pm.refresh() }
@@ -771,55 +769,61 @@ private struct FloatingEmoji: View {
     }
 }
 
-/// Right after joining a crew: who invited you, the crew's plan, a way to start, the Pro trial (only if you aren't
-/// Pro) and what you share.
+/// Right after joining a crew: who's in it and who invited you, the crew's plan, what you share (changeable), and
+/// that it's free. Start training or later.
 struct CrewWelcomeView: View {
     let crew: IroncueAPI.Crew
     let myId: String?
-    let pro: Bool
     @Binding var share: Bool
     let onStart: () -> Void
-    let onTrial: () -> Void
     @Environment(\.dismiss) private var dismiss
+    @State private var changing = false
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    let owner = crew.members.first { $0.id == crew.ownerId }?.name ?? tr("your friend")
-                    Text(tr("{0} invited you.", owner)).font(Typo.headline)
-                    let others = crew.othersLabel(myId)
-                    if !others.isEmpty { Text(tr("In the crew: {0}", others)).font(Typo.small).foregroundStyle(Brand.muted) }
-                }
-                Section(tr("The plan")) {
-                    if let p = crew.program, let program = ProgramCatalog.byId(p.id) {
-                        Text(tr("The crew follows {0}, {1} days a week. Same exercises, your own weights.", program.name, p.daysPerWeek))
-                    } else if crew.sync != nil {
-                        Text(tr("The crew trains on the same days. Same split, your own weights."))
-                    } else {
-                        Text(tr("No shared plan yet: everyone trains their own program, and you see each other's workouts."))
+        let owner = crew.members.first { $0.id == crew.ownerId }?.name ?? tr("your friend")
+        VStack(alignment: .leading, spacing: 16) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(tr("Welcome to the crew")).font(Typo.title).padding(.top, 24)
+                    HStack(spacing: 6) { ForEach(crew.members.prefix(6), id: \.id) { m in Avatar(name: m.name, size: 52) } }
+                    Text(tr("{0} invited you to their crew", owner)).font(Typo.headline)
+                    Group {
+                        if let p = crew.program, let program = ProgramCatalog.byId(p.id) {
+                            Text(program.name).bold() + Text(tr(", {0} days a week. Same exercises, your own weights.", p.daysPerWeek))
+                        } else if crew.sync != nil {
+                            Text(tr("The crew trains on the same days. Same split, your own weights."))
+                        } else {
+                            Text(tr("Everyone trains their own program, and you see each other's workouts."))
+                        }
                     }
-                    Text(tr("Weekly crew goal: {0} workouts.", crew.weeklyGoal)).font(Typo.small).foregroundStyle(Brand.muted)
-                }
-                Section {
-                    Toggle(tr("Share my workouts with the crew"), isOn: $share)
-                } header: { Text(tr("Privacy")) } footer: {
-                    Text(tr("A summary only: title, time, sets, total weight and best sets. Never your body log or health answers."))
-                }
-                if !pro {
-                    Section {
-                        Button(tr("Try Ironcue Pro")) { onTrial() }
-                    } footer: { Text(tr("Optional. The crew is free for you either way.")) }
-                }
-                Section {
-                    PrimaryButton(title: tr("Start your first session")) { onStart() }
-                        .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+                    .font(Typo.body)
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text(share ? tr("The crew sees a summary of your workouts.") : tr("The crew doesn't see your workouts.")).font(Typo.body)
+                            Spacer()
+                            Button(tr("Change")) { changing.toggle() }.buttonStyle(.borderless)
+                        }
+                        if changing {
+                            Toggle(isOn: $share) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(tr("Share my workouts with the crew")).font(Typo.body)
+                                    Text(tr("A summary only: title, time, sets, total weight and best sets. Never your body log or health answers."))
+                                        .font(Typo.small).foregroundStyle(Brand.muted)
+                                }
+                            }
+                        }
+                    }
+                    .padding(14)
+                    .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+                    Text(tr("Free for you. Always.")).font(Typo.bodyBold).foregroundStyle(Brand.up)
                 }
             }
-            .navigationTitle(tr("Welcome to the crew!"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Later")) { dismiss() } } }
+            PrimaryButton(title: tr("Start training")) { onStart() }
+            Button(tr("Later")) { dismiss() }.frame(maxWidth: .infinity, minHeight: 44)
         }
+        .padding(24)
+        .background(Brand.page)
     }
 }
 

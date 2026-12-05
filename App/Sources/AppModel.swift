@@ -288,6 +288,7 @@ final class AppModel {
         hasSampleWorkouts = store.hasSampleWorkouts
         routines = store.routines
         completedSets = store.completedSets
+        updateFirstWeek()
         bodyLog = store.bodyLog
         profile = d.profile
         account = d.account
@@ -766,7 +767,8 @@ final class AppModel {
     /// "Priya moved on to Barbell Row." while doing a friend's workout, or "Priya finished."
     var livePrompt: String?
 
-    struct JoinCheck { let recovery: [Muscle]; let programDay: String? }
+    /// `hostIndex`: the exercise they're on now, when known (0 otherwise).
+    struct JoinCheck { let recovery: [Muscle]; let programDay: String?; var hostIndex: Int = 0 }
 
     func joinCheck(_ s: IroncueAPI.LiveSession) -> JoinCheck {
         var byName: [String: Muscle] = [:]
@@ -775,7 +777,12 @@ final class AppModel {
         let since = Int64(Date().timeIntervalSince1970 * 1000) - FriendTraining.recentMs
         let recent = Set(completedSets.filter { $0.startedAt >= since }.compactMap { exercise($0.exerciseId)?.muscle })
         let day = programView.flatMap { $0.progress.finished ? nil : $0.progress.day.title }
-        return JoinCheck(recovery: FriendTraining.recoveryOverlap(today: today, recent: recent), programDay: day)
+        var at = 0
+        if let partner, partner.live?.id == s.id {
+            let marks = partner.events.map { FriendTraining.Mark(type: $0.type, userId: $0.userId, exercise: $0.exercise, index: $0.index) }
+            at = FriendTraining.hostIndex(plan: s.plan.map(\.exercise), marks: marks, hostId: s.hostId)
+        }
+        return JoinCheck(recovery: FriendTraining.recoveryOverlap(today: today, recent: recent), programDay: day, hostIndex: at)
     }
 
     /// Ask to join a friend's session; once they accept, the workout is set up and `then` runs.
@@ -927,6 +934,28 @@ final class AppModel {
     private(set) var routines: [Routine] = []
     /// Every completed set (for Pro advanced charts).
     private(set) var completedSets: [LoggedSet] = []
+    /// "First week: 3 workouts" for new people (counted on the phone); nil when not shown.
+    private(set) var firstWeek: FirstWeek.State?
+
+    /// Decided once, from the real history: anyone whose first workout is more than a week old never gets it (a
+    /// restored backup with older workouts turns it off too). Stored: start time, or -1 for "not new".
+    private func updateFirstWeek() {
+        let key = "firstWeekStart"
+        let starts = Array(Set(completedSets.map(\.startedAt)))
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        var start: Int64
+        if let saved = UserDefaults.standard.object(forKey: key) as? NSNumber { start = saved.int64Value }
+        else {
+            start = FirstWeek.startFor(workoutStarts: starts, now: now, setupAt: nil) ?? -1
+            UserDefaults.standard.set(NSNumber(value: start), forKey: key)
+        }
+        if start >= 0, starts.contains(where: { $0 < start - FirstWeek.lengthMs }) {
+            start = -1
+            UserDefaults.standard.set(NSNumber(value: start), forKey: key)
+        }
+        let next = start < 0 ? nil : FirstWeek.state(start: start, workoutStarts: starts, now: now)
+        if next != firstWeek { firstWeek = next }
+    }
     /// Every record you've set, newest first (Progress → Records).
     private(set) var recordHistory: [DatedRecord] = []
     /// nil on success, otherwise a message for the user.
@@ -1002,6 +1031,9 @@ final class AppModel {
     /// Bumped when a community notification is tapped: Community opens its inbox.
     private(set) var openCommunityRequest = 0
     func requestCommunity() { openCommunityRequest += 1 }
+    /// Go to Community and open people search (from Friends' "Find people").
+    private(set) var openSearchRequest = 0
+    func requestCommunitySearch() { openSearchRequest += 1 }
 
     func loadActivity() async {
         if case .ok(let list) = await SocialAPI.activity() { activity = list }

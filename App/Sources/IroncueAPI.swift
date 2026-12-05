@@ -288,8 +288,9 @@ enum IroncueAPI {
 
     // MARK: training now with friends
 
-    struct FriendSettings: Hashable { var visibility: String; var notify: Bool }
-    struct FriendRequest: Hashable, Identifiable { let userId: String, name: String; var status: String; var id: String { userId } }
+    struct FriendSettings: Hashable { var visibility: String; var notify: Bool; var closeAuto: Bool = false }
+    /// `at`: when they asked (server time, ms).
+    struct FriendRequest: Hashable, Identifiable { let userId: String, name: String; var status: String; var at: Int64 = 0; var id: String { userId } }
     struct FriendLive: Hashable { let session: LiveSession; let status: String? }
     struct Friend: Hashable, Identifiable { let id: String, name: String, username: String?; var close: Bool; let crew: Bool; let live: FriendLive? }
     struct MySession: Hashable { let session: LiveSession; var requests: [FriendRequest] }
@@ -301,7 +302,8 @@ enum IroncueAPI {
     private static func requests(_ v: Any?) -> [FriendRequest] {
         (v as? [[String: Any]] ?? []).compactMap { r in
             guard let id = r["userId"] as? String, validId(id) else { return nil }
-            return FriendRequest(userId: id, name: String((r["name"] as? String ?? "").prefix(60)), status: r["status"] as? String ?? "")
+            return FriendRequest(userId: id, name: String((r["name"] as? String ?? "").prefix(60)), status: r["status"] as? String ?? "",
+                                 at: (r["at"] as? NSNumber)?.int64Value ?? 0)
         }
     }
 
@@ -316,14 +318,16 @@ enum IroncueAPI {
                               close: f["close"] as? Bool ?? false, crew: f["crew"] as? Bool ?? false, live: l)
             }
             let mine = (o["mine"] as? [String: Any]).flatMap { m in live(m).map { MySession(session: $0, requests: requests(m["requests"])) } }
-            return FriendsPage(settings: FriendSettings(visibility: visibility(st?["visibility"]), notify: st?["notify"] as? Bool ?? false),
+            return FriendsPage(settings: FriendSettings(visibility: visibility(st?["visibility"]), notify: st?["notify"] as? Bool ?? false,
+                                                        closeAuto: st?["closeAuto"] as? Bool ?? false),
                                friends: friends, mine: mine)
         }
     }
-    static func setFriendSettings(_ t: String, visibility v: String? = nil, notify: Bool? = nil) async -> Result<Void> {
+    static func setFriendSettings(_ t: String, visibility v: String? = nil, notify: Bool? = nil, closeAuto: Bool? = nil) async -> Result<Void> {
         var b: [String: Any] = [:]
         if let v { b["visibility"] = visibility(v) }
         if let notify { b["notify"] = notify }
+        if let closeAuto { b["closeAuto"] = closeAuto }
         return await call("PUT", "/v1/friends/settings", t, b) { _ in () }
     }
     static func setCloseFriend(_ t: String, userId: String, close: Bool) async -> Result<Void> {
@@ -349,9 +353,11 @@ enum IroncueAPI {
         guard validId(id) else { return .rejected(404) }
         return await call("POST", "/v1/friends/live/\(id)/join", t, [:]) { $0["status"] as? String }
     }
-    static func answerJoin(_ t: String, id: String, userId: String, accept: Bool) async -> Result<Void> {
+    /// Accept (also after a no: "Let in") or decline; `undo` takes back a no (they're waiting again).
+    static func answerJoin(_ t: String, id: String, userId: String, accept: Bool, undo: Bool = false) async -> Result<Void> {
         guard validId(id), validId(userId) else { return .rejected(400) }
-        return await call("POST", "/v1/friends/live/\(id)/answer", t, ["userId": userId, "accept": accept]) { _ in () }
+        let body: [String: Any] = undo ? ["userId": userId, "undo": true] : ["userId": userId, "accept": accept]
+        return await call("POST", "/v1/friends/live/\(id)/answer", t, body) { _ in () }
     }
     /// The host ends the session; a guest leaves (or takes back a request).
     static func endFriendLive(_ t: String, id: String) async -> Result<Void> {

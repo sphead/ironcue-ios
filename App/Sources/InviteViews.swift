@@ -21,108 +21,170 @@ private func rewardTitle(_ r: SocialAPI.InviteReward) -> String {
     }
 }
 
-/// Invite friends and founding members: your code and link, the milestones, a field to use a friend's code (new
-/// accounts), your progress, the founding-member counter, and each Pro code you've earned (redeemed in the App
-/// Store's own sheet).
+private func rewardShort(_ r: SocialAPI.InviteReward) -> (String, String) {
+    let title = proLength(r.days) + tr(" of Pro")
+    switch r.kind {
+    case "friend": return (title, tr("Joined with a friend"))
+    case "inviter1": return (title, tr("1st friend"))
+    case "inviter3": return (title, tr("3rd friend"))
+    case "inviter6": return (title, tr("6th friend"))
+    case "founder": return (title, tr("Founding member"))
+    default: return (proLength(r.days), "")
+    }
+}
+
+/// Invite friends: founder spots left, your code and Share, what your friend gets and the three steps you earn at,
+/// your progress, your rewards (one store code each), and a friend's code for new accounts.
 struct InviteView: View {
     @Environment(AppModel.self) private var model
     @State private var code = ""
     @State private var error: String?
     @State private var busy = false
+    @State private var how = false
     /// Codes fetched in this screen, by reward kind.
     @State private var fetched: [String: SocialAPI.InviteReward] = [:]
     @State private var rewardNote: String?
     @State private var redeeming = false
 
     var body: some View {
-        List {
-            if let i = model.invite {
-                if let f = i.founder { FounderSection(founder: f) }
-                Section {
-                    Text(tr("When a friend signs up with your code and finishes 2 workouts on 2 different days (20+ minutes and 6+ sets each), they get 2 weeks of Ironcue Pro, and you earn:"))
-                        .font(Typo.body)
-                    let milestones = i.milestones.isEmpty
-                        ? [SocialAPI.Milestone(friends: 1, days: 14, reached: false), SocialAPI.Milestone(friends: 3, days: 30, reached: false), SocialAPI.Milestone(friends: 6, days: 90, reached: false)]
-                        : i.milestones
-                    ForEach(milestones, id: \.friends) { m in
-                        Label(m.friends == 1 ? tr("1 friend: {0} of Pro", proLength(m.days)) : tr("{0} friends: {1} more of Pro", m.friends, proLength(m.days)),
-                              systemImage: m.reached ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(m.reached ? Brand.up : Brand.ink)
-                    }
-                }
-                Section(tr("Your code")) {
-                    Text(i.code).font(.system(size: 26, weight: .bold, design: .monospaced)).textSelection(.enabled)
-                    ShareLink(item: tr("Train with me on Ironcue. Sign up and enter my code {0} in Account → Invite friends: {1}", i.code, i.url)) {
-                        Label(tr("Share my invite"), systemImage: "square.and.arrow.up")
-                    }
-                    if i.friendsJoined > 0 {
-                        Text(tr("{0} joined with your code, {1} finished their 2 workouts.", i.friendsJoined, i.friendsQualified))
-                            .font(Typo.small).foregroundStyle(Brand.muted)
-                    }
-                    if let n = i.nextMilestone, i.friendsQualified > 0 {
-                        Text(tr("Next: {0} at {1} friends.", proLength(n.days), n.friends)).font(Typo.small).foregroundStyle(Brand.muted)
-                    } else if i.nextMilestone == nil && i.friendsQualified >= 6 {
-                        Text(tr("You've earned every invite reward. Thanks for spreading the word!")).font(Typo.small).foregroundStyle(Brand.muted)
-                    }
-                }
-                if let j = i.joined {
-                    Section(tr("Your invite")) {
-                        if j.qualified {
-                            Text(tr("Done! You earned 2 weeks of Pro."))
-                        } else {
-                            ProgressView(value: Double(min(j.progress, j.needed)), total: Double(max(j.needed, 1)))
-                            Text(tr("{0} of {1} workouts. Each needs 20+ minutes and 6+ sets, on different days.", j.progress, j.needed))
-                                .font(Typo.small).foregroundStyle(Brand.muted)
-                        }
-                    }
-                } else {
-                    Section(tr("Have a friend's code?")) {
-                        HStack {
-                            TextField("ABCD2345", text: $code)
-                                .textInputAutocapitalization(.characters).autocorrectionDisabled()
-                                .font(.system(.body, design: .monospaced))
-                                .onChange(of: code) { _, v in
-                                    let clean = String(v.uppercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }.prefix(8))
-                                    if clean != v { code = clean }
-                                }
-                            Button(tr("Use")) { Task { await claim() } }
-                                .buttonStyle(.bordered).disabled(busy || code.count != 8)
-                        }
-                    }
-                }
-                if !i.rewards.isEmpty {
-                    Section(tr("Your rewards")) {
-                        ForEach(i.rewards, id: \.kind) { rw in
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(rewardTitle(rw)).font(Typo.body.weight(.semibold))
-                                if let shown = fetched[rw.kind] ?? (rw.code != nil ? rw : nil), let c = shown.code {
-                                    Text(c).font(.system(.title3, design: .monospaced)).textSelection(.enabled)
-                                    if shown.platform == "android" {
-                                        Text(tr("This is a Google Play code: redeem it on your Android phone.")).font(Typo.small).foregroundStyle(Brand.muted)
-                                    } else {
-                                        Button(tr("Redeem in the App Store")) { redeeming = true }.buttonStyle(.bordered)
-                                        Text(tr("Paste the code when the App Store asks for it.")).font(Typo.small).foregroundStyle(Brand.muted)
-                                    }
-                                } else {
-                                    Button(tr("Get my code")) { Task { await getReward(rw.kind) } }.buttonStyle(.borderedProminent).disabled(busy)
-                                }
-                            }
-                            .padding(.vertical, 4)
-                        }
-                        if let rewardNote { Text(rewardNote).font(Typo.small).foregroundStyle(Brand.muted) }
-                    }
-                }
-            } else {
-                Text(error ?? tr("Loading…")).foregroundStyle(Brand.muted)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if let i = model.invite { content(i) } else { Text(error ?? tr("Loading…")).foregroundStyle(Brand.muted) }
+                if model.invite != nil, let error { Text(error).foregroundStyle(Brand.down).font(Typo.small) }
             }
-            if model.invite != nil, let error { Text(error).foregroundStyle(Brand.down).font(Typo.small) }
+            .padding(16)
         }
+        .background(Brand.page)
         .navigationTitle(tr("Invite friends"))
         .navigationBarTitleDisplayMode(.inline)
         .task {
             if case .failed(let m, _) = await model.loadInvite() { error = m }
         }
         .offerCodeRedemption(isPresented: $redeeming) { _ in Task { model.refreshServerPro() } }
+        .sheet(isPresented: $how) {
+            NavigationStack {
+                List {
+                    if let f = model.invite?.founder { FounderSection(founder: f) }
+                    Section {
+                        Text(tr("When a friend signs up with your code and finishes 2 workouts on 2 different days (20+ minutes and 6+ sets each), they get 2 weeks of Ironcue Pro, and you earn Pro time at 1, 3 and 6 friends."))
+                    }
+                }
+                .navigationTitle(tr("How it works"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("OK")) { how = false } } }
+            }
+            .presentationDetents([.medium, .large])
+        }
+    }
+
+    @ViewBuilder private func content(_ i: SocialAPI.InviteInfo) -> some View {
+        if let f = i.founder {
+            HStack {
+                Text(f.number.map { tr("You're founding member #{0}", $0) }
+                     ?? (f.left > 0 ? tr("{0} of {1} founder spots left", f.left, f.total) : tr("All {0} founder spots are taken", f.total)))
+                    .font(Typo.label).foregroundStyle(Brand.blueInk)
+                Spacer()
+                Button(tr("How")) { how = true }.font(Typo.label)
+            }
+        }
+        VStack(spacing: 10) {
+            Text(tr("Your code")).font(Typo.label).foregroundStyle(Brand.muted)
+            Text(i.code).font(.system(size: 30, weight: .bold, design: .monospaced)).kerning(3).textSelection(.enabled)
+            ShareLink(item: tr("Train with me on Ironcue. Sign up and enter my code {0} in Account → Invite friends: {1}", i.code, i.url)) {
+                Label(tr("Share my invite"), systemImage: "square.and.arrow.up").font(Typo.bodyBold).frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity)
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
+
+        (Text(tr("Your friend gets ")) + Text(tr("2 weeks of Pro")).bold() + Text(tr(" after 2 workouts. You earn more at each step:"))).font(Typo.body)
+        let milestones = i.milestones.isEmpty
+            ? [SocialAPI.Milestone(friends: 1, days: 14, reached: false), SocialAPI.Milestone(friends: 3, days: 30, reached: false), SocialAPI.Milestone(friends: 6, days: 90, reached: false)]
+            : i.milestones
+        HStack(spacing: 8) {
+            ForEach(Array(milestones.enumerated()), id: \.element.friends) { idx, m in
+                VStack(spacing: 2) {
+                    Text("\(m.friends)").font(Typo.title).foregroundStyle(m.reached ? Brand.blueInk : Brand.ink)
+                    Text(m.friends == 1 ? tr("friend") : tr("friends")).font(Typo.caps).foregroundStyle(Brand.muted)
+                    Text((idx > 0 ? "+" : "") + proLength(m.days)).font(Typo.label).foregroundStyle(m.reached ? Brand.blueInk : Brand.ink)
+                }
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity)
+                .background(m.reached ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(m.reached ? Brand.blue : Brand.line))
+            }
+        }
+        if let n = i.nextMilestone {
+            Text(i.friendsQualified == 0 ? tr("No friends done yet · {0} to your first reward", n.friends)
+                 : tr("{0} done · {1} more to your next reward", i.friendsQualified == 1 ? tr("1 friend") : tr("{0} friends", i.friendsQualified), n.friends - i.friendsQualified))
+                .font(Typo.small).foregroundStyle(Brand.muted)
+        } else if i.friendsQualified >= 6 {
+            Text(tr("You've earned every invite reward. Thanks for spreading the word!")).font(Typo.small).foregroundStyle(Brand.muted)
+        }
+        if i.friendsJoined > i.friendsQualified {
+            Text(tr("{0} joined and still need their 2 workouts.", i.friendsJoined - i.friendsQualified)).font(Typo.small).foregroundStyle(Brand.muted)
+        }
+
+        if let j = i.joined, !j.qualified {
+            Text(tr("YOUR INVITE")).font(Typo.caps).foregroundStyle(Brand.muted)
+            ProgressView(value: Double(min(j.progress, j.needed)), total: Double(max(j.needed, 1)))
+            Text(tr("{0} of {1} workouts. Each needs 20+ minutes and 6+ sets, on different days.", j.progress, j.needed))
+                .font(Typo.small).foregroundStyle(Brand.muted)
+        }
+
+        if !i.rewards.isEmpty {
+            Text(tr("YOUR REWARDS")).font(Typo.caps).foregroundStyle(Brand.muted)
+            VStack(spacing: 0) {
+                ForEach(Array(i.rewards.enumerated()), id: \.element.kind) { idx, rw in
+                    if idx > 0 { Divider() }
+                    let (title, sub) = rewardShort(rw)
+                    let shown = fetched[rw.kind] ?? (rw.code != nil ? rw : nil)
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(title).font(Typo.label)
+                            if let c = shown?.code { Text(c).font(.system(.footnote, design: .monospaced)).foregroundStyle(Brand.muted).textSelection(.enabled) }
+                            else { Text(sub).font(Typo.small).foregroundStyle(Brand.muted) }
+                        }
+                        Spacer()
+                        if shown?.code != nil {
+                            if shown?.platform == "android" { Text(tr("On Android")).font(Typo.small).foregroundStyle(Brand.muted) }
+                            else { Button(tr("Redeem")) { redeeming = true }.buttonStyle(.bordered) }
+                        } else {
+                            Button(tr("Get code")) { Task { await getReward(rw.kind) } }.buttonStyle(.borderedProminent).disabled(busy)
+                        }
+                    }
+                    .frame(minHeight: 56)
+                }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 4)
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
+            if i.rewards.contains(where: { (fetched[$0.kind] ?? $0).platform == "android" }) {
+                Text(tr("This is a Google Play code: redeem it on your Android phone.")).font(Typo.small).foregroundStyle(Brand.muted)
+            }
+            if let rewardNote { Text(rewardNote).font(Typo.small).foregroundStyle(Brand.muted) }
+        }
+
+        if i.joined == nil {
+            Text(tr("Have a friend's code?")).font(Typo.label)
+            HStack {
+                TextField(tr("Friend's code"), text: $code)
+                    .textInputAutocapitalization(.characters).autocorrectionDisabled()
+                    .font(.system(.body, design: .monospaced))
+                    .padding(12)
+                    .background(Brand.card, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.line))
+                    .onChange(of: code) { _, v in
+                        let clean = String(v.uppercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }.prefix(8))
+                        if clean != v { code = clean }
+                    }
+                Button(tr("Use")) { Task { await claim() } }
+                    .buttonStyle(.bordered).disabled(busy || code.count != 8)
+            }
+        }
     }
 
     private func claim() async {
@@ -171,18 +233,23 @@ struct FounderCelebrationView: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
-            VStack(spacing: 16) {
-                Text("🏅").font(.system(size: 64))
-                Text(tr("You're founding member #{0}!", number)).font(Typo.title).multilineTextAlignment(.center)
-                Text(tr("You finished 2 workouts on 2 different days, early on. You get 3 months of Ironcue Pro and the Founding member badge on your Community profile."))
-                    .font(Typo.body).multilineTextAlignment(.center)
-                NavigationLink { InviteView() } label: { Text(tr("Get my code")).frame(maxWidth: .infinity) }
-                    .buttonStyle(.borderedProminent).controlSize(.large)
-                Button(tr("Later")) { dismiss() }
+            VStack(spacing: 14) {
+                Spacer()
+                Text("🏅").font(.system(size: 72))
+                Text(tr("FOUNDING MEMBER #{0}", number)).font(Typo.label).foregroundStyle(Brand.blueInk)
+                    .padding(.horizontal, 14).padding(.vertical, 6)
+                    .background(Capsule().fill(Brand.blueSoft))
+                    .overlay(Capsule().stroke(Brand.blueBorder))
+                Text(tr("You're one of the first 100")).font(Typo.title).multilineTextAlignment(.center)
+                Text(tr("3 months of Pro are yours, and a badge on your profile.")).font(Typo.body).foregroundStyle(Brand.muted).multilineTextAlignment(.center)
+                Spacer()
+                NavigationLink { InviteView() } label: { Text(tr("Get my Pro code")).font(Typo.bodyBold).frame(maxWidth: .infinity, minHeight: 44) }
+                    .buttonStyle(.borderedProminent)
+                Button(tr("Later")) { dismiss() }.frame(minHeight: 44)
             }
             .padding(24)
+            .background(Brand.page)
         }
-        .presentationDetents([.medium, .large])
     }
 }
 

@@ -20,6 +20,11 @@ final class FriendsModel {
     /// Opened from a notification: the Friends screen offers this session.
     var openSession: String?
     var showFriends = false
+    var showRequests = false
+    /// Requests whose banner you closed (they still wait on the Requests screen).
+    private(set) var hidden: Set<String> = []
+    /// The last person you said no to, for "Undo" (cleared after a few seconds).
+    private(set) var lastNo: IroncueAPI.FriendRequest?
 
     @ObservationIgnored private let partner: PartnerModel
     @ObservationIgnored private var poller: Task<Void, Never>?
@@ -29,6 +34,10 @@ final class FriendsModel {
 
     var pendingRequests: [IroncueAPI.FriendRequest] { mine?.requests.filter { $0.status == "pending" } ?? [] }
     var trainingNow: [IroncueAPI.Friend] { friends.filter { $0.live != nil } }
+    /// Waiting requests whose banner is still showing.
+    var bannerRequests: [IroncueAPI.FriendRequest] { pendingRequests.filter { !hidden.contains($0.userId) } }
+    /// People you said no to in this workout ("Let in" still works).
+    var declinedRequests: [IroncueAPI.FriendRequest] { mine?.requests.filter { $0.status == "declined" } ?? [] }
 
     func refresh() async {
         guard let t = token else { reset(); return }
@@ -36,6 +45,10 @@ final class FriendsModel {
         case .ok(let p):
             loaded = true; settings = p.settings; friends = p.friends; mine = p.mine; message = nil
             for f in p.friends { if let l = f.live, let st = l.status { asked[l.session.id] = st } }
+            // A close friend came in without asking: open the live channel for them.
+            if let m = p.mine, m.requests.contains(where: { $0.status == "accepted" }), partner.live == nil {
+                partner.join(m.session, friend: true, onOpen: {})
+            }
         case .offline: message = tr("No connection. Try again when you're online.")
         case .rejected: break
         }
@@ -54,6 +67,11 @@ final class FriendsModel {
     func setNotify(_ on: Bool) {
         guard let t = token else { return }
         Task { if case .ok = await IroncueAPI.setFriendSettings(t, notify: on) { settings.notify = on } }
+    }
+
+    func setCloseAuto(_ on: Bool) {
+        guard let t = token else { return }
+        Task { if case .ok = await IroncueAPI.setFriendSettings(t, closeAuto: on) { settings.closeAuto = on } }
     }
 
     func setClose(_ id: String, _ close: Bool) {
@@ -87,7 +105,7 @@ final class FriendsModel {
         invisible = false
         UserDefaults.standard.set(false, forKey: "friendsInvisible")
         endMine()
-        asked = [:]
+        asked = [:]; hidden = []; lastNo = nil
     }
 
     private func endMine() {
@@ -117,11 +135,13 @@ final class FriendsModel {
     private func waitForAnswer(_ s: IroncueAPI.LiveSession, _ t: String, _ onAccepted: @escaping (IroncueAPI.LiveSession) -> Void) async {
         for _ in 0..<120 {   // about 10 minutes
             try? await Task.sleep(for: .seconds(5))
-            guard asked[s.id] == "pending" else { return }
+            guard asked[s.id] == "pending" || asked[s.id] == "declined" else { return }
             switch await IroncueAPI.friendSession(t, id: s.id) {
             case .ok(let v):
                 if v.status == "accepted" { asked[s.id] = "accepted"; onAccepted(v.session); return }
-                if v.status == "declined" { asked[s.id] = "declined"; message = tr("They can't take more people right now."); return }
+                // Not now: keep listening a while, the host may still let you in.
+                if v.status == "declined", asked[s.id] == "pending" { asked[s.id] = "declined"; message = tr("They can't take more people right now.") }
+                if v.status == "pending", asked[s.id] == "declined" { asked[s.id] = "pending" }
             case .rejected(404):
                 asked[s.id] = nil; message = tr("They aren't training any more."); return
             default: break
@@ -135,14 +155,46 @@ final class FriendsModel {
         Task { _ = await IroncueAPI.endFriendLive(t, id: id) }
     }
 
-    /// Host: accept or decline. Accepting opens the live channel; `onOpen` runs when it's connected.
+    /// Host: accept (also someone you said no to: "Let in") or say no. Accepting opens the live channel; `onOpen`
+    /// runs when it's connected. Saying no can be undone for a few seconds (`undoNo`).
     func answer(_ userId: String, accept: Bool, onOpen: @escaping () -> Void) {
-        guard let t = token, let m = mine else { return }
+        guard let t = token, let m = mine, let before = m.requests.first(where: { $0.userId == userId }) else { return }
         Task {
-            guard case .ok = await IroncueAPI.answerJoin(t, id: m.session.id, userId: userId, accept: accept) else { return }
-            if let i = mine?.requests.firstIndex(where: { $0.userId == userId }) { mine?.requests[i].status = accept ? "accepted" : "declined" }
-            if accept, partner.live?.id != m.session.id { partner.join(m.session, friend: true, onOpen: onOpen) }
+            switch await IroncueAPI.answerJoin(t, id: m.session.id, userId: userId, accept: accept) {
+            case .ok:
+                setStatus(userId, accept ? "accepted" : "declined")
+                if accept {
+                    lastNo = nil
+                    if partner.live?.id != m.session.id { partner.join(m.session, friend: true, onOpen: onOpen) }
+                } else {
+                    lastNo = before
+                    Task { try? await Task.sleep(for: .seconds(6)); if lastNo?.userId == userId { lastNo = nil } }
+                }
+            case .rejected:
+                message = accept && before.status == "declined" ? tr("Your workout is full (5 friends at most).") : nil
+                await refresh()
+            case .offline: message = tr("No connection. Try again when you're online.")
+            }
         }
+    }
+
+    /// Take back a no: they're waiting again.
+    func undoNo(_ userId: String) {
+        guard let t = token, let m = mine else { return }
+        lastNo = nil
+        Task {
+            if case .ok = await IroncueAPI.answerJoin(t, id: m.session.id, userId: userId, accept: false, undo: true) {
+                setStatus(userId, "pending")
+                hidden.remove(userId)
+            }
+        }
+    }
+
+    /// Close a request's banner: it keeps waiting on the Requests screen.
+    func hideRequest(_ userId: String) { hidden.insert(userId) }
+
+    private func setStatus(_ userId: String, _ status: String) {
+        if let i = mine?.requests.firstIndex(where: { $0.userId == userId }) { mine?.requests[i].status = status }
     }
 
     private func startPolling() {
@@ -157,7 +209,7 @@ final class FriendsModel {
 
     func reset() {
         poller?.cancel(); poller = nil
-        loaded = false; friends = []; mine = nil; asked = [:]; message = nil
+        loaded = false; friends = []; mine = nil; asked = [:]; message = nil; hidden = []; lastNo = nil
         settings = IroncueAPI.FriendSettings(visibility: "nobody", notify: false)
     }
 }

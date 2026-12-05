@@ -288,7 +288,11 @@ struct MainTabs: View {
         .sheet(isPresented: $showPro) { NavigationStack { ProView() } }
         .sheet(isPresented: $showAccount) { AccountSheet() }
         .sheet(isPresented: Binding(get: { friends.showFriends && model.celebration == nil }, set: { friends.showFriends = $0 })) {
-            FriendsView(goToWorkout: { friends.showFriends = false; tab = .workout })
+            FriendsView(goToWorkout: { friends.showFriends = false; tab = .workout },
+                        findPeople: { tab = .together; model.requestCommunitySearch() })
+        }
+        .sheet(isPresented: Binding(get: { friends.showRequests && model.celebration == nil }, set: { friends.showRequests = $0 })) {
+            RequestsView()
         }
         .environment(\.openAccount, { showAccount = true })
     }

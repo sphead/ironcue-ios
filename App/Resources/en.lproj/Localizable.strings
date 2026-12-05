@@ -5,3 +5,5 @@
 "PUSH_JOIN_REQUEST_BODY" = "Open Ironcue to accept or decline.";
 "PUSH_JOIN_ACCEPTED_TITLE" = "%@ said yes";
 "PUSH_JOIN_ACCEPTED_BODY" = "Tap to start training together.";
+"PUSH_FRIEND_JOINED_TITLE" = "%@ joined your workout";
+"PUSH_FRIEND_JOINED_BODY" = "You're training together now.";

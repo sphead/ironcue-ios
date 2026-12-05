@@ -49,6 +49,7 @@ private struct Block: Identifiable {
 
 private struct FocusWorkout: View {
     @Environment(AppModel.self) private var model
+    @Environment(FriendsModel.self) private var friends
     @Environment(\.openAccount) private var openAccount
     let workout: Workout
     let onFinished: () -> Void
@@ -87,7 +88,7 @@ private struct FocusWorkout: View {
             TimelineView(.periodic(from: .now, by: 1)) { context in header(now: context.date) }
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    FriendRequestsCard(dark: true)
+                    FriendRequestBanner(dark: true)
                     LivePromptBanner()
                     LiveStripView()
                     if focusMode {
@@ -191,6 +192,17 @@ private struct FocusWorkout: View {
                     .background(Focus.control, in: RoundedRectangle(cornerRadius: 12))
             }
             .accessibilityLabel(focusMode ? tr("Show as checklist") : tr("Show one set at a time"))
+            // Requests to join (while friends can see you train).
+            if friends.mine != nil {
+                let waiting = friends.pendingRequests.count
+                Button { friends.showRequests = true } label: {
+                    Image(systemName: waiting > 0 ? "bell.badge" : "bell")
+                        .foregroundStyle(Focus.text)
+                        .frame(width: 44, height: 44)
+                        .background(Focus.control, in: RoundedRectangle(cornerRadius: 12))
+                }
+                .accessibilityLabel(waiting > 0 ? tr("Requests, {0} waiting", waiting) : tr("Requests"))
+            }
             Menu {
                 Button { showSafety = true } label: { Label(tr("When to stop: safety info"), systemImage: "cross.case") }
                 Button { model.toggleUnits() } label: { Label(model.useLbs ? tr("Show weights in kg") : tr("Show weights in lb"), systemImage: "scalemass") }

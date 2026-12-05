@@ -137,6 +137,7 @@ struct CoachView: View {
         } else if Telemetry.shared.choice == nil && model.active == nil {
             ShareUsageCard()
         }
+        FirstWeekCard()
         WeekStripRow(days: WeekStrip.compute(trainedAt: model.history.map(\.workout.startedAt), now: Date()), goal: model.weekGoal)
         TodayCard(plan: p, program: model.programView, note: greeting(p), inProgress: model.active != nil) {
             if editable { adjustChips }
