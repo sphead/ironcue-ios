@@ -497,8 +497,7 @@ struct JoinFriendSheet: View {
                         CardBox(padding: 14) {
                             if let day = check.programDay {
                                 HStack {
-                                    if count { Text(tr("Counts as your ")) + Text(day).bold() + Text(tr(" day")) }
-                                    else { Text(tr("Doesn't count as a program day")) }
+                                    Text(count ? tr("Counts as your {0} day", day) : tr("Doesn't count as a program day"))
                                     Spacer()
                                     Button(tr("Change")) { count.toggle() }.buttonStyle(.borderless)
                                 }
