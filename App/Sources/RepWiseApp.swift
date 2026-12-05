@@ -5,8 +5,10 @@ import RepWiseCore
 
 @main
 struct RepWiseApp: App {
+    @UIApplicationDelegateAdaptor(PushAppDelegate.self) private var pushDelegate
     @State private var model: AppModel
     @State private var partner: PartnerModel
+    @State private var friends: FriendsModel
 
     init() {
         // The language setting (default: follow the phone) before anything builds text.
@@ -19,9 +21,12 @@ struct RepWiseApp: App {
         let m = AppModel()
         let p = PartnerModel()
         m.partner = p
+        let f = FriendsModel(partner: p)
+        m.friends = f
         p.onSyncChanged = { [weak m] sync, name in m?.setPartnerSync(sync, name: name) }
         _model = State(initialValue: m)
         _partner = State(initialValue: p)
+        _friends = State(initialValue: f)
     }
 
     var body: some Scene {
@@ -29,6 +34,7 @@ struct RepWiseApp: App {
             RootView()
                 .environment(model)
                 .environment(partner)
+                .environment(friends)
                 .tint(Brand.blue)
         }
     }
@@ -46,6 +52,7 @@ struct RootView: View {
     @State private var textVersion = 0
     @Environment(\.scenePhase) private var scenePhase
     @Environment(PartnerModel.self) private var partner
+    @Environment(FriendsModel.self) private var friends
     @Environment(\.requestReview) private var requestReview
 
     var body: some View {
@@ -99,6 +106,14 @@ struct RootView: View {
         .sheet(isPresented: Binding(get: { model.celebration != nil }, set: { if !$0 { model.celebration = nil } })) {
             if let c = model.celebration { CelebrationSheet(celebration: c) }
         }
+        // Training now with friends.
+        .onReceive(NotificationCenter.default.publisher(for: Push.openFriendSession)) { n in
+            friends.openSession = n.object as? String
+            friends.showFriends = true
+            Task { await friends.refresh() }
+        }
+        .onChange(of: partner.events.count) { _, _ in model.liveEventsChanged() }
+        .onChange(of: partner.liveConnected) { _, _ in model.liveEventsChanged() }
         // Founding member: shown once, after the workout's own celebration is closed.
         .sheet(isPresented: Binding(get: { model.founderCelebration != nil && model.celebration == nil },
                                     set: { if !$0 { model.founderCelebration = nil } })) {
@@ -115,6 +130,7 @@ struct RootView: View {
                 Telemetry.shared.appOpened()
                 model.refreshServerPro()
                 if SessionKeychain.token != nil { Task { await model.loadInvite() } }
+                if SessionKeychain.token != nil { Push.register(); Task { await friends.refresh() } }
                 model.backup.syncSoon()   // bring in changes from other phones
                 partner.startPolling()
             }
@@ -235,6 +251,7 @@ enum MainTab: Hashable { case today, workout, programs, together, progress }
 struct MainTabs: View {
     @Environment(AppModel.self) private var model
     @Environment(PartnerModel.self) private var partner
+    @Environment(FriendsModel.self) private var friends
     @State private var tab: MainTab = .today
     @State private var showPro = false
     @State private var showHistory = false
@@ -270,6 +287,9 @@ struct MainTabs: View {
         .onChange(of: tab) { _, t in partner.setFocused(t == .together) }
         .sheet(isPresented: $showPro) { NavigationStack { ProView() } }
         .sheet(isPresented: $showAccount) { AccountSheet() }
+        .sheet(isPresented: Binding(get: { friends.showFriends && model.celebration == nil }, set: { friends.showFriends = $0 })) {
+            FriendsView(goToWorkout: { friends.showFriends = false; tab = .workout })
+        }
         .environment(\.openAccount, { showAccount = true })
     }
 }

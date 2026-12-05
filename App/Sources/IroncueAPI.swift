@@ -47,6 +47,9 @@ enum IroncueAPI {
     struct FeedItem: Hashable, Identifiable {
         let userId: String, startedAt: Int64, title: String, minutes: Int, sets: Int, volumeKg: Double
         let exercises: [FeedExercise], records: [String]
+        /// A run or ride from Apple Health ("cardio"; sport "run" | "ride"): counts toward the crew goal.
+        var kind = "workout", sport: String? = nil, distanceKm: Double? = nil
+        var cardio: Bool { kind == "cardio" }
         var id: String { "\(userId)-\(startedAt)" }
     }
     struct PlanItem: Hashable { let exercise: String; let sets: Int }
@@ -245,7 +248,10 @@ enum IroncueAPI {
                     exercises: (i["exercises"] as? [[String: Any]] ?? []).map {
                         FeedExercise(name: $0["name"] as? String ?? "", sets: ($0["sets"] as? NSNumber)?.intValue ?? 0, best: $0["best"] as? String ?? "")
                     },
-                    records: i["records"] as? [String] ?? []
+                    records: i["records"] as? [String] ?? [],
+                    kind: i["kind"] as? String == "cardio" ? "cardio" : "workout",
+                    sport: (i["sport"] as? String).flatMap { $0 == "run" || $0 == "ride" ? $0 : nil },
+                    distanceKm: ((i["distanceKm"] as? NSNumber)?.doubleValue).flatMap { $0 > 0 && $0.isFinite ? $0 : nil }
                 )
             }
             return items.map { ($0, scores(o)) }
@@ -279,6 +285,85 @@ enum IroncueAPI {
     }
 
     static func endLive(_ t: String, id: String) async -> Result<Void> { await call("POST", "/v1/live/\(id)/end", t, [:]) { _ in () } }
+
+    // MARK: training now with friends
+
+    struct FriendSettings: Hashable { var visibility: String; var notify: Bool }
+    struct FriendRequest: Hashable, Identifiable { let userId: String, name: String; var status: String; var id: String { userId } }
+    struct FriendLive: Hashable { let session: LiveSession; let status: String? }
+    struct Friend: Hashable, Identifiable { let id: String, name: String, username: String?; var close: Bool; let crew: Bool; let live: FriendLive? }
+    struct MySession: Hashable { let session: LiveSession; var requests: [FriendRequest] }
+    struct FriendsPage: Hashable { let settings: FriendSettings; let friends: [Friend]; let mine: MySession? }
+    struct FriendSessionView: Hashable { let session: LiveSession; let role: String; let status: String?; let requests: [FriendRequest] }
+
+    static func validId(_ s: String) -> Bool { s.range(of: "^[0-9a-f-]{36}$", options: .regularExpression) != nil }
+    private static func visibility(_ v: Any?) -> String { (v as? String).flatMap { $0 == "all" || $0 == "close" ? $0 : nil } ?? "nobody" }
+    private static func requests(_ v: Any?) -> [FriendRequest] {
+        (v as? [[String: Any]] ?? []).compactMap { r in
+            guard let id = r["userId"] as? String, validId(id) else { return nil }
+            return FriendRequest(userId: id, name: String((r["name"] as? String ?? "").prefix(60)), status: r["status"] as? String ?? "")
+        }
+    }
+
+    static func friends(_ t: String) async -> Result<FriendsPage> {
+        await call("GET", "/v1/friends", t, nil) { o in
+            let st = o["settings"] as? [String: Any]
+            let friends: [Friend] = (o["friends"] as? [[String: Any]] ?? []).compactMap { f in
+                guard let id = f["id"] as? String, validId(id) else { return nil }
+                let username = (f["username"] as? String).flatMap { $0.range(of: "^[a-z0-9_.]{3,20}$", options: .regularExpression) != nil ? $0 : nil }
+                let l = (f["live"] as? [String: Any]).flatMap { lo in live(lo).map { FriendLive(session: $0, status: lo["status"] as? String) } }
+                return Friend(id: id, name: String((f["name"] as? String ?? "").prefix(60)), username: username,
+                              close: f["close"] as? Bool ?? false, crew: f["crew"] as? Bool ?? false, live: l)
+            }
+            let mine = (o["mine"] as? [String: Any]).flatMap { m in live(m).map { MySession(session: $0, requests: requests(m["requests"])) } }
+            return FriendsPage(settings: FriendSettings(visibility: visibility(st?["visibility"]), notify: st?["notify"] as? Bool ?? false),
+                               friends: friends, mine: mine)
+        }
+    }
+    static func setFriendSettings(_ t: String, visibility v: String? = nil, notify: Bool? = nil) async -> Result<Void> {
+        var b: [String: Any] = [:]
+        if let v { b["visibility"] = visibility(v) }
+        if let notify { b["notify"] = notify }
+        return await call("PUT", "/v1/friends/settings", t, b) { _ in () }
+    }
+    static func setCloseFriend(_ t: String, userId: String, close: Bool) async -> Result<Void> {
+        guard validId(userId) else { return .rejected(400) }
+        return await call("PUT", "/v1/friends/close", t, ["userId": userId, "close": close]) { _ in () }
+    }
+    /// `.ok(nil)` = you're hidden (nobody can see you train).
+    static func startFriendLive(_ t: String, title: String, plan: [PlanItem]) async -> Result<LiveSession?> {
+        await call("POST", "/v1/friends/live", t, ["title": title, "plan": plan.map { ["exercise": $0.exercise, "sets": $0.sets] }]) { o -> LiveSession?? in
+            .some((o["session"] as? [String: Any]).flatMap(live))
+        }
+    }
+    static func friendSession(_ t: String, id: String) async -> Result<FriendSessionView> {
+        guard validId(id) else { return .rejected(404) }
+        return await call("GET", "/v1/friends/live/\(id)", t, nil) { o in
+            (o["session"] as? [String: Any]).flatMap(live).map {
+                FriendSessionView(session: $0, role: o["role"] as? String ?? "", status: o["status"] as? String, requests: requests(o["requests"]))
+            }
+        }
+    }
+    /// "pending" or "accepted"; rejected(409) = declined or full.
+    static func askToJoin(_ t: String, id: String) async -> Result<String> {
+        guard validId(id) else { return .rejected(404) }
+        return await call("POST", "/v1/friends/live/\(id)/join", t, [:]) { $0["status"] as? String }
+    }
+    static func answerJoin(_ t: String, id: String, userId: String, accept: Bool) async -> Result<Void> {
+        guard validId(id), validId(userId) else { return .rejected(400) }
+        return await call("POST", "/v1/friends/live/\(id)/answer", t, ["userId": userId, "accept": accept]) { _ in () }
+    }
+    /// The host ends the session; a guest leaves (or takes back a request).
+    static func endFriendLive(_ t: String, id: String) async -> Result<Void> {
+        guard validId(id) else { return .rejected(404) }
+        return await call("POST", "/v1/friends/live/\(id)/end", t, [:]) { _ in () }
+    }
+    static func savePushToken(_ t: String, token: String, tz: String) async -> Result<Void> {
+        await call("POST", "/v1/push/token", t, ["token": token, "platform": "ios", "tz": tz]) { _ in () }
+    }
+    static func deletePushToken(_ t: String, token: String) async -> Result<Void> {
+        await call("POST", "/v1/push/token/delete", t, ["token": token]) { _ in () }
+    }
 
     static func liveSocketRequest(_ t: String, id: String) -> URLRequest {
         var c = URLComponents(url: base.appendingPathComponent("/v1/live/\(id)/ws"), resolvingAgainstBaseURL: false)!

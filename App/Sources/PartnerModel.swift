@@ -9,6 +9,8 @@ struct LiveEvent: Hashable {
     var exercise: String?, set: Int?, weightKg: Double?, reps: Int?, seconds: Int?, sets: Int?, emoji: String?
     /// For a reaction to someone's set: who it's for.
     var to: String? = nil
+    /// For "exercise": its place in the sender's workout.
+    var index: Int? = nil
 }
 
 /// Crews (training partners) on this iPhone: invites, the shared feed and goal, and live "train together"
@@ -49,6 +51,9 @@ final class PartnerModel {
 
     // Live session
     private(set) var live: IroncueAPI.LiveSession?
+    /// The live session is with friends (not your crew): the host ends it when they finish; guests just leave.
+    private(set) var liveIsFriend = false
+    @ObservationIgnored private var onOpen: (() -> Void)?
     private(set) var liveConnected = false
     private(set) var online: Set<String> = []
     private(set) var events: [LiveEvent] = []
@@ -105,7 +110,7 @@ final class PartnerModel {
         if case .ok(let cur) = await IroncueAPI.currentLive(t) {
             liveAvailable = cur
             if let cur, live == nil, defaults.string(forKey: "partnerJoined") == cur.id { join(cur) }
-            if cur == nil, live != nil { leave(end: false) }
+            if cur == nil, live != nil, !liveIsFriend { leave(end: false) }
         }
     }
 
@@ -295,11 +300,13 @@ final class PartnerModel {
         }
     }
 
-    func join(_ s: IroncueAPI.LiveSession) {
+    func join(_ s: IroncueAPI.LiveSession, friend: Bool = false, onOpen: (() -> Void)? = nil) {
         guard let t = token else { return }
         if live?.id == s.id, socket != nil { return }
         socket?.cancel(with: .goingAway, reason: nil)
-        defaults.set(s.id, forKey: "partnerJoined")
+        if friend { defaults.removeObject(forKey: "partnerJoined") } else { defaults.set(s.id, forKey: "partnerJoined") }
+        liveIsFriend = friend
+        self.onOpen = onOpen
         live = s
         events = []
         online = []
@@ -323,6 +330,7 @@ final class PartnerModel {
                 case .success(let msg):
                     self.liveConnected = true
                     self.attempt = 0
+                    if let open = self.onOpen { self.onOpen = nil; open() }
                     if case .string(let text) = msg { self.handle(text) }
                     self.receive(task, s, t)
                 case .failure:
@@ -380,7 +388,7 @@ final class PartnerModel {
             type: type, userId: user, name: o["name"] as? String ?? "", at: (o["at"] as? NSNumber)?.int64Value ?? 0,
             exercise: o["exercise"] as? String, set: (o["set"] as? NSNumber)?.intValue, weightKg: (o["weightKg"] as? NSNumber)?.doubleValue,
             reps: (o["reps"] as? NSNumber)?.intValue, seconds: (o["seconds"] as? NSNumber)?.intValue, sets: (o["sets"] as? NSNumber)?.intValue,
-            emoji: o["emoji"] as? String, to: o["to"] as? String
+            emoji: o["emoji"] as? String, to: o["to"] as? String, index: (o["index"] as? NSNumber)?.intValue
         )
     }
 
@@ -389,11 +397,14 @@ final class PartnerModel {
     /// close it too, so it doesn't linger and block a new one.
     func leaveAfterWorkout() {
         guard live != nil else { return }
+        if liveIsFriend { leave(end: true); return }
         leave(end: !online.contains { $0 != myId })
     }
 
     func leave(end: Bool) {
         let s = live
+        let wasFriend = liveIsFriend
+        liveIsFriend = false
         defaults.removeObject(forKey: "partnerJoined")
         let task = socket
         socket = nil
@@ -401,8 +412,14 @@ final class PartnerModel {
         liveConnected = false
         events = []
         task?.cancel(with: .normalClosure, reason: nil)
+        // A friend session: the host ends it (nothing is kept), a guest leaves it.
+        if wasFriend { if let s, let t = token { Task { _ = await IroncueAPI.endFriendLive(t, id: s.id) } }; return }
         if end, let s, let t = token { Task { _ = await IroncueAPI.endLive(t, id: s.id); self.liveAvailable = nil } }
     }
+
+    /// You moved on to an exercise (friends doing your workout follow), or skipped one.
+    func sendExercise(_ exercise: String, index: Int) { send(["type": "exercise", "exercise": exercise, "index": index]) }
+    func sendSkip(_ exercise: String) { send(["type": "skip", "exercise": exercise]) }
 
     private func send(_ o: [String: Any]) {
         guard let task = socket, let d = try? JSONSerialization.data(withJSONObject: o), let text = String(data: d, encoding: .utf8) else { return }
@@ -429,7 +446,7 @@ final class PartnerModel {
     /// and whether they're online.
     func crewLive(now: Date = Date()) -> [(progress: LiveProgress, online: Bool)] {
         guard let session = live else { return [] }
-        let ids = ((crew?.others(myId).map(\.id) ?? []) + events.map(\.userId) + Array(online))
+        let ids = ((liveIsFriend ? [] : (crew?.others(myId).map(\.id) ?? [])) + events.map(\.userId) + Array(online))
             .filter { !$0.isEmpty && $0 != myId }
         var seen = Set<String>()
         let marks = events.map { LiveMark(type: $0.type, userId: $0.userId, name: $0.name, at: $0.at, exercise: $0.exercise,
@@ -437,7 +454,10 @@ final class PartnerModel {
         let plan = session.plan.map { ($0.exercise, $0.sets) }
         let nowMs = Int64(now.timeIntervalSince1970 * 1000)
         return ids.filter { seen.insert($0).inserted }.compactMap { id in
-            let p = LiveTracker.progress(marks, userId: id, fallbackName: crew?.members.first { $0.id == id }?.name ?? tr("Partner"),
+            let name = crew?.members.first { $0.id == id }?.name
+                ?? events.last { $0.userId == id && !$0.name.isEmpty }?.name
+                ?? (id == session.hostId && !session.hostName.isEmpty ? session.hostName : (liveIsFriend ? tr("Friend") : tr("Partner")))
+            let p = LiveTracker.progress(marks, userId: id, fallbackName: name,
                                          plan: plan, now: nowMs)
             let on = online.contains(id)
             return (on || p.setsDone > 0 || p.finished) ? (p, on) : nil

@@ -780,6 +780,13 @@ public final class RepWiseStore {
 
     public func stopProgram() { data.program = nil; data.programWorkoutId = nil; save() }
 
+    /// A friend's workout you chose to count as today's program day: finishing it moves your program on.
+    public func countAsProgramDay(_ workoutId: Int64) {
+        guard data.program != nil else { return }
+        data.programWorkoutId = workoutId
+        save()
+    }
+
     public var blockStatus: BlockStatus? { data.block.flatMap { Programs.status($0, clock()) } }
 
     public func addGoal(exerciseId: Int64, targetKg: Double, deadline: Int64) {

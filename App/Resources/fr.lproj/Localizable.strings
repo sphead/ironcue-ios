@@ -1,0 +1,7 @@
+/* Push notification text (the server sends these keys; iOS fills in the friend's name). */
+"PUSH_FRIEND_LIVE_TITLE" = "%@ s'entraîne en ce moment";
+"PUSH_FRIEND_LIVE_BODY" = "Touche pour demander à te joindre.";
+"PUSH_JOIN_REQUEST_TITLE" = "%@ veut s'entraîner avec toi";
+"PUSH_JOIN_REQUEST_BODY" = "Ouvre Ironcue pour accepter ou refuser.";
+"PUSH_JOIN_ACCEPTED_TITLE" = "%@ a dit oui";
+"PUSH_JOIN_ACCEPTED_BODY" = "Touche pour commencer à vous entraîner ensemble.";

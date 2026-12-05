@@ -32,6 +32,7 @@ targets:
       # XcodeGen writes this file from these properties (an empty list here would empty the file).
       properties:
         com.apple.developer.applesignin: [Default]
+        aps-environment: production
         com.apple.developer.healthkit: true
         com.apple.developer.healthkit.access: []
         com.apple.security.application-groups: [group.com.ironcue.app]
@@ -66,7 +67,7 @@ targets:
             CFBundleURLSchemes: [ironcue]
         LSApplicationCategoryType: public.app-category.healthcare-fitness
         NSHealthUpdateUsageDescription: "When you turn this on in Account, Ironcue saves your finished workouts and bodyweight entries to Apple Health."
-        NSHealthShareUsageDescription: "Ironcue doesn't read your health data. It only saves workouts and bodyweight when you turn that on."
+        NSHealthShareUsageDescription: "Only if you turn on \"Count runs and rides\" for your crew, Ironcue reads your running and cycling workouts (time and distance) so they count toward the crew goal."
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ironcue.app

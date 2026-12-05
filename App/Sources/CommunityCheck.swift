@@ -118,13 +118,18 @@ final class NotificationTaps: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationTaps()
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        if response.notification.request.content.userInfo[CommunityCheck.openKey] as? String == "community" {
+        let info = response.notification.request.content.userInfo
+        if info[CommunityCheck.openKey] as? String == "community" {
             await MainActor.run { NotificationCenter.default.post(name: CommunityCheck.openCommunity, object: nil) }
+        }
+        // A friend training now / a request to join / an answer: open that session.
+        if info["kind"] is String, let session = info["session"] as? String, IroncueAPI.validId(session) {
+            await MainActor.run { NotificationCenter.default.post(name: Push.openFriendSession, object: session) }
         }
     }
 
-    /// While the app is open, don't show banners (same as before this delegate existed).
+    /// While the app is open, only friends' messages show as banners (a request to join can't wait).
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        []
+        notification.request.content.userInfo["kind"] is String ? [.banner, .sound] : []
     }
 }

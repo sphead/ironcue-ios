@@ -87,6 +87,8 @@ private struct FocusWorkout: View {
             TimelineView(.periodic(from: .now, by: 1)) { context in header(now: context.date) }
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    FriendRequestsCard(dark: true)
+                    LivePromptBanner()
                     LiveStripView()
                     if focusMode {
                         focusArea

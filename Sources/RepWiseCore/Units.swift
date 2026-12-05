@@ -28,6 +28,13 @@ public enum Units {
     /// "62.5 kg" / "135 lb".
     public static func w(_ kg: Double) -> String { "\(num(kg)) \(label)" }
 
+    /// A run or ride distance: miles in lb mode, else km (one decimal).
+    public static func distance(_ km: Double) -> String {
+        let v = lbs ? km * 0.621371 : km
+        let t = Fmt.comma(String(format: "%.1f", locale: Locale(identifier: "en_US"), v))
+        return lbs ? tr("{0} mi", t) : tr("{0} km", t)
+    }
+
     /// Large totals (volume): "12,340 kg".
     public static func whole(_ kg: Double) -> String {
         let v = Int((lbs ? kg * lbPerKg : kg).rounded())

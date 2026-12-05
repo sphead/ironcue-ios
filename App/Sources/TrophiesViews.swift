@@ -199,7 +199,7 @@ struct BadgeSheet: View {
 // MARK: - Story-sized share cards (360 × 640 points, rendered at 3× = 1080 × 1920)
 
 struct StoryCard: View {
-    enum Kind { case badge(EarnedBadge), record(BestLift) }
+    enum Kind { case badge(EarnedBadge), record(BestLift), together(names: [String], title: String, subtitle: String) }
     let kind: Kind
 
     var body: some View {
@@ -223,6 +223,14 @@ struct StoryCard: View {
                 Text(b.def.title()).font(Typo.jakarta(30, .heavy)).foregroundStyle(.white).multilineTextAlignment(.center).padding(.top, 6)
                 Text(b.def.description()).font(Typo.jakarta(16)).foregroundStyle(.white.opacity(0.9)).multilineTextAlignment(.center).padding(.top, 8)
                 Text(dayText(b.earnedAt)).font(Typo.jakarta(14)).foregroundStyle(Color(hex: 0xC9DAFF)).padding(.top, 14)
+            case .together(let names, let title, let subtitle):
+                Text(tr("TRAINED TOGETHER")).font(Typo.jakarta(15, .heavy)).foregroundStyle(Color(hex: 0xC9DAFF))
+                Text(([tr("Me")] + names.prefix(5)).joined(separator: " + ")).font(Typo.jakarta(30, .heavy)).foregroundStyle(.white)
+                    .multilineTextAlignment(.center).padding(.top, 12)
+                Text(title).font(Typo.jakarta(20)).foregroundStyle(.white).multilineTextAlignment(.center).padding(.top, 14)
+                Text(subtitle).font(Typo.number(22)).foregroundStyle(Color(hex: 0xDBE6FF)).padding(.top, 8)
+                Text(tr("Training live with friends on Ironcue, wherever we are.")).font(Typo.jakarta(15)).foregroundStyle(.white.opacity(0.85))
+                    .multilineTextAlignment(.center).padding(.top, 50)
             case .record(let r):
                 Text(tr("PERSONAL RECORD")).font(Typo.jakarta(15, .heavy)).foregroundStyle(Color(hex: 0xC9DAFF))
                 Text(r.name).font(Typo.jakarta(32, .heavy)).foregroundStyle(.white).multilineTextAlignment(.center).padding(.top, 10)

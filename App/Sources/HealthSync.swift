@@ -2,8 +2,9 @@ import Foundation
 import HealthKit
 import RepWiseCore
 
-/// Optional Apple Health sync (off until the user turns it on in Account). Ironcue only WRITES:
-/// finished strength workouts and bodyweight entries. It never reads your health data.
+/// Optional Apple Health sync (off until the user turns it on in Account): Ironcue writes finished strength workouts and
+/// bodyweight entries. Separately, and only if you turn on "Count runs and rides" for your crew, it reads running and
+/// cycling workouts (time and distance) to count them toward the crew goal.
 enum HealthSync {
     private static let key = "healthSync"
     private static let store = HKHealthStore()
@@ -42,6 +43,49 @@ enum HealthSync {
                 guard ok else { return }
                 builder.finishWorkout { _, _ in }
             }
+        }
+    }
+
+    // MARK: runs and rides for the crew goal
+
+    static var cardioEnabled: Bool {
+        get { UserDefaults.standard.bool(forKey: "healthCardio") }
+        set { UserDefaults.standard.set(newValue, forKey: "healthCardio") }
+    }
+
+    /// Asks to read workouts (iOS never says whether reading was allowed; an empty result is all we see).
+    static func requestCardioAccess() async -> Bool {
+        guard available else { return false }
+        do {
+            try await store.requestAuthorization(toShare: [], read: [HKObjectType.workoutType()])
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    struct Cardio { let sport: String; let startMs: Int64; let endMs: Int64; let distanceKm: Double? }
+
+    /// Runs and rides from other apps since `since`, each at least 10 minutes.
+    static func readCardio(since: Date) async -> [Cardio] {
+        guard cardioEnabled, available else { return [] }
+        let types: [HKWorkoutActivityType: String] = [.running: "run", .cycling: "ride"]
+        let predicate = HKQuery.predicateForSamples(withStart: since, end: nil)
+        let workouts: [HKWorkout] = await withCheckedContinuation { c in
+            let q = HKSampleQuery(sampleType: .workoutType(), predicate: predicate, limit: 100,
+                                  sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: false)]) { _, samples, _ in
+                c.resume(returning: (samples as? [HKWorkout]) ?? [])
+            }
+            store.execute(q)
+        }
+        let mine = Bundle.main.bundleIdentifier
+        return workouts.compactMap { w in
+            guard let sport = types[w.workoutActivityType], w.sourceRevision.source.bundleIdentifier != mine,
+                  w.duration >= 600 else { return nil }
+            let distance = w.statistics(for: HKQuantityType(w.workoutActivityType == .cycling ? .distanceCycling : .distanceWalkingRunning))?
+                .sumQuantity()?.doubleValue(for: .meterUnit(with: .kilo))
+            return Cardio(sport: sport, startMs: Int64(w.startDate.timeIntervalSince1970 * 1000), endMs: Int64(w.endDate.timeIntervalSince1970 * 1000),
+                          distanceKm: distance.flatMap { $0 > 0 ? $0 : nil })
         }
     }
 

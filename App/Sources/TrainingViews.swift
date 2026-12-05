@@ -221,6 +221,11 @@ struct CelebrationSheet: View {
                     }
                     Text(tr("Your coach has updated the next session.")).font(Typo.small).foregroundStyle(Brand.muted)
                     ShareCardButton(summary: storyShare)
+                    if !model.celebrationTogether.isEmpty {
+                        ShareImageButton(title: tr("Trained together")) {
+                            StoryCard(kind: .together(names: model.celebrationTogether, title: celebration.share.title, subtitle: celebration.share.subtitle))
+                        }
+                    }
                     if model.postSummary != nil && model.account != nil {
                         Button {
                             if model.socialProfile?.isPublic == true { posting = true } else { community = true }

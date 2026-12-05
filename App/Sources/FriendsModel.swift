@@ -1,0 +1,163 @@
+import Foundation
+import Observation
+import RepWiseCore
+
+/// Training now with friends: who can see you, close friends, your session while you train, and requests to join
+/// (sent and received). The live channel itself is the crew's `PartnerModel` socket.
+@MainActor
+@Observable
+final class FriendsModel {
+    private(set) var loaded = false
+    private(set) var settings = IroncueAPI.FriendSettings(visibility: "nobody", notify: false)
+    private(set) var friends: [IroncueAPI.Friend] = []
+    /// Your own session while you train (friends may ask to join).
+    private(set) var mine: IroncueAPI.MySession?
+    /// Hide this workout from friends (cleared when it ends).
+    private(set) var invisible = UserDefaults.standard.bool(forKey: "friendsInvisible")
+    /// Requests you sent: session id → "pending" | "accepted" | "declined".
+    private(set) var asked: [String: String] = [:]
+    var message: String?
+    /// Opened from a notification: the Friends screen offers this session.
+    var openSession: String?
+    var showFriends = false
+
+    @ObservationIgnored private let partner: PartnerModel
+    @ObservationIgnored private var poller: Task<Void, Never>?
+    private var token: String? { SessionKeychain.token }
+
+    init(partner: PartnerModel) { self.partner = partner }
+
+    var pendingRequests: [IroncueAPI.FriendRequest] { mine?.requests.filter { $0.status == "pending" } ?? [] }
+    var trainingNow: [IroncueAPI.Friend] { friends.filter { $0.live != nil } }
+
+    func refresh() async {
+        guard let t = token else { reset(); return }
+        switch await IroncueAPI.friends(t) {
+        case .ok(let p):
+            loaded = true; settings = p.settings; friends = p.friends; mine = p.mine; message = nil
+            for f in p.friends { if let l = f.live, let st = l.status { asked[l.session.id] = st } }
+        case .offline: message = tr("No connection. Try again when you're online.")
+        case .rejected: break
+        }
+    }
+
+    func setVisibility(_ v: String) {
+        guard let t = token else { return }
+        Task {
+            if case .ok = await IroncueAPI.setFriendSettings(t, visibility: v) {
+                settings.visibility = v
+                if v == "nobody" { endMine() }
+            }
+        }
+    }
+
+    func setNotify(_ on: Bool) {
+        guard let t = token else { return }
+        Task { if case .ok = await IroncueAPI.setFriendSettings(t, notify: on) { settings.notify = on } }
+    }
+
+    func setClose(_ id: String, _ close: Bool) {
+        guard let t = token else { return }
+        Task {
+            if case .ok = await IroncueAPI.setCloseFriend(t, userId: id, close: close),
+               let i = friends.firstIndex(where: { $0.id == id }) { friends[i].close = close }
+        }
+    }
+
+    /// "Go invisible" for this workout: friends can't see it (your session ends if one is open).
+    func setInvisible(_ on: Bool) {
+        invisible = on
+        UserDefaults.standard.set(on, forKey: "friendsInvisible")
+        if on { endMine() }
+    }
+
+    /// A workout started: open your session if friends may see you (not when hidden, invisible or already live).
+    func workoutStarted(title: String, plan: [IroncueAPI.PlanItem]) async {
+        guard let t = token else { return }
+        if !loaded { await refresh() }
+        guard settings.visibility != "nobody", !invisible, partner.live == nil, mine == nil else { return }
+        if case .ok(let s?) = await IroncueAPI.startFriendLive(t, title: title, plan: plan) {
+            mine = IroncueAPI.MySession(session: s, requests: [])
+            startPolling()
+        }
+    }
+
+    /// The workout finished or was discarded: your session ends, and "invisible" resets for next time.
+    func workoutEnded() {
+        invisible = false
+        UserDefaults.standard.set(false, forKey: "friendsInvisible")
+        endMine()
+        asked = [:]
+    }
+
+    private func endMine() {
+        guard let m = mine else { return }
+        mine = nil
+        poller?.cancel(); poller = nil
+        if partner.live?.id == m.session.id { partner.leave(end: true) }
+        else if let t = token { Task { _ = await IroncueAPI.endFriendLive(t, id: m.session.id) } }
+    }
+
+    /// Ask to join; `onAccepted` runs once they say yes (checked every few seconds while waiting).
+    func ask(_ s: IroncueAPI.LiveSession, onAccepted: @escaping (IroncueAPI.LiveSession) -> Void) {
+        guard let t = token else { return }
+        Task {
+            switch await IroncueAPI.askToJoin(t, id: s.id) {
+            case .ok(let status):
+                asked[s.id] = status
+                if status == "accepted" { onAccepted(s) } else { await waitForAnswer(s, t, onAccepted) }
+            case .rejected(let code):
+                asked[s.id] = "declined"
+                message = code == 404 ? tr("They aren't training any more.") : tr("They can't take more people right now.")
+            case .offline: message = tr("No connection. Try again when you're online.")
+            }
+        }
+    }
+
+    private func waitForAnswer(_ s: IroncueAPI.LiveSession, _ t: String, _ onAccepted: @escaping (IroncueAPI.LiveSession) -> Void) async {
+        for _ in 0..<120 {   // about 10 minutes
+            try? await Task.sleep(for: .seconds(5))
+            guard asked[s.id] == "pending" else { return }
+            switch await IroncueAPI.friendSession(t, id: s.id) {
+            case .ok(let v):
+                if v.status == "accepted" { asked[s.id] = "accepted"; onAccepted(v.session); return }
+                if v.status == "declined" { asked[s.id] = "declined"; message = tr("They can't take more people right now."); return }
+            case .rejected(404):
+                asked[s.id] = nil; message = tr("They aren't training any more."); return
+            default: break
+            }
+        }
+    }
+
+    func cancelAsk(_ id: String) {
+        asked[id] = nil
+        guard let t = token else { return }
+        Task { _ = await IroncueAPI.endFriendLive(t, id: id) }
+    }
+
+    /// Host: accept or decline. Accepting opens the live channel; `onOpen` runs when it's connected.
+    func answer(_ userId: String, accept: Bool, onOpen: @escaping () -> Void) {
+        guard let t = token, let m = mine else { return }
+        Task {
+            guard case .ok = await IroncueAPI.answerJoin(t, id: m.session.id, userId: userId, accept: accept) else { return }
+            if let i = mine?.requests.firstIndex(where: { $0.userId == userId }) { mine?.requests[i].status = accept ? "accepted" : "declined" }
+            if accept, partner.live?.id != m.session.id { partner.join(m.session, friend: true, onOpen: onOpen) }
+        }
+    }
+
+    private func startPolling() {
+        guard poller == nil else { return }
+        poller = Task { [weak self] in
+            while let self, self.mine != nil, !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(15))
+                await self.refresh()
+            }
+        }
+    }
+
+    func reset() {
+        poller?.cancel(); poller = nil
+        loaded = false; friends = []; mine = nil; asked = [:]; message = nil
+        settings = IroncueAPI.FriendSettings(visibility: "nobody", notify: false)
+    }
+}

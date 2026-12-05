@@ -35,11 +35,13 @@ struct TogetherView: View {
                         }
                     }
                 } else {
+                    FriendsNowSection()
                     if let pending = pm.pendingCode { pendingSection(pending) }
                     if let crew = pm.crew {
                         membersSection(crew)
                         Section {
                             Toggle(tr("Share my workouts with the crew"), isOn: Binding(get: { pm.shareSummaries }, set: { pm.shareSummaries = $0 }))
+                            CardioToggle()
                         }
                         if let invite = pm.invite, pm.hasRoom { InviteSection(invite: invite) }
                         Section {
@@ -72,8 +74,14 @@ struct TogetherView: View {
                             ForEach(Array(others)) { item in
                                 VStack(alignment: .leading, spacing: 2) {
                                     let who = crew.members.first { $0.id == item.userId }?.name
-                                    Text([who, item.title.isEmpty ? tr("Workout") : item.title, shortDate(item.startedAt)].compactMap { $0 }.joined(separator: " · ")).font(Typo.label)
-                                    Text(tr("{0} min · {1} sets", item.minutes, item.sets)).font(Typo.small).foregroundStyle(Brand.muted)
+                                    let title = item.cardio ? (item.sport == "ride" ? tr("Ride") : tr("Run")) : (item.title.isEmpty ? tr("Workout") : item.title)
+                                    Text([who, title, shortDate(item.startedAt)].compactMap { $0 }.joined(separator: " · ")).font(Typo.label)
+                                    if item.cardio {
+                                        Text([tr("{0} min", item.minutes), item.distanceKm.map { Units.distance($0) }].compactMap { $0 }.joined(separator: " · "))
+                                            .font(Typo.small).foregroundStyle(Brand.muted)
+                                    } else {
+                                        Text(tr("{0} min · {1} sets", item.minutes, item.sets)).font(Typo.small).foregroundStyle(Brand.muted)
+                                    }
                                     ForEach(item.exercises.prefix(4), id: \.self) { e in Text("\(tr(e.name)) · \(e.best)").font(Typo.small) }
                                     ForEach(item.records.prefix(3), id: \.self) { r in Text("🏆 \(r)").font(Typo.small).foregroundStyle(Brand.up) }
                                 }
@@ -812,5 +820,52 @@ struct CrewWelcomeView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Later")) { dismiss() } } }
         }
+    }
+}
+
+/// "Count runs and rides": Apple Health runs and rides count toward the crew goal.
+struct CardioToggle: View {
+    @Environment(PartnerModel.self) private var pm
+    @State private var on = HealthSync.cardioEnabled
+
+    var body: some View {
+        if HealthSync.available {
+            Toggle(isOn: Binding(get: { on }, set: { want in
+                if !want { HealthSync.cardioEnabled = false; on = false; return }
+                Task {
+                    let ok = await HealthSync.requestCardioAccess()
+                    HealthSync.cardioEnabled = ok
+                    on = ok
+                    if ok { await syncCardio(pm) }
+                }
+            })) {
+                VStack(alignment: .leading) {
+                    Text(tr("Count runs and rides"))
+                    Text(tr("From Apple Health: they count toward the crew goal (time and distance only).")).font(Typo.small).foregroundStyle(Brand.muted)
+                }
+            }
+            .task { if on { await syncCardio(pm) } }
+        }
+    }
+}
+
+/// Shares the last week's runs and rides with the crew (time, sport and distance only), once each.
+@MainActor func syncCardio(_ pm: PartnerModel) async {
+    guard pm.crew != nil, pm.shareSummaries else { return }
+    let d = UserDefaults.standard
+    var sent = Set(d.stringArray(forKey: "cardioSent") ?? [])
+    let since = Date().addingTimeInterval(-7 * 86_400)
+    let found = await HealthSync.readCardio(since: since)
+    let fresh = found.filter { !sent.contains(String($0.startMs)) }
+    for c in fresh {
+        var s: [String: Any] = ["kind": "cardio", "sport": c.sport, "startedAt": c.startMs, "finishedAt": c.endMs,
+                                "minutes": Int((c.endMs - c.startMs) / 60_000)]
+        if let km = c.distanceKm { s["distanceKm"] = km }
+        pm.postSummary(s)
+        sent.insert(String(c.startMs))
+    }
+    if !fresh.isEmpty {
+        let cutoff = Int64(Date().addingTimeInterval(-30 * 86_400).timeIntervalSince1970 * 1000)
+        d.set(Array(sent.filter { (Int64($0) ?? 0) > cutoff }), forKey: "cardioSent")
     }
 }
