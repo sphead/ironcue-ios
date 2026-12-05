@@ -38,6 +38,9 @@ struct TogetherView: View {
                     if let pending = pm.pendingCode { pendingSection(pending) }
                     if let crew = pm.crew {
                         membersSection(crew)
+                        Section {
+                            Toggle(tr("Share my workouts with the crew"), isOn: Binding(get: { pm.shareSummaries }, set: { pm.shareSummaries = $0 }))
+                        }
                         if let invite = pm.invite, pm.hasRoom { InviteSection(invite: invite) }
                         Section {
                             JoinLiveCard(goToWorkout: goToWorkout).listRowInsets(EdgeInsets())
@@ -95,6 +98,14 @@ struct TogetherView: View {
                 }
             }
             .navigationTitle(embedded ? tr("Community") : tr("Together"))
+            .sheet(isPresented: Binding(get: { pm.justJoined && pm.crew != nil }, set: { if !$0 { pm.justJoined = false } })) {
+                if let c = pm.crew {
+                    CrewWelcomeView(crew: c, myId: pm.myId, pro: model.pro,
+                                    share: Binding(get: { pm.shareSummaries }, set: { pm.shareSummaries = $0 }),
+                                    onStart: { pm.justJoined = false; goToWorkout() },
+                                    onTrial: { pm.justJoined = false; openPro() })
+                }
+            }
             .task { await pm.refresh() }
             .refreshable { await pm.refresh() }
             .alert(tr("Leave the crew?"), isPresented: $confirmLeave) {
@@ -131,7 +142,7 @@ struct TogetherView: View {
             Image(systemName: "person.3.fill").font(.title2).foregroundStyle(Brand.blue)
                 .frame(width: 56, height: 56).background(Brand.blueSoft, in: Circle())
             Text(tr("Train together")).font(Typo.title)
-            Text(tr("Invite your training partner, or a crew of up to 6 with Pro. Everyone keeps their own weights.")).font(Typo.body).foregroundStyle(Brand.muted)
+            Text(tr("Invite up to 2 friends for free, or up to 5 if you have Pro. Members never pay. Everyone keeps their own weights.")).font(Typo.body).foregroundStyle(Brand.muted)
             if pm.invite == nil {
                 PrimaryButton(title: tr("Invite someone"), enabled: !pm.busy) { pm.createInvite() }
             }
@@ -241,6 +252,19 @@ struct InviteSection: View {
                 Spacer()
                 Button(tr("New link")) { pm.createInvite(fresh: true) }.disabled(pm.busy).buttonStyle(.borderless)
             }
+        }
+    }
+}
+
+/// A small QR code to ironcue.app on a white rounded tile (for share images).
+struct ShareQR: View {
+    var size: CGFloat = 56
+    var body: some View {
+        if let img = QRCode.image("https://ironcue.app") {
+            Image(uiImage: img).interpolation(.none).resizable().scaledToFit()
+                .frame(width: size, height: size).padding(size * 0.08)
+                .background(.white, in: RoundedRectangle(cornerRadius: size * 0.14))
+                .accessibilityLabel("ironcue.app")
         }
     }
 }
@@ -736,5 +760,57 @@ private struct FloatingEmoji: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2.3 + f.delay) { done() }
             }
             .accessibilityHidden(true)
+    }
+}
+
+/// Right after joining a crew: who invited you, the crew's plan, a way to start, the Pro trial (only if you aren't
+/// Pro) and what you share.
+struct CrewWelcomeView: View {
+    let crew: IroncueAPI.Crew
+    let myId: String?
+    let pro: Bool
+    @Binding var share: Bool
+    let onStart: () -> Void
+    let onTrial: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    let owner = crew.members.first { $0.id == crew.ownerId }?.name ?? tr("your friend")
+                    Text(tr("{0} invited you.", owner)).font(Typo.headline)
+                    let others = crew.othersLabel(myId)
+                    if !others.isEmpty { Text(tr("In the crew: {0}", others)).font(Typo.small).foregroundStyle(Brand.muted) }
+                }
+                Section(tr("The plan")) {
+                    if let p = crew.program, let program = ProgramCatalog.byId(p.id) {
+                        Text(tr("The crew follows {0}, {1} days a week. Same exercises, your own weights.", program.name, p.daysPerWeek))
+                    } else if crew.sync != nil {
+                        Text(tr("The crew trains on the same days. Same split, your own weights."))
+                    } else {
+                        Text(tr("No shared plan yet: everyone trains their own program, and you see each other's workouts."))
+                    }
+                    Text(tr("Weekly crew goal: {0} workouts.", crew.weeklyGoal)).font(Typo.small).foregroundStyle(Brand.muted)
+                }
+                Section {
+                    Toggle(tr("Share my workouts with the crew"), isOn: $share)
+                } header: { Text(tr("Privacy")) } footer: {
+                    Text(tr("A summary only: title, time, sets, total weight and best sets. Never your body log or health answers."))
+                }
+                if !pro {
+                    Section {
+                        Button(tr("Try Ironcue Pro")) { onTrial() }
+                    } footer: { Text(tr("Optional. The crew is free for you either way.")) }
+                }
+                Section {
+                    PrimaryButton(title: tr("Start your first session")) { onStart() }
+                        .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+                }
+            }
+            .navigationTitle(tr("Welcome to the crew!"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Later")) { dismiss() } } }
+        }
     }
 }

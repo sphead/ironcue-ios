@@ -235,7 +235,14 @@ struct StoryCard: View {
                 Text(tr("Planned by my coach in Ironcue")).font(Typo.jakarta(15)).foregroundStyle(.white.opacity(0.85)).padding(.top, 60)
             }
             Spacer()
-            Text("ironcue.app").font(Typo.jakarta(14, .heavy)).foregroundStyle(Color(hex: 0xDBE6FF)).padding(.bottom, 36)
+            HStack(alignment: .bottom) {
+                Spacer().frame(width: 62)
+                Spacer()
+                Text("ironcue.app").font(Typo.jakarta(14, .heavy)).foregroundStyle(Color(hex: 0xDBE6FF))
+                Spacer()
+                ShareQR(size: 54)
+            }
+            .padding(.bottom, 28)
         }
         .padding(.horizontal, 28)
         .frame(width: 360, height: 640)

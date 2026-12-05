@@ -48,3 +48,12 @@ final class LaunchSafetyTests: EngineTestCase {
         XCTAssertNil(ProgressionEngine.safetyLine(curl))
     }
 }
+
+final class ReviewRulesTests: XCTestCase {
+    func testAtMostTwice60DaysApart() {
+        XCTAssertTrue(ReviewRules.shouldAsk(asks: 0, lastAt: 0, now: 1000))
+        XCTAssertFalse(ReviewRules.shouldAsk(asks: 1, lastAt: 0, now: 59 * day))
+        XCTAssertTrue(ReviewRules.shouldAsk(asks: 1, lastAt: 0, now: 60 * day))
+        XCTAssertFalse(ReviewRules.shouldAsk(asks: 2, lastAt: 0, now: 999 * day))
+    }
+}

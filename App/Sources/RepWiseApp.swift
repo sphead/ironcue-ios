@@ -1,4 +1,5 @@
 import SwiftUI
+import StoreKit
 import UserNotifications
 import RepWiseCore
 
@@ -45,6 +46,7 @@ struct RootView: View {
     @State private var textVersion = 0
     @Environment(\.scenePhase) private var scenePhase
     @Environment(PartnerModel.self) private var partner
+    @Environment(\.requestReview) private var requestReview
 
     var body: some View {
         ZStack {
@@ -96,6 +98,15 @@ struct RootView: View {
         .animation(.easeOut(duration: 0.25), value: model.stage)
         .sheet(isPresented: Binding(get: { model.celebration != nil }, set: { if !$0 { model.celebration = nil } })) {
             if let c = model.celebration { CelebrationSheet(celebration: c) }
+        }
+        // Founding member: shown once, after the workout's own celebration is closed.
+        .sheet(isPresented: Binding(get: { model.founderCelebration != nil && model.celebration == nil },
+                                    set: { if !$0 { model.founderCelebration = nil } })) {
+            if let n = model.founderCelebration { FounderCelebrationView(number: n) }
+        }
+        // The rating prompt waits until the celebration is closed.
+        .onChange(of: model.askReview && model.celebration == nil && model.founderCelebration == nil) { _, ready in
+            if ready { model.askReview = false; requestReview() }
         }
         .onAppear { (AppTheme(rawValue: theme) ?? .system).apply() }
         .onChange(of: scenePhase) { _, phase in

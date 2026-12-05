@@ -585,7 +585,10 @@ struct AccountView: View {
                 NavigationLink { PlateCalculatorView() } label: { row(tr("Plate calculator"), tr("Your bar and plates")) }
                 NavigationLink { ProView() } label: { row(tr("Ironcue Pro"), tr("Programs, training blocks, goals, ask the coach, forecasts")) }
                 if model.account != nil {
-                    NavigationLink { InviteView() } label: { row(tr("Invite a friend"), tr("You both get 2 weeks of Pro when they train twice")) }
+                    NavigationLink { InviteView() } label: {
+                        let spots = model.invite?.founder.flatMap { $0.number == nil && $0.left > 0 ? $0.left : nil }
+                        row(tr("Invite friends"), spots.map { tr("Founding members: {0} of {1} spots left", $0, 100) } ?? tr("Earn Pro when friends train with Ironcue; they get 2 weeks"))
+                    }
                 }
             }
 

@@ -244,6 +244,7 @@ private struct CommunityHome: View {
                         VStack(alignment: .leading, spacing: 2) {
                             NameLine(name: p.displayName, official: p.official, font: Typo.headline)
                             Text("@\(p.username)").font(Typo.small).foregroundStyle(Brand.muted)
+                            if let n = p.founder { FounderBadge(number: n) }
                             Text(tr("My profile")).font(Typo.label).foregroundStyle(Brand.blue)
                         }
                         Spacer(minLength: 0)
@@ -1106,6 +1107,7 @@ struct UserPageView: View {
                                 let sub = [p.level.map { tr("Level {0}", $0) }, programName(p.programId)].compactMap { $0 }.joined(separator: " · ")
                                 if !sub.isEmpty { Text(sub).foregroundStyle(Brand.muted) }
                                 if let g = p.gym { Text(tr("Trains at {0}", g)).font(Typo.small).foregroundStyle(Brand.muted) }
+                                if let n = p.founder { FounderBadge(number: n) }
                             }
                         }
                         HStack {

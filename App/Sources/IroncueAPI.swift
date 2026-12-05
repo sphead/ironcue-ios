@@ -26,8 +26,8 @@ enum IroncueAPI {
         /// Everyone, you included, oldest member first.
         let members: [Member]; let maxMembers: Int
         var program: CrewProgram? = nil
-        /// The owner has Pro (crews bigger than 2): members can follow Pro programs together.
-        var ownerPro: Bool { maxMembers > 2 }
+        /// The owner has Pro (bigger crew): members can follow Pro programs together.
+        var ownerPro: Bool = false
 
         func others(_ me: String?) -> [Member] { members.filter { $0.id != me } }
         /// "Priya" for a pair, "Priya, Alex and Sam" for a crew.
@@ -162,7 +162,9 @@ enum IroncueAPI {
         }
         return Crew(id: id, ownerId: owner, createdAt: (o["createdAt"] as? NSNumber)?.int64Value ?? 0,
                     weeklyGoal: (o["weeklyGoal"] as? NSNumber)?.intValue ?? 6, sync: sync,
-                    members: members, maxMembers: (o["maxMembers"] as? NSNumber)?.intValue ?? 2, program: program)
+                    members: members, maxMembers: (o["maxMembers"] as? NSNumber)?.intValue ?? 3, program: program,
+                    // Older servers didn't send ownerPro: free crews were 2 then.
+                    ownerPro: (o["ownerPro"] as? Bool) ?? (((o["maxMembers"] as? NSNumber)?.intValue ?? 2) > 2))
     }
 
     /// programId nil stops following a program together.

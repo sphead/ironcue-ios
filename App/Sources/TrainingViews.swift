@@ -259,7 +259,7 @@ struct ShareCardButton: View {
     var body: some View {
         Group {
             if let image {
-                ShareLink(item: Image(uiImage: image), preview: SharePreview(summary.title, image: Image(uiImage: image))) {
+                ShareLink(item: Image(uiImage: image), message: Text(tr("Tracked with Ironcue · ironcue.app")), preview: SharePreview(summary.title, image: Image(uiImage: image))) {
                     Label(tr("Share workout"), systemImage: "square.and.arrow.up")
                         .font(Typo.headline)
                         .frame(maxWidth: .infinity, minHeight: 52)
@@ -305,7 +305,14 @@ struct ShareCardView: View {
                 .padding(.top, 8)
             }
             Spacer(minLength: 20)
-            Text(tr("Planned by my AI coach · Ironcue")).font(Typo.jakarta(13)).foregroundStyle(.white.opacity(0.8))
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(tr("Planned by my AI coach · Ironcue")).font(Typo.jakarta(13)).foregroundStyle(.white.opacity(0.8))
+                    Text("ironcue.app").font(Typo.jakarta(13, .heavy)).foregroundStyle(.white)
+                }
+                Spacer()
+                ShareQR(size: 48)
+            }
         }
         .padding(28)
         .frame(width: 360, height: 450, alignment: .topLeading)

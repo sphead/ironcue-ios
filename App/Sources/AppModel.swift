@@ -83,6 +83,8 @@ final class AppModel {
     // MARK: invite a friend
 
     private(set) var invite: SocialAPI.InviteInfo?
+    /// Set to the founding-member number right after this account qualifies (shows the celebration once).
+    var founderCelebration: Int?
     /// Joined with a code and not yet qualified: workouts get timed by the server.
     private var invitePending: Bool {
         get { UserDefaults.standard.bool(forKey: "invitePending") }
@@ -115,7 +117,8 @@ final class AppModel {
     }
     private func applyInvite(_ i: SocialAPI.InviteInfo) {
         invite = i
-        invitePending = i.joined.map { !$0.qualified } ?? false
+        // The server says whether workouts still need timing: an invite in progress, or a founding-member spot.
+        invitePending = i.timeWorkouts
         // An invite started while a workout was already open: time that one too.
         if invitePending, let id = active?.id { inviteWorkoutStarted(id) }
     }
@@ -143,10 +146,11 @@ final class AppModel {
         let parts = saved.split(separator: ":", maxSplits: 1).map(String.init)
         guard parts.count == 2, parts[0] == String(workoutId) else { return }
         inviteWorkout = nil
+        let wasFounder = invite?.founder?.number
         Task {
-            if case .ok(let f) = await SocialAPI.inviteFinish(token: parts[1], sets: sets), f.qualified {
-                await MainActor.run { self.invitePending = false }
-                await loadInvite()
+            if case .ok(let f) = await SocialAPI.inviteFinish(token: parts[1], sets: sets), f.counted {
+                if let n = f.founder, wasFounder == nil { await MainActor.run { self.founderCelebration = n } }
+                _ = await loadInvite()
             }
         }
     }
@@ -171,6 +175,19 @@ final class AppModel {
     private(set) var streak: Streak?
     private(set) var recap: MonthlyRecap?
     var celebration: Celebration?
+
+    /// Rating prompt: after a personal record or the 5th workout (the App Store decides whether it shows).
+    var askReview = false
+    private func maybeAskReview(records: Int, workoutsDone: Int) {
+        guard records > 0 || workoutsDone == 5 else { return }
+        let d = UserDefaults.standard
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let asks = d.integer(forKey: "reviewAsks")
+        guard ReviewRules.shouldAsk(asks: asks, lastAt: Int64(d.double(forKey: "reviewAskedAt")), now: now) else { return }
+        d.set(asks + 1, forKey: "reviewAsks")
+        d.set(Double(now), forKey: "reviewAskedAt")
+        askReview = true
+    }
     /// The post-workout story: a few plain sentences about what you did.
     private(set) var celebrationStory: [String] = []
     /// The finished workout, ready to post to the public feed.
@@ -672,6 +689,7 @@ final class AppModel {
         if celebration != nil, let started { HealthSync.saveWorkout(start: started, end: Date()) }
         if celebration != nil { Telemetry.shared.workoutFinished() }
         if celebration != nil, let finishing { inviteWorkoutFinished(finishing.0, sets: finishing.1) }
+        if let c = celebration { maybeAskReview(records: c.records.count, workoutsDone: store.finishedWorkouts.count) }
         restEndsAt = nil
         cancelRestNotification()
         choices = SessionChoices()

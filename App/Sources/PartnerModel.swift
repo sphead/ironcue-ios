@@ -27,6 +27,14 @@ final class PartnerModel {
     private(set) var invite: IroncueAPI.Invite?
     /// A code from an invite link, waiting for you to confirm joining.
     var pendingCode: String?
+    /// You just joined a crew: show the welcome screen once.
+    var justJoined = false
+    /// Share a summary of each finished workout with the crew (your choice; on by default).
+    var shareSummaries: Bool {
+        get { shareSetting }
+        set { shareSetting = newValue; UserDefaults.standard.set(newValue, forKey: "crewShareSummaries") }
+    }
+    private var shareSetting: Bool = UserDefaults.standard.object(forKey: "crewShareSummaries") as? Bool ?? true
     private(set) var feed: [IroncueAPI.FeedItem] = []
     private(set) var scores: [IroncueAPI.Score] = []
     /// Tells the app model when the synced program changes (it re-plans today's workout).
@@ -177,7 +185,7 @@ final class PartnerModel {
             if case .offline = outcome { self.offline(); return }
             self.pendingCode = nil
             switch outcome {
-            case .joined(let c): self.crew = c; self.invite = nil; await self.refresh()
+            case .joined(let c): self.crew = c; self.invite = nil; self.justJoined = true; await self.refresh()
             case .alreadyInCrew: self.message = tr("You're already in a crew. Leave it first, then try again.")
             case .crewFull: self.message = tr("That crew is full.")
             case .ownCrew: self.message = tr("That's your own invite. Share it with the people you train with.")
@@ -265,7 +273,7 @@ final class PartnerModel {
     }
 
     func postSummary(_ s: [String: Any]) {
-        guard crew != nil, let t = token else { return }
+        guard crew != nil, shareSummaries, let t = token else { return }
         Task { if case .ok = await IroncueAPI.putActivity(t, s) { await refresh() } }
     }
 
