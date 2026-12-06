@@ -233,8 +233,13 @@ struct ExercisePage: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(LinearGradient(colors: [Brand.blue.opacity(0.65), Brand.blue], startPoint: .topLeading, endPoint: .bottomTrailing)
-            .background(Color.black), in: RoundedRectangle(cornerRadius: 20))
+        .background(
+            ZStack {
+                Color.black
+                LinearGradient(colors: [Brand.blue.opacity(0.65), Brand.blue], startPoint: .topLeading, endPoint: .bottomTrailing)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 20))
+        )
     }
 
     // MARK: progress
