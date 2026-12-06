@@ -35,7 +35,6 @@ struct RepWiseApp: App {
                 .environment(model)
                 .environment(partner)
                 .environment(friends)
-                .tint(Brand.blue)
         }
     }
 }
@@ -123,6 +122,7 @@ struct RootView: View {
         .onChange(of: model.askReview && model.celebration == nil && model.founderCelebration == nil) { _, ready in
             if ready { model.askReview = false; requestReview() }
         }
+        .tint(Brand.blue)
         .onAppear { (AppTheme(rawValue: theme) ?? .system).apply() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {

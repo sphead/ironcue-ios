@@ -24,13 +24,56 @@ extension Color {
     }
 }
 
+/// The colour chosen in Account → Appearance: buttons, links, highlights and progress bars. Green for "done" and red
+/// for warnings never change. Each preset is checked for contrast (white on the main colour, ink on the soft colour,
+/// links on cards, dark text on the workout accent: 4.5:1 or more). Same values as Android Theme.kt.
+enum AccentPreset: String, CaseIterable, Identifiable {
+    case blue, teal, purple, orange, green, rose
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .blue: return tr("Blue")
+        case .teal: return tr("Teal")
+        case .purple: return tr("Purple")
+        case .orange: return tr("Orange")
+        case .green: return tr("Green")
+        case .rose: return tr("Rose")
+        }
+    }
+
+    /// main, soft (light/dark), border (light/dark), ink (light/dark), link (light/dark), workout accent
+    var values: (main: UInt32, soft: (UInt32, UInt32), border: (UInt32, UInt32), ink: (UInt32, UInt32), link: (UInt32, UInt32), focus: UInt32) {
+        switch self {
+        case .blue: return (0x2563EB, (0xEEF2FF, 0x1C2742), (0xC7D2FE, 0x2E3D66), (0x1E3A8A, 0xC3D4FF), (0x1D4ED8, 0x8AB4FF), 0x6EA8FF)
+        case .teal: return (0x0F766E, (0xF0FDFA, 0x132B2A), (0x99F6E4, 0x1F4A47), (0x134E4A, 0xA7F3E4), (0x0F766E, 0x5EEAD4), 0x2DD4BF)
+        case .purple: return (0x7C3AED, (0xF5F3FF, 0x251C3D), (0xDDD6FE, 0x3E2E66), (0x4C1D95, 0xDDD6FE), (0x6D28D9, 0xC4B5FD), 0xA78BFA)
+        case .orange: return (0xC2410C, (0xFFF7ED, 0x3A2414), (0xFED7AA, 0x5C3519), (0x7C2D12, 0xFED7AA), (0xC2410C, 0xFDBA74), 0xFB923C)
+        case .green: return (0x15803D, (0xF0FDF4, 0x15291C), (0xBBF7D0, 0x1F4A2C), (0x14532D, 0xBBF7D0), (0x15803D, 0x86EFAC), 0x4ADE80)
+        case .rose: return (0xBE123C, (0xFFF1F2, 0x3A1A22), (0xFECDD3, 0x5C2433), (0x881337, 0xFECDD3), (0xBE123C, 0xFDA4AF), 0xFB7185)
+        }
+    }
+}
+
+/// The chosen accent. Observable, so every screen that reads a Brand accent colour redraws when it changes.
+@Observable final class AccentStore {
+    static let shared = AccentStore()
+    static let key = "accentColor"
+    var current: AccentPreset {
+        didSet { UserDefaults.standard.set(current.rawValue, forKey: Self.key) }
+    }
+    private init() { current = AccentPreset(rawValue: UserDefaults.standard.string(forKey: Self.key) ?? "") ?? .blue }
+}
+
 /// "Coach chat" palette: Coach, History, Progress, Account, onboarding (same values as Android Theme.kt).
 enum Brand {
-    static let blue = Color(hex: 0x2563EB)
-    static let blueSoft = Color(light: 0xEEF2FF, dark: 0x1C2742)
-    static let blueBorder = Color(light: 0xC7D2FE, dark: 0x2E3D66)
-    static let blueInk = Color(light: 0x1E3A8A, dark: 0xC3D4FF)
-    static let link = Color(light: 0x1D4ED8, dark: 0x8AB4FF)
+    // The accent ("blue" in names, whatever colour is chosen in Appearance).
+    private static var a: AccentPreset { AccentStore.shared.current }
+    static var blue: Color { Color(hex: a.values.main) }
+    static var blueSoft: Color { Color(light: a.values.soft.0, dark: a.values.soft.1) }
+    static var blueBorder: Color { Color(light: a.values.border.0, dark: a.values.border.1) }
+    static var blueInk: Color { Color(light: a.values.ink.0, dark: a.values.ink.1) }
+    static var link: Color { Color(light: a.values.link.0, dark: a.values.link.1) }
     static let page = Color(light: 0xF4F6FA, dark: 0x101216)
     static let card = Color(light: 0xFFFFFF, dark: 0x1A1D23)
     static let line = Color(light: 0xE5E8EF, dark: 0x2D3139)
@@ -84,7 +127,7 @@ enum Focus {
     static let border = Color(hex: 0x33363D)
     static let text = Color(hex: 0xF2F3F5)
     static let muted = Color(hex: 0xA3A7AF)
-    static let accent = Color(hex: 0x6EA8FF)
+    static var accent: Color { Color(hex: AccentStore.shared.current.values.focus) }
     static let onAccent = Color(hex: 0x0E0F11)
     static let done = Color(hex: 0x4ADE80)
 }
@@ -292,4 +335,24 @@ enum AppLanguage: String, CaseIterable, Identifiable {
     }
 
     static var current: AppLanguage { AppLanguage(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .system }
+}
+
+/// Alternate app icons (Account → Appearance). The icon sets are in the asset catalog; nil name = the main icon.
+enum AppIconChoice: String, CaseIterable, Identifiable {
+    case classic, midnight, teal, purple, sunset
+    var id: String { rawValue }
+    var iconName: String? { self == .classic ? nil : "AppIcon-" + rawValue.capitalized }
+    var preview: String { "IconPreview" + rawValue.capitalized }
+    var label: String {
+        switch self {
+        case .classic: return tr("Classic")
+        case .midnight: return tr("Midnight")
+        case .teal: return tr("Teal")
+        case .purple: return tr("Purple")
+        case .sunset: return tr("Sunset")
+        }
+    }
+    static var current: AppIconChoice {
+        allCases.first { $0.iconName == UIApplication.shared.alternateIconName } ?? .classic
+    }
 }

@@ -152,7 +152,7 @@ struct ProgramThumb: View {
             VStack(alignment: .leading, spacing: 4) {
                 ProgramArtwork(art: program.art).padding(.horizontal, 8).padding(.vertical, 2)
                 Text(program.name).font(Typo.label).foregroundStyle(c.ink).lineLimit(2).multilineTextAlignment(.leading)
-                Text(program.schedule).font(Typo.small).foregroundStyle([.glutes, .comeback].contains(program.art) ? c.ink : c.accent)
+                Text(program.line).font(Typo.small).foregroundStyle([.glutes, .comeback].contains(program.art) ? c.ink : c.accent)
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -167,7 +167,7 @@ struct ProgramThumb: View {
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(program.name), \(program.schedule)")
+        .accessibilityLabel("\(program.name), \(program.line)")
     }
 }
 
@@ -374,9 +374,13 @@ struct ProgramsView: View {
                 }
                 Text(tr("What do you want from your training?")).font(Typo.title).foregroundStyle(Brand.ink).padding(.top, 4)
                 LazyVGrid(columns: columns, spacing: 10) {
+                    // Your program shows on one tile only: the first goal that includes it. Other goals show their own program.
+                    let activeId = model.programView?.program.id
+                    let activeGoal = BodyMap.goals.first { g in activeId.map { g.programIds.contains($0) } ?? false }?.id
                     ForEach(BodyMap.goals) { g in
-                        if let first = ProgramCatalog.byId(g.programIds.first) {
-                            GoalTile(goal: g, program: first, active: g.programIds.contains(model.programView?.program.id ?? ""), pro: model.pro) {
+                        let shownId = g.id == activeGoal ? (activeId ?? "") : (g.programIds.first { $0 != activeId } ?? g.programIds.first ?? "")
+                        if let first = ProgramCatalog.byId(shownId) {
+                            GoalTile(goal: g, program: first, active: first.id == activeId, pro: model.pro) {
                                 openGoal = g
                                 let v = model.programView
                                 open = ProgramPick(first, v?.program.id == first.id ? v!.active.daysPerWeek : first.dayOptions[0])
@@ -476,6 +480,7 @@ struct ProgramDetailSheet: View {
                 }
                 Text(tr("YOUR PLAN")).font(Typo.caps).foregroundStyle(Brand.blue)
                 Text(p.name).font(Typo.title).foregroundStyle(Brand.ink)
+                Text(p.line).font(Typo.body).foregroundStyle(Brand.muted)
                 if let main = BodyMap.mainText(levels) {
                     Text(tr("Works {0}", main.lowercased())).font(Typo.bodyBold).foregroundStyle(Brand.blue)
                 }
@@ -737,7 +742,8 @@ struct GoalTile: View {
                 Text(BodyMap.mainText(levels).map { tr("Works {0}", $0.lowercased()) } ?? tr("Works your whole body"))
                     .font(Typo.label).foregroundStyle(Brand.blue)
                     .multilineTextAlignment(.leading).lineLimit(2, reservesSpace: true)
-                Text(program.name).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
+                Text(program.name).font(Typo.label).foregroundStyle(Brand.ink).lineLimit(1)
+                Text(program.line).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(2)
             }
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)

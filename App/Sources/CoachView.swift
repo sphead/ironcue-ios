@@ -138,7 +138,9 @@ struct CoachView: View {
             ShareUsageCard()
         }
         FirstWeekCard()
-        WeekStripRow(days: WeekStrip.compute(trainedAt: model.history.map(\.workout.startedAt), now: Date()), goal: model.weekGoal)
+        // While the first-week challenge shows, its card already says how many workouts this week.
+        WeekStripRow(days: WeekStrip.compute(trainedAt: model.history.map(\.workout.startedAt), now: Date()),
+                     goal: model.firstWeek?.phase == .active ? nil : model.weekGoal)
         TodayCard(plan: p, program: model.programView, note: greeting(p), inProgress: model.active != nil) {
             if editable { adjustChips }
         }
@@ -362,7 +364,7 @@ struct PlanRow: View {
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text(item.exercise.timed ? tr("Timed") : loadText(item.sets.first?.weightKg, perHand: item.exercise.equipType == .dumbbell))
+                        Text(item.exercise.timed ? tr("Timed") : item.exercise.repsOnly ? tr("No weight") : loadText(item.sets.first?.weightKg, perHand: item.exercise.equipType == .dumbbell))
                             .font(Typo.headline).foregroundStyle(Brand.ink)
                         if let d = item.deltaKg, d != 0 {
                             Text("\(d > 0 ? "↑" : "↓") \(Units.w(abs(d)))")
@@ -389,8 +391,10 @@ struct PlanRow: View {
                         .font(Typo.label).foregroundStyle(Brand.blue).frame(minHeight: 36)
                     if editable {
                         HStack(spacing: 8) {
-                            SmallAction(label: tr("Too heavy")) { onFeedback(.tooHeavy) }
-                            SmallAction(label: tr("Too light")) { onFeedback(.tooLight) }
+                            if !item.exercise.repsOnly && !item.exercise.timed {
+                                SmallAction(label: tr("Too heavy")) { onFeedback(.tooHeavy) }
+                                SmallAction(label: tr("Too light")) { onFeedback(.tooLight) }
+                            }
                             SmallAction(label: tr("Swap"), icon: "arrow.left.arrow.right") { onSwap() }
                         }
                         .padding(.top, 4)

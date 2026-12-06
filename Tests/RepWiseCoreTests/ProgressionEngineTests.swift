@@ -64,6 +64,25 @@ final class ProgressionEngineTests: EngineTestCase {
         XCTAssertEqual(12, ProgressionEngine.prescribe(pushUp, scheme, [s]).sets[0].reps)
     }
 
+    func testRepsOnlyIgnoresOldWeight() {
+        let deadBug = ExerciseInfo(id: 3, name: "Dead Bug", muscle: .core, equipType: .bodyweight, isCompound: false, incrementKg: 2.5, repsOnly: true)
+        let s = ExerciseSession(exerciseId: 3, timestamp: day, sets: [SetLog(9.07, 8, 2), SetLog(9.07, 8, 2)])
+        let p = ProgressionEngine.prescribe(deadBug, scheme, [s])
+        XCTAssertEqual(0, p.sets[0].weightKg)
+        XCTAssertEqual(9, p.sets[0].reps)
+        XCTAssertEqual(.repsOnly, deadBug.kind)
+    }
+
+    func testLoadKinds() {
+        let lib = Dictionary(ExerciseCatalog.library().map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
+        XCTAssertEqual(lib["Dead Bug"]?.kind, .repsOnly)
+        XCTAssertEqual(lib["Crunches"]?.kind, .repsOnly)
+        XCTAssertEqual(lib["Pull-Up"]?.kind, .bodyweightPlus)
+        XCTAssertEqual(lib["Plank"]?.kind, .timed)
+        XCTAssertEqual(lib["Assisted Pull Ups"]?.kind, .weighted)
+        XCTAssertEqual(lib["Dumbbell Curl"]?.kind, .weighted)
+    }
+
     // MARK: personal learning
 
     func testFastResponderGetsDoubleIncrement() {

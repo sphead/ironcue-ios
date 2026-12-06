@@ -41,6 +41,19 @@ public enum ExerciseCatalog {
     /// Logged in seconds with no weight (plank, side plank, carries).
     public static func isTimed(_ name: String) -> Bool { ExerciseCatalogMore.timed.contains(name) }
 
+    /// Bodyweight exercises where adding weight makes sense (a vest, a belt, dumbbells in hand, a plate).
+    public static let canAddWeight: Set<String> = [
+        "Push-Up", "Pull-Up", "Chin-Up", "Neutral Grip Pull Ups", "Wide Grip Pull Ups", "Weighted Pull-Up",
+        "Dips", "Chest Dips", "Weighted Dips", "Reverse Lunge", "Walking Lunge", "Step Ups", "Split Squat", "Side Lunge",
+        "Glute Bridge", "Single Leg Glute Bridge", "Single-Leg Hip Thrust", "Back Extension", "Single Leg Calf Raise",
+    ]
+
+    /// Reps only, no weight box: built-in bodyweight exercises that aren't loaded (core work like Dead Bug, band work,
+    /// mobility). Machine-assisted ones keep their weight (the assist), and your own bodyweight exercises can add weight.
+    public static func isRepsOnly(_ name: String, _ type: EquipType, _ gear: Gear) -> Bool {
+        type == .bodyweight && gear != .machine && !canAddWeight.contains(name) && !isTimed(name)
+    }
+
     /// One of the extra exercises. The coach never picks these on its own: they come in only when you choose them
     /// (picker, swap, program) or once you've logged them, so automatic plans stay exactly as before.
     public static func isExtra(_ name: String) -> Bool { moreByName[name] != nil }
@@ -172,14 +185,16 @@ public enum ExerciseCatalog {
             let meta = lookup(s.0, s.1)
             return ExerciseInfo(
                 id: Int64(i + 1), name: s.0, muscle: s.1, equipType: s.2, isCompound: s.3,
-                incrementKg: increment(for: s.2), pattern: meta.pattern, loadFactor: .some(meta.loadFactor), stress: meta.stress
+                incrementKg: increment(for: s.2), pattern: meta.pattern, loadFactor: .some(meta.loadFactor), stress: meta.stress,
+                repsOnly: isRepsOnly(s.0, s.2, Gear.of(s.2))
             )
         }
         let more = ExerciseCatalogMore.all.enumerated().map { i, m in
             ExerciseInfo(
                 id: Int64(seed.count + i + 1), name: m.name, muscle: m.muscle, equipType: m.equipType, isCompound: m.compound,
                 incrementKg: m.incrementKg, pattern: m.entry.pattern, loadFactor: .some(m.entry.loadFactor), stress: m.entry.stress,
-                gear: m.gear, timed: ExerciseCatalogMore.timed.contains(m.name), extra: true
+                gear: m.gear, timed: ExerciseCatalogMore.timed.contains(m.name), extra: true,
+                repsOnly: isRepsOnly(m.name, m.equipType, m.gear)
             )
         }
         return base + more

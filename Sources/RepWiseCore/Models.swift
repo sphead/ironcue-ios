@@ -217,6 +217,16 @@ public struct ExerciseInfo: Hashable, Codable, Sendable, Identifiable {
     public var timed: Bool = false
     /// One of the extra exercises: the coach doesn't pick it on its own (see ExerciseCatalog.isExtra). Not stored.
     public var extra: Bool = false
+    /// Reps only, no weight (Dead Bug, crunches, band work). Not stored.
+    public var repsOnly: Bool = false
+
+    /// How a set is logged.
+    public var kind: LoadKind {
+        if timed { return .timed }
+        if repsOnly { return .repsOnly }
+        if equipType == .bodyweight && gear != .machine { return .bodyweightPlus }
+        return .weighted
+    }
 
     // Custom exercises are saved with these keys only (gear/timed/extra are derived), so old files still load.
     enum CodingKeys: String, CodingKey { case id, name, muscle, equipType, isCompound, incrementKg, pattern, loadFactor, stress }
@@ -238,11 +248,12 @@ public struct ExerciseInfo: Hashable, Codable, Sendable, Identifiable {
     public init(
         id: Int64, name: String, muscle: Muscle, equipType: EquipType, isCompound: Bool, incrementKg: Double,
         pattern: Pattern? = nil, loadFactor: Double?? = nil, stress: Set<Joint> = [],
-        gear: Gear? = nil, timed: Bool = false, extra: Bool = false
+        gear: Gear? = nil, timed: Bool = false, extra: Bool = false, repsOnly: Bool = false
     ) {
         self.gear = gear ?? Gear.of(equipType)
         self.timed = timed
         self.extra = extra
+        self.repsOnly = repsOnly
         self.id = id
         self.name = name
         self.muscle = muscle
@@ -254,6 +265,9 @@ public struct ExerciseInfo: Hashable, Codable, Sendable, Identifiable {
         self.stress = stress
     }
 }
+
+/// How a set is logged: weight × reps, bodyweight (+ optional weight) × reps, reps only, or seconds.
+public enum LoadKind: Sendable { case weighted, bodyweightPlus, repsOnly, timed }
 
 /// One logged set, plus what the coach had prescribed for it (if anything).
 public struct SetLog: Hashable, Codable, Sendable {

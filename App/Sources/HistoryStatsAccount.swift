@@ -554,6 +554,7 @@ struct AccountView: View {
     @State private var showSafety = false
     @State private var showHealthCheck = false
     @AppStorage(AppTheme.key) private var theme = AppTheme.system.rawValue
+    @State private var appIcon = AppIconChoice.current
     @State private var sampleMessage: String?
     @AppStorage(AppLanguage.key) private var language = AppLanguage.system.rawValue
 
@@ -605,6 +606,48 @@ struct AccountView: View {
                     }
                     .pickerStyle(.segmented)
                     Text(tr("The live workout screen is always dark.")).font(Typo.small).foregroundStyle(Brand.muted)
+                    // Colour
+                    Text(tr("Colour")).font(Typo.label).padding(.top, 6)
+                    HStack(spacing: 10) {
+                        ForEach(AccentPreset.allCases) { c in
+                            let on = AccentStore.shared.current == c
+                            Button { AccentStore.shared.current = c } label: {
+                                Circle().fill(Color(hex: c.values.main))
+                                    .frame(width: 40, height: 40)
+                                    .overlay { if on { Image(systemName: "checkmark").font(.headline).foregroundStyle(.white) } }
+                                    .overlay(Circle().stroke(on ? Brand.ink : .clear, lineWidth: 3).padding(-3))
+                                    .frame(width: 44, height: 44)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(c.label)
+                            .accessibilityAddTraits(on ? .isSelected : [])
+                        }
+                    }
+                    // App icon
+                    Text(tr("App icon")).font(Typo.label).padding(.top, 6)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 12) {
+                            ForEach(AppIconChoice.allCases) { ic in
+                                let on = appIcon == ic
+                                Button {
+                                    guard UIApplication.shared.supportsAlternateIcons, !on else { return }
+                                    UIApplication.shared.setAlternateIconName(ic.iconName) { error in
+                                        if error == nil { Task { @MainActor in appIcon = ic } }
+                                    }
+                                } label: {
+                                    VStack(spacing: 4) {
+                                        Image(ic.preview).resizable().frame(width: 56, height: 56)
+                                            .clipShape(RoundedRectangle(cornerRadius: 13))
+                                            .overlay(RoundedRectangle(cornerRadius: 13).stroke(on ? Brand.blue : .clear, lineWidth: 3))
+                                        Text(ic.label).font(Typo.caps).foregroundStyle(on ? Brand.blue : Brand.muted)
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(ic.label)
+                                .accessibilityAddTraits(on ? .isSelected : [])
+                            }
+                        }
+                    }
                 }
                 .padding(.vertical, 4)
                 Picker(tr("Language"), selection: $language) {

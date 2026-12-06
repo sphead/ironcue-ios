@@ -96,6 +96,26 @@ public struct TrainingProgram: Equatable, Sendable, Identifiable {
         let w = weeks.map { tr("{0} weeks", $0) } ?? tr("ongoing")
         return "\(d) · \(w)"
     }
+
+    /// "3 days · full body · 12 weeks": the plain line under the name.
+    public var line: String {
+        let d = dayOptions.count == 1 ? tr("{0} days", dayOptions[0])
+            : tr("{0} or {1} days", dayOptions.dropLast().map(String.init).joined(separator: ", "), dayOptions.last!)
+        let w = weeks.map { tr("{0} weeks", $0) } ?? tr("ongoing")
+        return [d, Self.focus(id), w].joined(separator: " · ")
+    }
+
+    /// What each program works, in a few words (the middle of `line`).
+    static func focus(_ id: String) -> String {
+        switch id {
+        case "push_pull_legs": return tr("push, pull, legs")
+        case "upper_lower_12": return tr("upper and lower body")
+        case "glute_focus": return tr("glutes and legs")
+        case "dumbbells_only": return tr("dumbbells only")
+        case "arms_shoulders": return tr("upper body focus")
+        default: return tr("full body")
+        }
+    }
 }
 
 /// The program you're following. `together` = following your crew's program (same exercises, each at
@@ -212,7 +232,7 @@ private func p(_ sets: Int, _ min: Int, _ max: Int, _ names: String..., rir: Int
 public enum ProgramCatalog {
     public static let all: [TrainingProgram] = [
         TrainingProgram(
-            "first_steps", "First Steps Full Body",
+            "first_steps", "First Steps",
             "Learn the main lifts with two simple full-body workouts you alternate. Light, steady progress from day one.",
             "Learn the lifts and build a base", .beginner, [3], 8, free: true, .dumbbells,
             [
@@ -235,7 +255,7 @@ public enum ProgramCatalog {
             .firstSteps
         ),
         TrainingProgram(
-            "strength_foundations", "Strength Foundations",
+            "strength_foundations", "Strong Start",
             "Get stronger on the big barbell lifts with sets of 5, then heavier sets of 3 in the second half.",
             "Get stronger on the big lifts", .beginner, [3], 12, free: false, .fullGym,
             [
@@ -257,7 +277,7 @@ public enum ProgramCatalog {
             phases: [ProgramPhase(1, "Sets of 5"), ProgramPhase(7, "Heavy sets of 3", repShift: -2)]
         ),
         TrainingProgram(
-            "push_pull_legs", "Push Pull Legs",
+            "push_pull_legs", "Muscle Builder",
             "Classic muscle-building split: pushing muscles, pulling muscles, then legs. Run it 3 days a week, or twice through for 6.",
             "Build muscle", .intermediate, [3, 6], 12, free: true, .fullGym,
             [
@@ -287,7 +307,7 @@ public enum ProgramCatalog {
             deloadWeeks: [6, 12]
         ),
         TrainingProgram(
-            "upper_lower_12", "Upper / Lower 12",
+            "upper_lower_12", "Upper & Lower",
             "Four days a week in three phases: build volume, then strength, then a heavy peak. A lighter week ends each phase.",
             "Size and strength", .intermediate, [4], 12, free: false, .fullGym,
             [
@@ -331,7 +351,7 @@ public enum ProgramCatalog {
             ]
         ),
         TrainingProgram(
-            "glute_focus", "Glute Focus",
+            "glute_focus", "Glutes & Legs",
             "Glutes and legs twice a week (three times on 4 days), plus one upper-body day to stay balanced.",
             "Glutes and legs", .all, [3, 4], 10, free: false, .dumbbells,
             [
@@ -368,7 +388,7 @@ public enum ProgramCatalog {
             rotations: [3: [0, 1, 2], 4: [0, 1, 2, 3]]
         ),
         TrainingProgram(
-            "lean_strong", "Lean and Strong",
+            "lean_strong", "Lean & Strong",
             "Keeps your muscle and strength while you lose fat. Full-body strength work plus a short finisher. Fat loss itself mostly comes from what you eat.",
             "Keep muscle while losing fat", .all, [3, 4], 8, free: false, .dumbbells,
             [
@@ -392,7 +412,7 @@ public enum ProgramCatalog {
             .lean
         ),
         TrainingProgram(
-            "dumbbells_only", "Dumbbells Only",
+            "dumbbells_only", "Home Dumbbells",
             "Three full-body workouts for a home or hotel gym. All you need is a pair of dumbbells and a bench or floor.",
             "Train at home", .all, [3], 8, free: false, .dumbbells,
             [
@@ -443,7 +463,7 @@ public enum ProgramCatalog {
             .busy
         ),
         TrainingProgram(
-            "arms_shoulders", "Arms and Shoulders",
+            "arms_shoulders", "Arms & Shoulders",
             "A six-week focus block: extra arm and shoulder work four days a week, with enough legs and back to keep the rest.",
             "Bigger arms and shoulders", .intermediate, [4], 6, free: false, .fullGym,
             [

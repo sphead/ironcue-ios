@@ -70,6 +70,8 @@ private struct FocusWorkout: View {
     /// false = checklist (default), true = one big set at a time.
     @AppStorage("workoutFocus") private var focusMode = false
     @State private var bar: UndoBar?
+    /// "Set 2 of 3 logged · 20 × 12", shown on the rest bar until the next set.
+    @State private var lastLogged: String?
     /// Focus mode: the exercise just finished. We wait here until you tap "Next" — nothing jumps on its own.
     @State private var finishedOrder: Int?
 
@@ -82,17 +84,26 @@ private struct FocusWorkout: View {
         return sets.first { !$0.completed }
     }
 
+    /// "Next: Dead Bug × 8" for the rest bar.
+    private var nextUpLabel: String? {
+        guard let n = sets.first(where: { !$0.completed }) else { return nil }
+        let ex = model.exercise(n.exerciseId)
+        let reps = n.targetReps ?? n.reps
+        let what = ex?.timed == true ? tr("{0} s", reps) : "× \(reps)"
+        return tr("Next: {0} {1}", ex?.name ?? tr("Next exercise"), what)
+    }
+
     var body: some View {
         // Only the clock and the rest timer tick every second; the set buttons are not redrawn under your finger.
         VStack(spacing: 0) {
             TimelineView(.periodic(from: .now, by: 1)) { context in header(now: context.date) }
-            ScrollView {
+            ScrollViewReader { proxy in ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     FriendRequestBanner(dark: true)
                     LivePromptBanner()
                     LiveStripView()
                     if focusMode {
-                        focusArea
+                        focusArea.id("focusCard")
                         overview.id(model.useLbs)
                     } else {
                         if sets.isEmpty {
@@ -103,7 +114,7 @@ private struct FocusWorkout: View {
                             onSwap: { swapRef = $0 },
                             onHowTo: { howTo = HowToName(name: $0) },
                             onPlates: { platesFor = PlateWeight(kg: $0) },
-                            onBar: { bar = $0 }
+                            onBar: { b in bar = b; if b.logged { lastLogged = b.message } }
                         )
                         .id(model.useLbs)
                         footer
@@ -112,15 +123,23 @@ private struct FocusWorkout: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
             }
+            // After logging, bring the set card back into view (no scrolling to check where you are).
+            .onChange(of: lastLogged) { _, v in
+                guard v != nil, focusMode else { return }
+                withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo("focusCard", anchor: .top) }
+            }
+            }
             // One rest timer, always in the same place: a bar above the tab bar.
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 if let end = model.restEndsAt, end > context.date {
                     RestBar(left: end.timeIntervalSince(context.date), total: model.restTotal,
+                            logged: lastLogged, next: nextUpLabel,
                             onAdd: { model.extendRest(30) }, onSkip: { model.skipRest() })
                 }
             }
             if let b = bar {
-                HStack {
+                HStack(spacing: 8) {
+                    if b.logged { Image(systemName: "checkmark.circle.fill").foregroundStyle(Focus.done) }
                     Text(b.message).font(Typo.label).foregroundStyle(Focus.text).lineLimit(2)
                     Spacer()
                     Button(b.showUndo ? tr("Undo") : tr("OK")) { if b.showUndo { b.undo() }; bar = nil }
@@ -129,7 +148,7 @@ private struct FocusWorkout: View {
                 .padding(.horizontal, 16)
                 .background(Focus.control)
                 .task(id: b.id) {
-                    try? await Task.sleep(nanoseconds: 5_000_000_000)
+                    try? await Task.sleep(nanoseconds: b.logged ? 3_000_000_000 : 5_000_000_000)
                     if bar?.id == b.id { bar = nil }
                 }
             }
@@ -221,6 +240,20 @@ private struct FocusWorkout: View {
                 .frame(minHeight: 44)
                 .background(Focus.accent, in: RoundedRectangle(cornerRadius: 12))
         }
+        .overlay(alignment: .bottom) {
+            // How far through the workout you are, at a glance.
+            let done = sets.filter(\.completed).count
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Focus.track)
+                    Capsule().fill(Focus.done).frame(width: g.size.width * (sets.isEmpty ? 0 : CGFloat(done) / CGFloat(sets.count)))
+                }
+            }
+            .frame(height: 3)
+            .offset(y: 10)
+            .animation(.easeOut(duration: 0.3), value: done)
+            .accessibilityHidden(true)
+        }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
     }
@@ -242,6 +275,7 @@ private struct FocusWorkout: View {
                 exercise: model.exercise(f.exerciseId),
                 setNumber: (block.firstIndex { $0.id == f.id } ?? 0) + 1,
                 setCount: block.count,
+                blockDone: block.map(\.completed),
                 partner: partner,
                 note: workout.notes[f.exerciseId],
                 nextLabel: next.map { n in
@@ -255,8 +289,11 @@ private struct FocusWorkout: View {
                     if wasDone { model.updateSet(logged) } else { model.logSet(logged) }
                     if !wasDone {
                         let n = (block.firstIndex { $0.id == f.id } ?? 0) + 1
-                        let name = model.exercise(f.exerciseId)?.name ?? ""
-                        bar = UndoBar(message: tr("{0}: set {1} logged", name, n), undo: { model.undoSet(f); focusId = f.id; finishedOrder = nil })
+                        let text = tr("Set {0} of {1} logged · {2}", n, block.count, setText(logged, model.exercise(f.exerciseId)))
+                        lastLogged = text
+                        var b = UndoBar(message: text, undo: { model.undoSet(f); focusId = f.id; finishedOrder = nil; lastLogged = nil })
+                        b.logged = true
+                        bar = b
                     }
                     // Stay on this exercise (or its superset partner). Never jump to a different exercise.
                     let stay = sets.filter { !$0.completed && $0.id != f.id }.first { s in
@@ -371,6 +408,8 @@ private struct FocusWorkout: View {
 private struct RestBar: View {
     let left: TimeInterval
     let total: TimeInterval
+    var logged: String? = nil
+    var next: String? = nil
     let onAdd: () -> Void
     let onSkip: () -> Void
 
@@ -394,6 +433,21 @@ private struct RestBar: View {
                     .background(Focus.text, in: RoundedRectangle(cornerRadius: 12))
             }
             .padding(.leading, 20).padding(.trailing, 12).padding(.vertical, 6)
+            // What you just did and what's next, so you don't have to scroll to check.
+            if logged != nil || next != nil {
+                HStack(spacing: 6) {
+                    if let logged {
+                        Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(Focus.done)
+                        Text(logged).foregroundStyle(Focus.text)
+                    }
+                    if let next { Text((logged != nil ? "· " : "") + next).foregroundStyle(Focus.muted) }
+                    Spacer(minLength: 0)
+                }
+                .font(Typo.small)
+                .lineLimit(1)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 8)
+            }
         }
         .background(Focus.card)
         .accessibilityElement(children: .contain)
@@ -477,6 +531,8 @@ private struct FocusCard: View {
     let exercise: ExerciseInfo?
     let setNumber: Int
     let setCount: Int
+    /// Which sets of this exercise are done (dots next to "SET 2 OF 3").
+    let blockDone: [Bool]
     let partner: String?
     let note: String?
     let nextLabel: String?
@@ -496,11 +552,12 @@ private struct FocusCard: View {
 
     enum Field: String, Identifiable { case weight, reps; var id: String { rawValue } }
 
-    init(set: WorkoutSet, finding: Bool = false, exercise: ExerciseInfo?, setNumber: Int, setCount: Int, partner: String?, note: String?,
+    init(set: WorkoutSet, finding: Bool = false, exercise: ExerciseInfo?, setNumber: Int, setCount: Int, blockDone: [Bool] = [], partner: String?, note: String?,
          nextLabel: String?, onSwap: @escaping () -> Void, onLog: @escaping (WorkoutSet) -> Void, onUndo: @escaping () -> Void,
          warmups: [WarmupSet] = [], onHowTo: @escaping () -> Void = {}, onPlates: @escaping (Double) -> Void = { _ in },
          onTooHeavy: (() -> Void)? = nil) {
         self.onTooHeavy = onTooHeavy
+        self.blockDone = blockDone
         self.warmups = warmups
         self.onHowTo = onHowTo
         self.onPlates = onPlates
@@ -515,14 +572,16 @@ private struct FocusCard: View {
         self.onSwap = onSwap
         self.onLog = onLog
         self.onUndo = onUndo
-        let timed = exercise?.timed == true
+        let timed = exercise?.timed == true || exercise?.repsOnly == true
         _weight = State(initialValue: timed ? 0 : (set.weightKg > 0 ? set.weightKg : (set.targetWeightKg ?? 0)))
-        _reps = State(initialValue: set.reps > 0 ? set.reps : (set.targetReps ?? (timed ? 30 : 8)))
-        _left = State(initialValue: timed ? nil : (set.rir ?? set.targetRir))
+        _reps = State(initialValue: set.reps > 0 ? set.reps : (set.targetReps ?? (exercise?.timed == true ? 30 : 8)))
+        _left = State(initialValue: exercise?.timed == true ? nil : (set.rir ?? set.targetRir))
     }
 
     /// Holds and carries are logged in seconds (kept in the reps field) with no weight.
     private var timed: Bool { exercise?.timed == true }
+    /// Dead Bug, crunches, band work: reps only, no weight box.
+    private var repsOnly: Bool { exercise?.repsOnly == true }
 
     private var step: Double { exercise.map(ProgressionEngine.stepOf) ?? 2.5 }
     private var perHand: Bool { exercise?.equipType == .dumbbell }
@@ -532,8 +591,20 @@ private struct FocusCard: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(set.completed ? tr("EDITING SET {0} OF {1}", setNumber, setCount) : tr("SET {0} OF {1}", setNumber, setCount))
-                        .font(Typo.caps).foregroundStyle(Focus.accent)
+                    HStack(spacing: 8) {
+                        Text(set.completed ? tr("EDITING SET {0} OF {1}", setNumber, setCount) : tr("SET {0} OF {1}", setNumber, setCount))
+                            .font(Typo.caps).foregroundStyle(Focus.accent)
+                        // One dot per set: filled when logged, ringed for the one you're on.
+                        HStack(spacing: 5) {
+                            ForEach(Array(blockDone.enumerated()), id: \.offset) { i, done in
+                                Circle()
+                                    .fill(done ? Focus.done : Color.clear)
+                                    .overlay(Circle().stroke(done ? Focus.done : (i == setNumber - 1 ? Focus.accent : Focus.border), lineWidth: 2))
+                                    .frame(width: 9, height: 9)
+                            }
+                        }
+                        .accessibilityHidden(true)
+                    }
                     Text(exercise?.name ?? tr("Exercise")).font(Typo.jakarta(24, .heavy, relativeTo: .title)).foregroundStyle(Focus.text)
                     if let partner {
                         Text(tr("Back to back with {0}. Rest after both.", partner)).font(Typo.small).foregroundStyle(Focus.muted)
@@ -579,17 +650,25 @@ private struct FocusCard: View {
                     onTapValue: { typing = .reps },
                     minusLabel: tr("5 seconds less"), plusLabel: tr("5 seconds more")
                 )
+            } else if repsOnly {
+                NumberStepper(
+                    label: tr("REPS"), value: "\(reps)",
+                    onMinus: { reps = max(0, reps - 1) },
+                    onPlus: { reps += 1 },
+                    onTapValue: { typing = .reps },
+                    minusLabel: tr("Fewer reps"), plusLabel: tr("More reps")
+                )
             } else { HStack(spacing: 10) {
                 NumberStepper(
-                    label: bodyweight && weight == 0 ? "ADDED \(Units.label.uppercased())" : (perHand ? "\(Units.label.uppercased()) EACH" : Units.label.uppercased()),
+                    label: bodyweight && weight == 0 ? tr("ADDED {0}", Units.label.uppercased()) : (perHand ? tr("{0} EACH", Units.label.uppercased()) : Units.label.uppercased()),
                     value: bodyweight && weight == 0 ? "BW" : Units.num(weight),
                     onMinus: { weight = max(0, weight - step) },
                     onPlus: { weight += step },
                     onTapValue: { typing = .weight },
-                    minusLabel: tr("Less weight"), plusLabel: tr("More weight")
+                    minusLabel: tr("Less weight"), plusLabel: bodyweight && weight == 0 ? tr("Add weight") : tr("More weight")
                 )
                 NumberStepper(
-                    label: "REPS", value: "\(reps)",
+                    label: tr("REPS"), value: "\(reps)",
                     onMinus: { reps = max(0, reps - 1) },
                     onPlus: { reps += 1 },
                     onTapValue: { typing = .reps },
@@ -623,7 +702,7 @@ private struct FocusCard: View {
 
             Button {
                 var s = set
-                s.weightKg = timed ? 0 : weight
+                s.weightKg = timed || repsOnly ? 0 : weight
                 s.reps = timed ? min(max(reps, 0), 3600) : reps
                 s.rir = timed ? nil : left
                 s.completed = true

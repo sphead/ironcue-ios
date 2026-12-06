@@ -6,7 +6,17 @@ struct UndoBar: Identifiable {
     let message: String
     let undo: () -> Void
     var showUndo = true
+    /// A set was just logged: shows a green check and goes away a bit sooner.
+    var logged = false
     let id = UUID()
+}
+
+/// "20 × 12", "12 reps", "45 s" or "BW × 10" for a logged set.
+func setText(_ s: WorkoutSet, _ ex: ExerciseInfo?) -> String {
+    if ex?.timed == true { return tr("{0} s", s.reps) }
+    if ex?.repsOnly == true || (s.weightKg <= 0 && ex?.equipType != .bodyweight) { return tr("{0} reps", s.reps) }
+    if s.weightKg <= 0 { return "BW × \(s.reps)" }
+    return "\(Units.num(s.weightKg)) × \(s.reps)"
 }
 
 /// "Too heavy today": lowers the rest of today's sets for this exercise; the coach learns from it. Undo puts them back.
@@ -26,15 +36,15 @@ private func effortLabel(_ rir: Int?) -> String {
 private func repsOf(_ s: WorkoutSet) -> Int { s.completed || s.reps > 0 ? s.reps : (s.targetReps ?? 8) }
 
 private func weightText(_ s: WorkoutSet, _ ex: ExerciseInfo?) -> String {
-    if ex?.timed == true { return "" }
+    if ex?.timed == true || ex?.repsOnly == true { return "" }
     let w = s.completed || s.weightKg > 0 ? s.weightKg : (s.targetWeightKg ?? 0)
     return ex?.equipType == .bodyweight && w == 0 ? "BW" : Units.num(w)
 }
 
 /// The set as it would be logged if ticked now (the coach's numbers unless you changed them).
-private func asLogged(_ s: WorkoutSet, timed: Bool) -> WorkoutSet {
+private func asLogged(_ s: WorkoutSet, timed: Bool, repsOnly: Bool = false) -> WorkoutSet {
     var t = s
-    if timed { t.weightKg = 0 } else if t.weightKg <= 0 { t.weightKg = t.targetWeightKg ?? 0 }
+    if timed || repsOnly { t.weightKg = 0 } else if t.weightKg <= 0 { t.weightKg = t.targetWeightKg ?? 0 }
     t.reps = repsOf(s)
     t.rir = timed ? nil : (s.rir ?? s.targetRir)
     t.completed = true
@@ -196,7 +206,7 @@ struct ChecklistBody: View {
             }
             HStack {
                 Text(tr("SET")).frame(width: 36, alignment: .leading)
-                Text(ex?.timed == true ? "" : Units.label.uppercased()).frame(maxWidth: .infinity, alignment: .leading)
+                Text(ex?.timed == true || ex?.repsOnly == true ? "" : Units.label.uppercased()).frame(maxWidth: .infinity, alignment: .leading)
                 Text(ex?.timed == true ? tr("SECONDS") : tr("REPS")).frame(maxWidth: .infinity, alignment: .leading)
                 Color.clear.frame(width: 56)
             }
@@ -210,9 +220,13 @@ struct ChecklistBody: View {
                             model.undoSet(s)
                             if justLogged == s.id { justLogged = nil }
                         } else {
-                            model.logSet(asLogged(s, timed: ex?.timed == true))
+                            let done = asLogged(s, timed: ex?.timed == true, repsOnly: ex?.repsOnly == true)
+                            model.logSet(done)
                             justLogged = s.id
-                            onBar(UndoBar(message: tr("{0}: set {1} logged", name, i + 1), undo: { model.undoSet(s); justLogged = nil }))
+                            var b = UndoBar(message: tr("{0} · set {1} of {2} logged · {3}", name, i + 1, sets.count, setText(done, ex)),
+                                            undo: { model.undoSet(s); justLogged = nil })
+                            b.logged = true
+                            onBar(b)
                         }
                     },
                     onEdit: { editing = s },
@@ -346,12 +360,13 @@ struct SetEditorSheet: View {
 
     init(set: WorkoutSet, exercise: ExerciseInfo?, onSave: @escaping (WorkoutSet) -> Void) {
         self.set = set; self.exercise = exercise; self.onSave = onSave
-        _weight = State(initialValue: exercise?.timed == true ? 0 : (set.completed || set.weightKg > 0 ? set.weightKg : (set.targetWeightKg ?? 0)))
+        _weight = State(initialValue: exercise?.timed == true || exercise?.repsOnly == true ? 0 : (set.completed || set.weightKg > 0 ? set.weightKg : (set.targetWeightKg ?? 0)))
         _reps = State(initialValue: repsOf(set))
         _rir = State(initialValue: exercise?.timed == true ? nil : (set.rir ?? set.targetRir))
     }
 
     private var timed: Bool { exercise?.timed == true }
+    private var repsOnly: Bool { exercise?.repsOnly == true }
 
     private var step: Double { exercise.map(ProgressionEngine.stepOf) ?? 2.5 }
 
@@ -362,6 +377,10 @@ struct SetEditorSheet: View {
                     NumberStepper(label: tr("SECONDS"), value: "\(reps)",
                                   onMinus: { reps = max(0, reps - 5) }, onPlus: { reps = min(3600, reps + 5) },
                                   onTapValue: { typing = "reps" }, minusLabel: tr("5 seconds less"), plusLabel: tr("5 seconds more"))
+                } else if repsOnly {
+                    NumberStepper(label: tr("REPS"), value: "\(reps)",
+                                  onMinus: { reps = max(0, reps - 1) }, onPlus: { reps += 1 },
+                                  onTapValue: { typing = "reps" }, minusLabel: tr("Fewer reps"), plusLabel: tr("More reps"))
                 } else { HStack(spacing: 8) {
                     let bw = exercise?.equipType == .bodyweight && weight == 0
                     NumberStepper(label: bw ? tr("ADDED {0}", Units.label.uppercased()) : Units.label.uppercased(),
@@ -398,7 +417,7 @@ struct SetEditorSheet: View {
                     Button(tr("Save")) {
                         var t = set
                         if timed { t.weightKg = 0; t.reps = min(max(reps, 0), 3600); t.rir = nil }
-                        else { t.weightKg = weight; t.reps = reps; if set.completed { t.rir = rir } }
+                        else { t.weightKg = repsOnly ? 0 : weight; t.reps = reps; if set.completed { t.rir = rir } }
                         onSave(t)
                     }
                 }

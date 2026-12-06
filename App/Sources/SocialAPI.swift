@@ -51,7 +51,9 @@ enum SocialAPI {
     }
     struct FoundRoutine: Hashable, Identifiable { var id: String { code }; let code: String, name: String, exercises: Int, by: String }
     struct BoardEntry: Hashable, Identifiable { var id: String { username }; let rank: Int, username: String, displayName: String, value: Double, goal: Int, mine: Bool }
-    struct Board: Hashable { let entries: [BoardEntry]; let youRank: Int?; let youValue: Double?; let onBoards: Bool }
+    /// `nextRank`/`nextValue`: the closest score above yours (to say what it takes to pass them), when there is one.
+    struct Board: Hashable { let entries: [BoardEntry]; let youRank: Int?; let youValue: Double?; let onBoards: Bool
+                             var nextRank: Int? = nil; var nextValue: Double? = nil }
     struct Challenge: Hashable, Identifiable { let id: String, kind: String, target: Int, endsAt: Int64, members: Int, joined: Bool, progress: Int, following: Int }
     struct Challenges: Hashable { let month: String; let list: [Challenge]; let badges: [String] }
 
@@ -191,7 +193,9 @@ enum SocialAPI {
                 guard let u = e["username"] as? String else { return nil }
                 return BoardEntry(rank: int(e["rank"]), username: u, displayName: e["displayName"] as? String ?? u,
                                   value: (e["value"] as? NSNumber)?.doubleValue ?? 0, goal: int(e["goal"]), mine: e["mine"] as? Bool ?? false)
-            }, youRank: you?["rank"] as? Int, youValue: (you?["value"] as? NSNumber)?.doubleValue, onBoards: o["onBoards"] as? Bool ?? false)
+            }, youRank: you?["rank"] as? Int, youValue: (you?["value"] as? NSNumber)?.doubleValue, onBoards: o["onBoards"] as? Bool ?? false,
+               nextRank: (you?["next"] as? [String: Any])?["rank"] as? Int,
+               nextValue: ((you?["next"] as? [String: Any])?["value"] as? NSNumber)?.doubleValue)
         }
     }
     static func challenges() async -> Outcome<Challenges> { await call("GET", "/v1/social/challenges", nil, parse: challengesOf) }

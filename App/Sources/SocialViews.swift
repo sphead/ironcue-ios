@@ -791,6 +791,19 @@ private struct BoardsSection: View {
             if scope == "gym" && model.socialProfile?.gym == nil {
                 Text(tr("Add your gym in your profile to see people who train there.")).font(Typo.small).foregroundStyle(Brand.muted)
             }
+            // Your place, and what it takes to pass the next person.
+            if let b = board, let rank = b.youRank {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(tr("You're #{0}", rank)).font(Typo.title).foregroundStyle(Brand.blueInk)
+                        Text(passText(b)).font(Typo.body).foregroundStyle(Brand.blueInk)
+                    }
+                    Spacer()
+                    Text(value(b.youValue ?? 0)).font(Typo.headline).foregroundStyle(Brand.blueInk)
+                }
+                .padding(.vertical, 6)
+                .listRowBackground(Brand.blueSoft)
+            }
             Section(improvers ? tr("Stronger in 30 days") : tr("Weeks in a row on goal")) {
                 if let error { Text(error).foregroundStyle(Brand.muted) }
                 else if let b = board {
@@ -798,18 +811,21 @@ private struct BoardsSection: View {
                         Text(tr("No one here yet. You could be the first.")).foregroundStyle(Brand.muted)
                         if !b.onBoards { Button(tr("Show me on the boards"), action: openSettings).buttonStyle(.bordered) }
                     }
-                    ForEach(b.entries) { e in
-                        row(rank: e.rank, name: e.displayName, detail: improvers ? "" : tr("Goal {0}×/week", e.goal), value: value(e.value), mine: e.mine) {
+                    let podium = b.entries.count >= 3
+                    if podium { podiumView(Array(b.entries.prefix(3))) }
+                    ForEach(podium ? Array(b.entries.dropFirst(3)) : b.entries) { e in
+                        row(rank: e.rank, name: e.displayName, detail: improvers ? "" : tr("Goal {0}×/week", e.goal), value: value(e.value), mine: e.mine,
+                            weeks: improvers ? nil : Int(e.value)) {
                             openUser(e.username)
                         }
-                    }
-                    if let you = b.youRank, !b.entries.contains(where: \.mine) {
-                        Text("···").foregroundStyle(Brand.muted).frame(maxWidth: .infinity)
-                        row(rank: you, name: tr("You"), detail: "", value: value(b.youValue ?? 0), mine: true) {}
                     }
                 } else {
                     ProgressView()
                 }
+            }
+            if !improvers {
+                Text(tr("Weeks in a row hitting your own weekly goal. Miss a week and it starts again, so anyone can climb. Only people who opt in are shown."))
+                    .font(Typo.small).foregroundStyle(Brand.muted)
             }
             if improvers {
                 Text(tr("Ranks the % gain in estimated strength over 30 days, against your own start. A beginner adding 20% beats a strong lifter adding 2%. Impossible jumps are left out."))
@@ -834,8 +850,43 @@ private struct BoardsSection: View {
         return tr("{0} wk", Int(v))
     }
 
+    /// "1 more week on goal to pass #13" / "+2.5% more to pass #13" / "You're on top. Keep it going."
+    private func passText(_ b: SocialAPI.Board) -> String {
+        guard let next = b.nextValue, let rank = b.nextRank else { return tr("You're on top. Keep it going.") }
+        let you = b.youValue ?? 0
+        if improvers {
+            let gap = ((next - you + 0.1) * 10).rounded() / 10
+            return tr("+{0}% more to pass #{1}", gap == gap.rounded() ? String(Int(gap)) : String(gap), rank)
+        }
+        let weeks = Int(next - you) + 1
+        return weeks == 1 ? tr("1 more week on goal to pass #{0}", rank) : tr("{0} more weeks on goal to pass #{1}", weeks, rank)
+    }
+
+    /// The top 3: second, first, third, on steps of different heights.
+    private func podiumView(_ top: [SocialAPI.BoardEntry]) -> some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            ForEach([(1, CGFloat(72)), (0, CGFloat(96)), (2, CGFloat(56))], id: \.0) { i, h in
+                let e = top[i]
+                Button { openUser(e.username) } label: {
+                    VStack(spacing: 4) {
+                        Avatar(name: e.displayName, size: i == 0 ? 52 : 42)
+                        Text(e.mine ? tr("You") : e.displayName).font(Typo.label).foregroundStyle(Brand.ink).lineLimit(1)
+                        Text(value(e.value)).font(Typo.small).foregroundStyle(Brand.muted)
+                        Text("\(e.rank)").font(Typo.title).foregroundStyle(i == 0 ? Color.white : Brand.blueInk)
+                            .frame(maxWidth: .infinity, minHeight: h)
+                            .background(i == 0 ? Brand.blue : Brand.blueSoft, in: UnevenRoundedRectangle(topLeadingRadius: 12, topTrailingRadius: 12))
+                    }
+                }
+                .buttonStyle(.plain)
+                .disabled(e.mine)
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(.vertical, 8)
+    }
+
     @ViewBuilder
-    private func row(rank: Int, name: String, detail: String, value: String, mine: Bool, open: @escaping () -> Void) -> some View {
+    private func row(rank: Int, name: String, detail: String, value: String, mine: Bool, weeks: Int? = nil, open: @escaping () -> Void) -> some View {
         Button(action: open) {
             HStack(spacing: 10) {
                 Text("\(rank)").font(.system(size: 15, weight: .heavy)).foregroundStyle(Brand.muted).frame(width: 28)
@@ -843,6 +894,15 @@ private struct BoardsSection: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(name).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1)
                     if !detail.isEmpty { Text(detail).font(Typo.small).foregroundStyle(Brand.muted) }
+                    // Weeks on goal as dots (up to 8), easier to compare than a bare number.
+                    if let weeks, weeks > 0 {
+                        HStack(spacing: 3) {
+                            ForEach(0..<min(weeks, 8), id: \.self) { _ in Circle().fill(Brand.up).frame(width: 7, height: 7) }
+                            if weeks > 8 { Text("+\(weeks - 8)").font(Typo.caps).foregroundStyle(Brand.muted) }
+                        }
+                        .padding(.top, 2)
+                        .accessibilityHidden(true)
+                    }
                 }
                 Spacer()
                 Text(value).font(Typo.bodyBold).foregroundStyle(Brand.link)

@@ -547,8 +547,9 @@ public enum ProgressionEngine {
             )
         }
 
-        let top = last.sets.map(\.weightKg).max()!
-        let topSets = last.sets.filter { $0.weightKg == top }
+        // Reps-only exercises ignore any weight typed in the past (there's no weight box for them now).
+        let top = ex.repsOnly ? 0 : last.sets.map(\.weightKg).max()!
+        let topSets = ex.repsOnly ? last.sets : last.sets.filter { $0.weightKg == top }
         let minReps = topSets.map(\.reps).min()!
         let rirs = last.sets.compactMap(\.rir)
         let avgRir = rirs.isEmpty ? Double(sch.targetRir) : Double(rirs.reduce(0, +)) / Double(rirs.count)
@@ -563,7 +564,8 @@ public enum ProgressionEngine {
                 ? tr("Last time was a grind ({0} reps{1}). Match it today with better form.", minReps, rirTxt)
                 : tr("Last time your weakest set was {0} reps{1} → aim for {2} on every set.", minReps, rirTxt, reps)
             if minReps >= sch.repMax + 5 {
-                reason += tr(" You're past {0} reps; move to a harder variation or add weight.", sch.repMax + 5)
+                reason += ex.repsOnly ? tr(" You're past {0} reps; try a harder variation.", sch.repMax + 5)
+                    : tr(" You're past {0} reps; move to a harder variation or add weight.", sch.repMax + 5)
             }
             return PlannedExercise(ex, sets(0, reps), reason)
         }
