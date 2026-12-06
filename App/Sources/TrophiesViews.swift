@@ -269,9 +269,7 @@ struct ShareImageButton<Card: View>: View {
     var body: some View {
         Group {
             if let image {
-                ShareLink(item: Image(uiImage: image),
-                          message: Text(tr("Tracked with Ironcue · ironcue.app")),
-                          preview: SharePreview(title, image: Image(uiImage: image))) {
+                Button { ImageShare.present(image, caption: tr("Tracked with Ironcue · ironcue.app")) } label: {
                     if compact {
                         Image(systemName: "square.and.arrow.up").font(.system(size: 18, weight: .semibold))
                             .foregroundStyle(Brand.blue).frame(width: 44, height: 44)
