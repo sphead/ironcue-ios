@@ -438,6 +438,17 @@ public final class RepWiseStore {
     }
 
     /// Adds an exercise to the live workout, pre-filled with the coach's prescription.
+    /// What the coach would give you for this exercise next time (exercise page), or nil with no profile yet.
+    public func nextFor(_ exerciseId: Int64) -> PlannedExercise? {
+        guard let ex = exercise(exerciseId), let p = data.profile else { return nil }
+        Units.lbs = p.useLbs
+        let sch = ProgressionEngine.scheme(p.goal, p.experience, compound: ex.isCompound)
+        let h = history[exerciseId] ?? []
+        let personal = PersonalModel.statsFor(exerciseId: exerciseId, sessions: h,
+                                              feedback: data.feedback.filter { $0.exerciseId == exerciseId })
+        return ProgressionEngine.prescribe(ex, sch, h, personal, startingEstimates)
+    }
+
     public func addExercise(_ exerciseId: Int64) {
         guard let ex = exercise(exerciseId), activeWorkout != nil else { return }
         var planned: PlannedExercise?

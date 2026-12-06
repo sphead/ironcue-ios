@@ -589,6 +589,16 @@ final class AppModel {
 
     func startEmptyWorkout() { store.startEmpty(); refresh() }
     func addExercise(_ id: Int64) { store.addExercise(id); refresh() }
+    /// Several at once, in the order you picked them.
+    func addExercises(_ ids: [Int64]) {
+        var seen = Set<Int64>()
+        for id in ids where seen.insert(id).inserted { store.addExercise(id) }
+        refresh()
+    }
+    /// "Coach's next" on the exercise page.
+    func coachNext(_ id: Int64) -> PlannedExercise? { store.nextFor(id) }
+    /// Your recent numbers per exercise, for the exercise picker cards.
+    func exerciseTrends() -> [Int64: ExerciseTrend] { ExerciseTrends.compute(completedSets) }
     func addSet(order: Int) { store.addSet(order: order); refresh() }
     func removeLastSet(order: Int) { store.removeLastSet(order: order); refresh() }
     func removeExercise(order: Int) {

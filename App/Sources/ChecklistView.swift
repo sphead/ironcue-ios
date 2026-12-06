@@ -117,7 +117,7 @@ struct ChecklistBody: View {
                 model.moveSetToNewExercise(workoutId: workout.id, s, exerciseId: ex.id)
                 onBar(UndoBar(message: tr("Set moved to {0}", ex.name), undo: { model.restoreExactly(workoutId: workout.id, s) }))
                 movingToNew = nil
-            }, onCreate: { movingToNew = nil }, equipment: model.profile?.equipment)
+            }, equipment: model.profile?.equipment, title: tr("Move set to…"))
         }
     }
 

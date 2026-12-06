@@ -846,7 +846,7 @@ struct WorkoutDetailView: View {
             ExercisePicker(exercises: model.exercises, onPick: { ex in
                 model.moveSetToNewExercise(workoutId: workoutId, s, exerciseId: ex.id)
                 movingToNew = nil
-            }, onCreate: { movingToNew = nil }, equipment: model.profile?.equipment)
+            }, equipment: model.profile?.equipment, title: tr("Move set to…"))
         }
         .alert(tr("Rename workout"), isPresented: $renaming) {
             TextField(tr("Name"), text: $newTitle)
@@ -999,7 +999,10 @@ struct RoutineEditor: View {
                 ExercisePicker(exercises: model.exercises, onPick: { ex in
                     routine.items.append(RoutineItem(exerciseId: ex.id))
                     picking = false
-                }, equipment: model.profile?.equipment)
+                }, equipment: model.profile?.equipment, onPickMany: { list in
+                    routine.items += list.map { RoutineItem(exerciseId: $0.id) }
+                    picking = false
+                }, title: tr("Add to routine"))
             }
             .alert(tr("Delete this routine?"), isPresented: $confirmDelete) {
                 Button(tr("Cancel"), role: .cancel) {}

@@ -159,7 +159,8 @@ private struct FocusWorkout: View {
         .environment(\.colorScheme, .dark)
         .sheet(isPresented: $showPicker) {
             ExercisePicker(exercises: model.exercises, onPick: { model.addExercise($0.id); showPicker = false },
-                           onCreate: { showPicker = false; showCustom = true }, equipment: model.profile?.equipment)
+                           onCreate: { showPicker = false; showCustom = true }, equipment: model.profile?.equipment,
+                           onPickMany: { list in model.addExercises(list.map(\.id)); showPicker = false })
         }
         .sheet(item: $swapRef) { ref in
             SwapSheet(title: tr("Swap {0}", model.exercise(ref.exerciseId)?.name ?? tr("exercise")),
@@ -896,89 +897,6 @@ private struct OverviewBlock: View {
 }
 
 // MARK: - Exercise picker
-
-struct ExercisePicker: View {
-    let exercises: [ExerciseInfo]
-    let onPick: (ExerciseInfo) -> Void
-    var onCreate: () -> Void = {}
-    /// Your setup from your profile; shows the "My gym" switch that hides equipment you don't have.
-    var equipment: Equipment? = nil
-    @State private var query = ""
-    @State private var muscle: Muscle?
-    @State private var gear: Gear?
-    @State private var myGym = true
-    @Environment(\.dismiss) private var dismiss
-
-    private var gym: Equipment? { myGym ? equipment : nil }
-
-    private var filtered: [ExerciseInfo] {
-        ExerciseSearch.filter(exercises, query: query, muscle: muscle, gear: gear, myGym: gym)
-    }
-
-    /// Only the equipment chips that can match something (respecting "My gym").
-    private var gears: [Gear] {
-        let have = Set(exercises.map(\.gear))
-        return Gear.allCases.filter { have.contains($0) && (gym?.allowsGear($0) ?? true) }
-    }
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
-                            PickerChip(label: tr("All muscles"), on: muscle == nil) { muscle = nil }
-                            ForEach(Muscle.allCases, id: \.self) { m in
-                                PickerChip(label: m.label, on: muscle == m) { muscle = muscle == m ? nil : m }
-                            }
-                        }
-                    }
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
-                            PickerChip(label: tr("All equipment"), on: gear == nil) { gear = nil }
-                            ForEach(gears, id: \.self) { g in
-                                PickerChip(label: g.label, on: gear == g) { gear = gear == g ? nil : g }
-                            }
-                        }
-                    }
-                    if let equipment, equipment != .fullGym {
-                        Toggle(isOn: $myGym) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(tr("My gym")).font(Typo.label)
-                                Text(tr("Only equipment you have: {0}", equipment.label.lowercased())).font(Typo.small).foregroundStyle(.secondary)
-                            }
-                        }
-                        .onChange(of: myGym) { _, on in
-                            if on, let g = gear, !equipment.allowsGear(g) { gear = nil }
-                        }
-                    }
-                    Button(tr("+ Create your own exercise"), action: onCreate).font(Typo.label)
-                }
-                Section {
-                    if filtered.isEmpty {
-                        Text(tr("No exercises match. Try fewer filters.")).font(Typo.body).foregroundStyle(.secondary)
-                    }
-                    ForEach(filtered) { ex in
-                        Button { onPick(ex) } label: {
-                            HStack(spacing: 12) {
-                                ExerciseThumb(name: ex.name)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(ex.name + (ex.id >= 100_000 ? " " + tr("(yours)") : "")).font(Typo.label).foregroundStyle(Brand.ink)
-                                    Text("\(ex.muscle.label) · \(ex.gear.label)").font(Typo.small).foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            .searchable(text: $query, prompt: tr("Bench, squat, chest…"))
-            .onChange(of: query) { _, q in if q.count > 40 { query = String(q.prefix(40)) } }
-            .navigationTitle(tr("Add an exercise"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } } }
-        }
-    }
-}
 
 /// A filter chip for the exercise picker.
 struct PickerChip: View {
