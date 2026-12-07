@@ -1,0 +1,41 @@
+name: diag-crash
+on:
+  push:
+    branches: ['diag/crash-feedback']
+permissions: { contents: read }
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - run: pip install -q pyjwt cryptography requests
+      - name: Latest TestFlight crash reports (crash summary only, no tester details)
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          python3 - <<'PY'
+          import os, time, jwt, requests, re
+          now = int(time.time())
+          tok = jwt.encode({"iss": os.environ["ASC_ISSUER_ID"], "iat": now, "exp": now + 900, "aud": "appstoreconnect-v1"},
+                           os.environ["ASC_KEY_P8"], algorithm="ES256", headers={"kid": os.environ["ASC_KEY_ID"]})
+          H = {"Authorization": "Bearer " + tok}
+          B = "https://api.appstoreconnect.apple.com/v1"
+          app = requests.get(B + "/apps", params={"filter[bundleId]": "com.ironcue.app"}, headers=H).json()["data"][0]["id"]
+          r = requests.get(f"{B}/apps/{app}/betaFeedbackCrashSubmissions", params={"limit": 3, "sort": "-createdDate"}, headers=H)
+          print("status", r.status_code)
+          for s in r.json().get("data", []):
+              a = s["attributes"]
+              print("====", a.get("createdDate"), a.get("deviceModel"), a.get("osVersion"), "build", a.get("appBuildNumber") if "appBuildNumber" in a else "")
+              print("comment:", (a.get("comment") or "")[:300])
+              log = requests.get(f"{B}/betaFeedbackCrashSubmissions/{s['id']}/crashLog", headers=H)
+              text = log.json().get("data", {}).get("attributes", {}).get("logText", "") if log.ok else f"crashLog {log.status_code}"
+              lines = text.splitlines()
+              keep = [l for l in lines if re.match(r"^(Exception Type|Exception Codes|Termination Reason|Triggered by Thread|Crashed Thread|Application Specific)", l)]
+              print("\n".join(keep))
+              # The crashed thread's frames.
+              m = next((i for i, l in enumerate(lines) if re.match(r"^Thread \d+ Crashed", l)), None)
+              if m is not None: print("\n".join(lines[m:m + 30]))
+              m = next((i for i, l in enumerate(lines) if "Last Exception Backtrace" in l), None)
+              if m is not None: print("\n".join(lines[m:m + 25]))
+          PY
