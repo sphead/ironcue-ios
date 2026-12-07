@@ -113,23 +113,50 @@ enum CommunityCheck {
     }
 }
 
-/// Taps on a community notification open the Community tab and its inbox.
+/// Taps on a notification open the right screen. Uses the completion-handler callbacks (not the async ones,
+/// which finish off the main thread and make iOS end the app), and keeps the tap until the screens are ready,
+/// because a tap that launches the app arrives before SwiftUI has built anything.
 final class NotificationTaps: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationTaps()
 
-    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        let info = response.notification.request.content.userInfo
-        if info[CommunityCheck.openKey] as? String == "community" {
-            await MainActor.run { NotificationCenter.default.post(name: CommunityCheck.openCommunity, object: nil) }
+    enum Target: Equatable { case community, session(String) }
+    /// The latest tap not yet handled by the screens (main thread only).
+    @MainActor static var pending: Target?
+    @MainActor private static var ready = false
+
+    /// Called by the main screen once it is on screen: replays a tap that came in before.
+    @MainActor static func screensReady() {
+        ready = true
+        if let t = pending { pending = nil; deliver(t) }
+    }
+
+    @MainActor private static func deliver(_ t: Target) {
+        guard ready else { pending = t; return }
+        switch t {
+        case .community: NotificationCenter.default.post(name: CommunityCheck.openCommunity, object: nil)
+        case .session(let id): NotificationCenter.default.post(name: Push.openFriendSession, object: id)
         }
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        let info = response.notification.request.content.userInfo
+        var target: Target?
+        if info[CommunityCheck.openKey] as? String == "community" { target = .community }
         // A friend training now / a request to join / an answer: open that session.
         if info["kind"] is String, let session = info["session"] as? String, IroncueAPI.validId(session) {
-            await MainActor.run { NotificationCenter.default.post(name: Push.openFriendSession, object: session) }
+            target = .session(session)
+        }
+        DispatchQueue.main.async {
+            if let target { MainActor.assumeIsolated { Self.deliver(target) } }
+            completionHandler()
         }
     }
 
     /// While the app is open, only friends' messages show as banners (a request to join can't wait).
-    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        notification.request.content.userInfo["kind"] is String ? [.banner, .sound] : []
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        let options: UNNotificationPresentationOptions = notification.request.content.userInfo["kind"] is String ? [.banner, .sound] : []
+        DispatchQueue.main.async { completionHandler(options) }
     }
 }

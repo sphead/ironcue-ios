@@ -282,7 +282,10 @@ struct MainTabs: View {
             tab = .together
             model.requestCommunity()
         }
-        .onAppear { if partner.pendingCode != nil { tab = .together } }
+        .onAppear {
+            if partner.pendingCode != nil { tab = .together }
+            NotificationTaps.screensReady()
+        }
         // Fewer server calls: check for crew sessions every 30 s only while Together is on screen.
         .onChange(of: tab) { _, t in partner.setFocused(t == .together) }
         .sheet(isPresented: $showPro) { NavigationStack { ProView() } }

@@ -288,6 +288,14 @@ struct FriendsView: View {
     @State private var joining: IroncueAPI.LiveSession?
     @State private var reporting: String?
 
+    /// Opened from a notification: offer that session once it is in the list.
+    private func offerOpenSession(_ list: [IroncueAPI.Friend]) {
+        guard joining == nil, let id = friends.openSession,
+              let s = list.compactMap({ $0.live?.session }).first(where: { $0.id == id }) else { return }
+        friends.openSession = nil
+        joining = s
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -336,12 +344,8 @@ struct FriendsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Done")) { dismiss() } } }
             .task { await friends.refresh() }
-            .onChange(of: friends.friends) { _, list in
-                // Opened from a notification: offer that session.
-                guard let id = friends.openSession, let s = list.compactMap({ $0.live?.session }).first(where: { $0.id == id }) else { return }
-                friends.openSession = nil
-                joining = s
-            }
+            .onChange(of: friends.friends) { _, list in offerOpenSession(list) }
+            .onAppear { offerOpenSession(friends.friends) }
             .sheet(item: $joining) { s in
                 JoinFriendSheet(session: s, onJoined: { goToWorkout() })
             }
