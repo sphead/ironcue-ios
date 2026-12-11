@@ -481,6 +481,11 @@ struct ProgramDetailSheet: View {
                 Text(tr("YOUR PLAN")).font(Typo.caps).foregroundStyle(Brand.blue)
                 Text(p.name).font(Typo.title).foregroundStyle(Brand.ink)
                 Text(p.line).font(Typo.body).foregroundStyle(Brand.muted)
+                HStack(spacing: 12) {
+                    RadarChart(series: [RadarSeries(values: Radar.program(p.id), color: Brand.blue)], size: 150,
+                               description: tr("Which muscles {0} works", p.name))
+                    Text(tr("Where this program puts the work. Bigger = more sets.")).font(Typo.small).foregroundStyle(Brand.muted)
+                }
                 if let main = BodyMap.mainText(levels) {
                     Text(tr("Works {0}", main.lowercased())).font(Typo.bodyBold).foregroundStyle(Brand.blue)
                 }
