@@ -165,13 +165,18 @@ struct ExercisePage: View {
                     Spacer()
                 }
                 .padding(.horizontal, 12).padding(.top, 8)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text((exercise.muscle.label + " · " + exercise.gear.label + (exercise.timed ? " · " + tr("Logged in seconds") : "")).uppercased())
-                        .font(Typo.caps).foregroundStyle(tabColor(tab))
-                    Text(exercise.name).font(Typo.jakarta(26, .heavy, relativeTo: .title)).foregroundStyle(Brand.ink)
+                HStack(alignment: .center) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text((exercise.muscle.label + " · " + exercise.gear.label + (exercise.timed ? " · " + tr("Logged in seconds") : "")).uppercased())
+                            .font(Typo.caps).foregroundStyle(tabColor(tab))
+                        Text(exercise.name).font(Typo.jakarta(26, .heavy, relativeTo: .title)).foregroundStyle(Brand.ink)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    // What it works, at a glance.
+                    RadarChart(series: [RadarSeries(values: Radar.exercise(muscle: exercise.muscle, pattern: exercise.pattern), color: tabColor(tab))],
+                               size: 84, labels: false, description: tr("Works mostly: {0}", MuscleGroup.of(exercise.muscle).label))
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 18).padding(.bottom, 6)
+                .padding(.leading, 18).padding(.trailing, 12).padding(.bottom, 6)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(Jump.allCases.filter { $0 != .next || next != nil }, id: \.self) { j in

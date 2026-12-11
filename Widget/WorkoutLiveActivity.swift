@@ -72,7 +72,7 @@ private struct ActionRow: View {
         HStack(spacing: 8) {
             if state.canLog {
                 Button(intent: WorkoutActivityIntent(.done)) {
-                    Text(NSLocalizedString("Done", comment: "")).frame(maxWidth: .infinity)
+                    Text(NSLocalizedString("Log set", comment: "")).frame(maxWidth: .infinity)
                 }
                 .tint(blue)
             }

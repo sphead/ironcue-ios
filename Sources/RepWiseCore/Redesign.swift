@@ -49,6 +49,16 @@ public enum BodyMap {
             "busy_week": with(all(1), [.core: 0]),
             "arms_shoulders": with(all(0), [.shoulders: 2, .arms: 2, .armsBack: 2, .chest: 1, .upperBack: 1]),
             "comeback": all(1),
+            "no_equipment": all(1),
+            "machine_start": all(1),
+            "power_base": with(all(1), [.legs: 2, .back: 2, .chest: 2, .shoulders: 2, .calves: 0]),
+            "full_body_plus": full,
+            "five_day_split": full,
+            "upper_body_builder": with(all(1), [.shoulders: 2, .arms: 2, .armsBack: 2, .chest: 2, .upperBack: 2, .back: 2]),
+            "back_posture": with(all(0), [.upperBack: 2, .back: 2, .core: 2, .shoulders: 1]),
+            "runner_strength": with(all(0), [.legs: 2, .glutes: 2, .legsBack: 2, .calves: 2, .core: 2]),
+            "easy_joints": all(1),
+            "athletic_base": full,
         ]
     }()
 
@@ -57,13 +67,13 @@ public enum BodyMap {
 
     public static let goals: [ProgramGoal] = [
         ProgramGoal(id: "glutes", titleEn: "Stronger glutes and legs", programIds: ["glute_focus"]),
-        ProgramGoal(id: "strong", titleEn: "Feel strong all over", programIds: ["strength_foundations", "upper_lower_12"]),
-        ProgramGoal(id: "muscle", titleEn: "Build muscle", programIds: ["push_pull_legs", "upper_lower_12"]),
-        ProgramGoal(id: "arms", titleEn: "Toned arms and shoulders", programIds: ["arms_shoulders"]),
+        ProgramGoal(id: "strong", titleEn: "Feel strong all over", programIds: ["strength_foundations", "upper_lower_12", "power_base", "athletic_base", "back_posture"]),
+        ProgramGoal(id: "muscle", titleEn: "Build muscle", programIds: ["push_pull_legs", "upper_lower_12", "full_body_plus", "five_day_split"]),
+        ProgramGoal(id: "arms", titleEn: "Toned arms and shoulders", programIds: ["arms_shoulders", "upper_body_builder"]),
         ProgramGoal(id: "lean", titleEn: "Lose fat, keep muscle", programIds: ["lean_strong"]),
-        ProgramGoal(id: "home", titleEn: "Train at home", programIds: ["dumbbells_only"]),
-        ProgramGoal(id: "start", titleEn: "Start, or come back", programIds: ["first_steps", "comeback"]),
-        ProgramGoal(id: "busy", titleEn: "Only 2 days a week", programIds: ["busy_week"]),
+        ProgramGoal(id: "home", titleEn: "Train at home", programIds: ["dumbbells_only", "no_equipment"]),
+        ProgramGoal(id: "start", titleEn: "Start, or come back", programIds: ["first_steps", "comeback", "machine_start", "easy_joints"]),
+        ProgramGoal(id: "busy", titleEn: "Only 2 days a week", programIds: ["busy_week", "runner_strength"]),
     ]
 
     /// Show the back first when the back side holds more of the work (glutes, back of the legs).

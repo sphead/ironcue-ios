@@ -106,7 +106,7 @@ enum Notifier {
             let sunday = Calendar.current.nextDate(after: Date(), matching: DateComponents(hour: 19, minute: 0, weekday: 1), matchingPolicy: .nextTime) ?? Date()
             let body = goal.workouts == 0
                 ? tr("No workouts logged this week. A short session on Monday gets you going again.")
-                : tr("{0} of {1} workouts and {2} sets this week. Open Progress to see your muscle balance.", goal.workouts, goal.target, goal.sets)
+                : tr("{0} of {1} workouts and {2} sets this week. Open Progress to see the shape of your week and share it.", goal.workouts, goal.target, goal.sets)
             add("recap", tr("Your week in Ironcue"), body,
                 UNCalendarNotificationTrigger(dateMatching: cal.dateComponents([.year, .month, .day, .hour, .minute], from: sunday), repeats: false))
         }

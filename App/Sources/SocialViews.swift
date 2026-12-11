@@ -109,13 +109,39 @@ struct CommunityTab: View {
     @State private var editProfile = false
     @State private var openUser: String?
     @State private var inbox = false
+    /// Feed · Friends · Boards · Challenges (Friends = the home with requests, crew and challenge tiles).
+    @State private var tab = 0
 
     var body: some View {
         NavigationStack(path: $path) {
             Group {
                 if model.account != nil {
-                    CommunityHome(open: { path.append($0) }, openUser: { openUser = $0 }, editProfile: { editProfile = true }, search: { search = true },
-                                  invite: { invite = true }, goToWorkout: goToWorkout)
+                    VStack(spacing: 0) {
+                        HStack(spacing: 0) {
+                            ForEach(Array([tr("Feed"), tr("Friends"), tr("Boards"), tr("Challenges")].enumerated()), id: \.offset) { i, t in
+                                Button { tab = i } label: {
+                                    VStack(spacing: 6) {
+                                        Text(t).font(tab == i ? Typo.label.weight(.heavy) : Typo.label).foregroundStyle(tab == i ? Brand.ink : Brand.muted)
+                                            .lineLimit(1).minimumScaleFactor(0.8)
+                                        Rectangle().fill(tab == i ? Brand.blue : Color.clear).frame(height: 3)
+                                    }
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityAddTraits(tab == i ? .isSelected : [])
+                            }
+                        }
+                        .padding(.horizontal, 12)
+                        switch tab {
+                        case 0: FeedSection(openUser: { openUser = $0 }, setUp: { editProfile = true }, openSearch: { search = true }, goToWorkout: goToWorkout)
+                        case 2: BoardsSection(openUser: { openUser = $0 }, openSettings: { editProfile = true })
+                        case 3: ChallengesSection()
+                        default: CommunityHome(open: { s in
+                                    switch s { case .feed: tab = 0; case .boards: tab = 2; case .challenges: tab = 3; case .crew: path.append(s) }
+                                 }, openUser: { openUser = $0 }, editProfile: { editProfile = true }, search: { search = true },
+                                 invite: { invite = true }, goToWorkout: goToWorkout)
+                        }
+                    }
                 } else {
                     SignedOutCard()
                 }
@@ -498,6 +524,7 @@ struct StoryPostRow: View {
     var pinned = false
     @State private var reporting = false
     @State private var confirmBlock = false
+    @State private var showComments = false
 
     var body: some View {
         let w = post.workout
@@ -524,6 +551,7 @@ struct StoryPostRow: View {
                         Button(tr("Delete post"), role: .destructive) { Task { _ = await SocialAPI.deletePost(post.id); onChanged() } }
                     } else {
                         Button(tr("Report")) { reporting = true }
+                        Button(tr("Mute @{0}", post.username)) { Task { _ = await SocialAPI.mute(post.username, true); onChanged() } }
                         Button(tr("Block @{0}", post.username), role: .destructive) { confirmBlock = true }
                     }
                 } label: {
@@ -555,11 +583,16 @@ struct StoryPostRow: View {
                 Text(muscles.map { "\(muscleLabel($0.key)) \($0.sets)" }.joined(separator: " · ") + " " + tr("sets"))
                     .font(Typo.small).foregroundStyle(Brand.muted)
             }
-            Text(tr("{0} min · {1} sets", w.minutes, w.sets)).font(Typo.small).foregroundStyle(Brand.muted)
-            ForEach(Array(w.records.prefix(3).enumerated()), id: \.offset) { _, r in
-                Text("★ \(r)").font(Typo.small.weight(.semibold)).foregroundStyle(Brand.blue)
+            Text(tr("{0} min · {1} sets", w.minutes, w.sets) + (post.extras.live ? "" : " · " + tr("Added later"))
+                 + (post.extras.watch ? " · ✓ " + tr("Tracked with watch") : ""))
+                .font(Typo.small).foregroundStyle(Brand.muted)
+            PostRadarAndLifts(post: post)
+            if !w.records.isEmpty {
+                FlowTags(items: Array(w.records.prefix(3)))
             }
+            PostBadgesRow(keys: post.extras.badges)
             }
+            if !preview && post.kind == "workout" { ReactionRow(post: post, onComments: { showComments = true }) }
             if !preview { HStack(spacing: 4) {
                 Button(action: onLike) {
                     Image(systemName: post.liked ? "heart.fill" : "heart").foregroundStyle(post.liked ? Brand.down : Brand.muted)
@@ -580,6 +613,7 @@ struct StoryPostRow: View {
         .sheet(isPresented: $reporting) {
             ReportSheet { reason in Task { _ = await SocialAPI.report(postId: post.id, username: nil, reason: reason) } }
         }
+        .sheet(isPresented: $showComments, onDismiss: onChanged) { CommentsSheet(post: post) }
         .alert(tr("Block @{0}?", post.username), isPresented: $confirmBlock) {
             Button(tr("Block"), role: .destructive) {
                 Task { _ = await SocialAPI.block(post.username, true); await model.loadSocial(); onChanged() }
@@ -587,6 +621,204 @@ struct StoryPostRow: View {
             Button(tr("Cancel"), role: .cancel) {}
         } message: {
             Text(tr("You won't see each other's posts or profiles, and any follows between you are removed. You can unblock in your profile."))
+        }
+    }
+}
+
+/// One-tap 🔥 for a friend's record (from the inbox).
+struct KudosButton: View {
+    let postId: String
+    @State private var sent = false
+    var body: some View {
+        Button(sent ? "🔥 ✓" : "🔥 " + tr("Kudos")) {
+            sent = true
+            Task { _ = await SocialAPI.react(postId, "fire", true) }
+        }
+        .buttonStyle(.bordered).disabled(sent)
+    }
+}
+
+private let goldInk = Color(red: 0.96, green: 0.72, blue: 0.24)
+private let goldFill = Color(red: 0.16, green: 0.14, blue: 0.07)
+
+/// Records as gold tags (kept apart from badges so the two never look alike).
+struct FlowTags: View {
+    let items: [String]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(items.enumerated()), id: \.offset) { _, r in
+                Text("★ " + r).font(Typo.small.weight(.bold)).foregroundStyle(goldInk).lineLimit(1)
+                    .padding(.horizontal, 9).padding(.vertical, 4)
+                    .background(goldFill, in: RoundedRectangle(cornerRadius: 8))
+            }
+        }
+    }
+}
+
+/// Muscle spider chart beside the top 3 lifts.
+struct PostRadarAndLifts: View {
+    let post: SocialAPI.Post
+    var body: some View {
+        let by = Dictionary(post.extras.muscles.map { ($0.key, $0.sets) }, uniquingKeysWith: +)
+        let g: ([String]) -> Int = { $0.reduce(0) { $0 + (by[$1] ?? 0) } }
+        let raw = [g(["chest"]), g(["back"]), g(["shoulders"]), g(["biceps", "triceps", "arms"]), g(["quads", "hamstrings", "glutes", "calves", "legs"]), g(["core"])]
+        let top = max(raw.max() ?? 0, 1)
+        let values = raw.map { min(max(Double($0) / Double(top), 0.06), 1) }
+        let lifts = post.workout.exercises.filter { !$0.best.isEmpty }.prefix(3)
+        if !post.extras.muscles.isEmpty || !lifts.isEmpty {
+            HStack(spacing: 12) {
+                if !post.extras.muscles.isEmpty {
+                    RadarChart(series: [RadarSeries(values: values, color: Brand.blue)], size: 112,
+                               description: post.extras.muscles.map { "\($0.key) \($0.sets)" }.joined(separator: ", "))
+                }
+                if !lifts.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(tr("TOP LIFTS")).font(Typo.caps).foregroundStyle(Brand.muted)
+                        ForEach(Array(lifts.enumerated()), id: \.offset) { _, e in
+                            HStack {
+                                Text(tr(e.name)).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
+                                Spacer(minLength: 4)
+                                Text(e.best).font(Typo.small.weight(.bold)).lineLimit(1)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Badges earned in that workout: at most 2 figures and a "+N" chip; tap one for its card.
+struct PostBadgesRow: View {
+    let keys: [String]
+    @State private var open: BadgeDef?
+    @State private var all = false
+    var body: some View {
+        let defs = keys.compactMap(PostBadges.fromKey)
+        if !defs.isEmpty {
+            HStack(spacing: 12) {
+                ForEach(defs.prefix(2), id: \.self) { d in
+                    Button { open = d } label: {
+                        HStack(spacing: 8) {
+                            HexMedal(text: d.medal(), tier: d.tier, size: 34)
+                            Text(d.title()).font(Typo.small.weight(.bold)).foregroundStyle(Brand.ink).lineLimit(2).frame(maxWidth: 96, alignment: .leading)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(tr("{0} badge", d.title()))
+                }
+                if defs.count > 2 {
+                    Button("+\(defs.count - 2)") { all = true }.font(Typo.label.weight(.heavy)).buttonStyle(.bordered)
+                }
+            }
+            .alert(open?.title() ?? "", isPresented: Binding(get: { open != nil }, set: { if !$0 { open = nil } })) {
+                Button(tr("Close"), role: .cancel) { open = nil }
+            } message: { Text(open?.description() ?? "") }
+            .alert(tr("Badges from this workout"), isPresented: $all) {
+                Button(tr("Close"), role: .cancel) {}
+            } message: { Text(defs.map { $0.title() }.joined(separator: "\n")) }
+        }
+    }
+}
+
+/// 💪 🔥 👏 (not on your own post) and the comments button.
+struct ReactionRow: View {
+    let post: SocialAPI.Post
+    var onComments: () -> Void
+    @State private var mine: Set<String> = []
+    @State private var counts: [String: Int] = [:]
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(SocialAPI.reactionKinds, id: \.0) { k, emoji in
+                let on = mine.contains(k)
+                Button {
+                    guard !post.mine else { return }
+                    if on { mine.remove(k) } else { mine.insert(k) }
+                    counts[k] = max((counts[k] ?? 0) + (on ? -1 : 1), 0)
+                    Task { _ = await SocialAPI.react(post.id, k, !on) }
+                } label: {
+                    Text("\(emoji) \(counts[k] ?? 0)").font(Typo.label.weight(.bold))
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(on ? Brand.blueSoft : Color.clear, in: Capsule())
+                        .overlay(Capsule().stroke(on ? Brand.blueBorder : Brand.line))
+                }
+                .buttonStyle(.plain)
+                .disabled(post.mine)
+                .accessibilityLabel(tr("{0} reactions: {1}", emoji, counts[k] ?? 0))
+            }
+            Spacer()
+            if post.canComment || post.comments > 0 {
+                Button(post.comments > 0 ? tr("{0} comments", post.comments) : tr("Comment"), action: onComments).font(Typo.label)
+            }
+        }
+        .onAppear { mine = post.myReactions; counts = post.reactions }
+    }
+}
+
+/// Comments: read, write (if the post allows you), delete your own or any on your post, report, and the owner's setting.
+struct CommentsSheet: View {
+    let post: SocialAPI.Post
+    @Environment(\.dismiss) private var dismiss
+    @State private var list: [SocialAPI.Comment] = []
+    @State private var text = ""
+    @State private var error: String?
+    @State private var mode = "followers"
+    @State private var reporting: SocialAPI.Comment?
+    @State private var reload = 0
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if post.mine {
+                    Section(tr("Who can comment")) {
+                        Picker(tr("Who can comment"), selection: $mode) {
+                            Text(tr("Everyone")).tag("everyone"); Text(tr("Followers")).tag("followers")
+                            Text(tr("Close friends")).tag("close"); Text(tr("Off")).tag("off")
+                        }
+                        .pickerStyle(.segmented)
+                        .onChange(of: mode) { _, m in Task { _ = await SocialAPI.setPostComments(post.id, m) } }
+                    }
+                }
+                Section {
+                    if list.isEmpty { Text(tr("No comments yet.")).foregroundStyle(Brand.muted) }
+                    ForEach(list) { c in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(c.displayName).font(Typo.label.weight(.bold))
+                            Text(c.text).font(Typo.body)
+                        }
+                        .swipeActions {
+                            if c.canDelete {
+                                Button(tr("Delete"), role: .destructive) { Task { _ = await SocialAPI.deleteComment(c.id); reload += 1 } }
+                            } else {
+                                Button(tr("Report")) { reporting = c }
+                            }
+                        }
+                    }
+                }
+                if post.canComment && mode != "off" {
+                    Section {
+                        TextField(tr("Add a comment"), text: $text, axis: .vertical)
+                            .lineLimit(1...4)
+                            .onChange(of: text) { _, t in if t.count > 300 { text = String(t.prefix(300)) } }
+                        if let error { Text(error).font(Typo.small).foregroundStyle(Brand.down) }
+                        Button(tr("Post comment")) {
+                            error = nil
+                            let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                            Task {
+                                if case .ok = await SocialAPI.addComment(post.id, t) { text = ""; reload += 1 } else { error = tr("Couldn't post that comment.") }
+                            }
+                        }
+                        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                } else if !post.mine {
+                    Text(tr("Comments are limited on this post.")).font(Typo.small).foregroundStyle(Brand.muted)
+                }
+            }
+            .navigationTitle(tr("Comments"))
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Close")) { dismiss() } } }
+            .task(id: reload) { if case .ok(let l) = await SocialAPI.comments(post.id) { list = l } }
+            .onAppear { mode = post.commentsMode ?? "followers" }
+            .sheet(item: $reporting) { c in ReportSheet { reason in Task { _ = await SocialAPI.reportComment(c.id, reason: reason) } } }
         }
     }
 }
@@ -1227,6 +1459,22 @@ struct UserPageView: View {
                         }
                     }
                     .padding(.vertical, 4)
+                    if !p.topLifts.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(tr("TOP LIFTS")).font(Typo.caps).foregroundStyle(Brand.muted)
+                            HStack(spacing: 8) {
+                                ForEach(p.topLifts, id: \.self) { l in
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(tr(l.name).uppercased()).font(Typo.caps).foregroundStyle(Color(red: 0.96, green: 0.72, blue: 0.24)).lineLimit(1)
+                                        Text(Units.w(l.kg)).font(Typo.number(20)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
+                                        Text("× \(l.reps)").font(Typo.small).foregroundStyle(Brand.muted)
+                                    }
+                                    .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(Color(red: 0.16, green: 0.14, blue: 0.07), in: RoundedRectangle(cornerRadius: 14))
+                                }
+                            }
+                        }
+                    }
                     if let pinnedPost = p.pinned {
                         StoryPostRow(post: pinnedPost, onUser: {}, onChanged: { reload += 1 }, onCopy: { copying = pinnedPost }, onLike: {
                             Task { _ = await SocialAPI.like(pinnedPost.id, !pinnedPost.liked); reload += 1 }
@@ -1287,7 +1535,7 @@ struct ReportSheet: View {
 
     private let reasons: [(String, String)] = [
         ("spam", tr("Spam or advertising")), ("offensive", tr("Offensive or hateful")), ("harassment", tr("Harassment or bullying")),
-        ("unsafe", tr("Dangerous advice or content")), ("other", tr("Something else")),
+        ("unsafe", tr("Dangerous advice or content")), ("fake", tr("Looks fake (impossible numbers)")), ("other", tr("Something else")),
     ]
 
     var body: some View {
@@ -1344,8 +1592,13 @@ struct PostComposer: View {
         if !showExercises { s["exercises"] = [Any]() }
         if !showRecords { s["records"] = [Any]() }
         if !showMuscles { s["muscles"] = [Any]() }
+        if !showBadges { s["badges"] = [Any]() }
         return s
     }
+    @State private var showBadges = true
+    @State private var audience = "everyone"
+    @State private var commentsMode = "followers"
+    private var badgeCount: Int { ((summary["badges"] as? [Any]) ?? []).count }
 
     var body: some View {
         NavigationStack {
@@ -1394,9 +1647,23 @@ struct PostComposer: View {
                             Text(tr("Show on the post")).font(Typo.bodyBold)
                             Toggle(tr("Exercises and best sets"), isOn: $showExercises)
                             if hasRecords { Toggle(tr("Records"), isOn: $showRecords) }
-                            if hasMuscles { Toggle(tr("Muscle bar"), isOn: $showMuscles) }
+                            if hasMuscles { Toggle(tr("Muscle chart"), isOn: $showMuscles) }
+                            if badgeCount > 0 { Toggle(tr("Badges ({0} earned in this workout)", badgeCount), isOn: $showBadges) }
                         }
-                        Label(tr("Public · anyone on Ironcue can see this. No body or health data."), systemImage: "globe")
+                        Text(tr("Who can see this")).font(Typo.label).foregroundStyle(Brand.muted)
+                        Picker(tr("Who can see this"), selection: $audience) {
+                            Text(tr("Everyone")).tag("everyone"); Text(tr("Followers")).tag("followers"); Text(tr("Close friends")).tag("close")
+                        }
+                        .pickerStyle(.segmented)
+                        Text(tr("Who can comment")).font(Typo.label).foregroundStyle(Brand.muted)
+                        Picker(tr("Who can comment"), selection: $commentsMode) {
+                            Text(tr("Everyone")).tag("everyone"); Text(tr("Followers")).tag("followers")
+                            Text(tr("Close friends")).tag("close"); Text(tr("Off")).tag("off")
+                        }
+                        .pickerStyle(.segmented)
+                        Label(audience == "followers" ? tr("Only your followers see this. No body or health data.")
+                              : audience == "close" ? tr("Only your close friends see this. No body or health data.")
+                              : tr("Public · anyone on Ironcue can see this. No body or health data."), systemImage: "globe")
                             .font(Typo.small).foregroundStyle(Brand.muted)
                         if let error { Text(error).font(Typo.small).foregroundStyle(Brand.down) }
                     }
@@ -1410,7 +1677,7 @@ struct PostComposer: View {
                         Button {
                             busy = true; error = nil
                             Task {
-                                let r = await SocialAPI.createPost(shown, caption: caption.trimmingCharacters(in: .whitespacesAndNewlines))
+                                let r = await SocialAPI.createPost(shown, caption: caption.trimmingCharacters(in: .whitespacesAndNewlines), audience: audience, comments: commentsMode)
                                 busy = false
                                 switch r {
                                 case .ok(let id): postedId = id
@@ -1481,6 +1748,7 @@ struct ActivityInboxView: View {
                                 Text(Date(timeIntervalSince1970: Double(i.at) / 1000).formatted(date: .abbreviated, time: .shortened))
                                     .font(Typo.small).foregroundStyle(Brand.muted)
                             }
+                            if i.kind == "record", let pid = i.postId { KudosButton(postId: pid) }
                         }
                         .frame(minHeight: 44)
                     }
@@ -1502,7 +1770,8 @@ struct ActivityInboxView: View {
         switch kind {
         case "follow": return "person.badge.plus"
         case "likes": return "heart.fill"
-        case "badge": return "trophy.fill"
+        case "badge", "record": return "trophy.fill"
+        case "comment": return "text.bubble.fill"
         default: return "dumbbell.fill"
         }
     }

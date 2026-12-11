@@ -117,6 +117,7 @@ struct MuscleBalanceCard: View {
                     Text(h).font(Typo.small).foregroundStyle(b.lagging != nil ? Brand.blueInk : Brand.muted)
                 }
             }
+            WeekRadar()
         }
     }
 }

@@ -30,7 +30,14 @@ enum SocialAPI {
         var text: String? = nil, tip: Int? = nil
         /// Posted by the official Ironcue account.
         var official = false
+        /// strong / fire / clap counts, and the ones you gave.
+        var reactions: [String: Int] = [:], myReactions: Set<String> = []
+        var comments = 0, canComment = false
+        /// Only on your own posts: who sees it and who can comment.
+        var audience: String? = nil, commentsMode: String? = nil
     }
+    struct Comment: Hashable, Identifiable { let id: String, username: String, displayName: String, text: String, at: Int64, mine: Bool, canDelete: Bool }
+    static let reactionKinds: [(String, String)] = [("strong", "💪"), ("fire", "🔥"), ("clap", "👏")]
     struct UserPage: Hashable {
         let username: String, displayName: String, mine: Bool, followers: Int, following: Int, isFollowing: Bool
         let posts: [Post]
@@ -38,9 +45,16 @@ enum SocialAPI {
         var official = false
         var pinned: Post? = nil
         var founder: Int? = nil
+        /// Their top 3 lifts, when they chose to show them.
+        var topLifts: [TopLift] = []
     }
+    struct TopLift: Hashable { let name: String, kg: Double, reps: Int, at: Int64 }
     /// Extra post data for the story line (kept beside the shared FeedItem).
-    struct PostExtras: Hashable { let changePct: Int?; let muscles: [MuscleSets]; let reps: [Int] }
+    struct PostExtras: Hashable {
+        let changePct: Int?; let muscles: [MuscleSets]; let reps: [Int]
+        /// Badge keys earned in that workout ("streak_4"); false = added later; tracked with a watch.
+        var badges: [String] = [], live = true, watch = false
+    }
     struct MuscleSets: Hashable { let key: String; let sets: Int }
     struct Person: Hashable, Identifiable {
         var id: String { username }
@@ -98,6 +112,12 @@ enum SocialAPI {
             ((o["profile"] as? [String: Any]).flatMap(profile), o["blocked"] as? [String] ?? [])
         }
     }
+    /// Shows your top 3 lifts on your public profile, or hides them (nil).
+    static func setTopLifts(_ lifts: [TopLift]?) async -> Outcome<Bool> {
+        let list: Any = lifts.map { l in l.prefix(3).map { ["name": String($0.name.prefix(40)), "kg": $0.kg, "reps": $0.reps, "at": $0.at] as [String: Any] } } ?? NSNull()
+        return await call("PUT", "/v1/social/top-lifts", ["lifts": list]) { _ in true }
+    }
+
     static func setProfile(_ p: Profile) async -> Outcome<Profile> {
         await call("PUT", "/v1/social/profile", ["username": p.username, "displayName": p.displayName, "public": p.isPublic,
                                                  "discoverable": p.discoverable, "onBoards": p.onBoards, "showProgram": p.showProgram, "gym": p.gym ?? "",
@@ -106,8 +126,42 @@ enum SocialAPI {
         }
     }
     static func deleteProfile() async -> Outcome<Void> { await call("DELETE", "/v1/social/profile", nil) { _ in () } }
-    static func createPost(_ summary: [String: Any], caption: String) async -> Outcome<String> {
-        await call("POST", "/v1/social/posts", ["summary": summary, "caption": caption]) { $0["id"] as? String }
+    static func createPost(_ summary: [String: Any], caption: String, audience: String = "everyone", comments: String = "followers") async -> Outcome<String> {
+        await call("POST", "/v1/social/posts", ["summary": summary, "caption": caption, "audience": audience, "comments": comments]) { $0["id"] as? String }
+    }
+    static func react(_ postId: String, _ emoji: String, _ on: Bool) async -> Outcome<Void> {
+        guard validPostId(postId), reactionKinds.contains(where: { $0.0 == emoji }) else { return .failed(message("", code: 400), code: 400) }
+        return await call(on ? "PUT" : "DELETE", "/v1/social/posts/\(postId)/reactions/\(emoji)", nil) { _ in () }
+    }
+    static func comments(_ postId: String) async -> Outcome<[Comment]> {
+        guard validPostId(postId) else { return .failed(message("", code: 404), code: 404) }
+        return await call("GET", "/v1/social/posts/\(postId)/comments", nil) { o in
+            (o["comments"] as? [[String: Any]])?.prefix(200).compactMap { c in
+                guard let id = c["id"] as? String else { return nil }
+                return Comment(id: id, username: c["username"] as? String ?? "", displayName: c["displayName"] as? String ?? "",
+                               text: String((c["text"] as? String ?? "").prefix(300)), at: (c["at"] as? NSNumber)?.int64Value ?? 0,
+                               mine: c["mine"] as? Bool ?? false, canDelete: c["canDelete"] as? Bool ?? false)
+            }
+        }
+    }
+    static func addComment(_ postId: String, _ text: String) async -> Outcome<String> {
+        guard validPostId(postId) else { return .failed(message("", code: 404), code: 404) }
+        return await call("POST", "/v1/social/posts/\(postId)/comments", ["text": String(text.prefix(300))]) { $0["id"] as? String }
+    }
+    static func deleteComment(_ id: String) async -> Outcome<Void> {
+        guard validPostId(id) else { return .failed(message("", code: 404), code: 404) }
+        return await call("DELETE", "/v1/social/comments/\(id)", nil) { _ in () }
+    }
+    static func setPostComments(_ postId: String, _ mode: String) async -> Outcome<Void> {
+        guard validPostId(postId) else { return .failed(message("", code: 404), code: 404) }
+        return await call("PUT", "/v1/social/posts/\(postId)/settings", ["comments": mode]) { _ in () }
+    }
+    static func mute(_ username: String, _ on: Bool) async -> Outcome<Void> {
+        guard validUsername(username) else { return .failed(message("", code: 400), code: 400) }
+        return await call("POST", on ? "/v1/social/mute" : "/v1/social/unmute", ["username": username]) { _ in () }
+    }
+    static func reportComment(_ id: String, reason: String) async -> Outcome<Void> {
+        await call("POST", "/v1/social/report", ["reason": reason, "commentId": id]) { _ in () }
     }
     static func deletePost(_ id: String) async -> Outcome<Void> {
         guard validPostId(id) else { return .failed(message("", code: 400), code: 400) }
@@ -132,6 +186,11 @@ enum SocialAPI {
             page.official = o["official"] as? Bool ?? false
             page.founder = founderNumber(o["founder"])
             page.pinned = (o["pinned"] as? [String: Any]).flatMap(post)
+            page.topLifts = (o["topLifts"] as? [[String: Any]] ?? []).prefix(3).compactMap { t in
+                guard let n = t["name"] as? String, let kg = (t["kg"] as? NSNumber)?.doubleValue, (0...450).contains(kg),
+                      let reps = t["reps"] as? Int, (1...100).contains(reps) else { return nil }
+                return TopLift(name: String(n.prefix(40)), kg: kg, reps: reps, at: (t["at"] as? NSNumber)?.int64Value ?? 0)
+            }
             return page
         }
     }
@@ -212,7 +271,7 @@ enum SocialAPI {
     static func activity(since: Int64? = nil) async -> Outcome<[ActivityItem]> {
         await call("GET", "/v1/social/activity" + (since.map { "?since=\($0)" } ?? ""), nil) { o in
             (o["items"] as? [[String: Any]])?.compactMap { i in
-                guard let kind = i["kind"] as? String, ["follow", "likes", "badge", "post"].contains(kind) else { return nil }
+                guard let kind = i["kind"] as? String, ["follow", "likes", "badge", "post", "record", "comment"].contains(kind) else { return nil }
                 return ActivityItem(kind: kind, at: (i["at"] as? NSNumber)?.int64Value ?? 0, username: i["username"] as? String,
                                     displayName: i["displayName"] as? String, postId: i["postId"] as? String, title: i["title"] as? String,
                                     count: int(i["count"]), names: i["names"] as? [String] ?? [], challengeId: i["challengeId"] as? String)
@@ -372,11 +431,19 @@ enum SocialAPI {
         return Post(id: id, username: o["username"] as? String ?? "", displayName: o["displayName"] as? String ?? "",
                     mine: o["mine"] as? Bool ?? false, caption: o["caption"] as? String ?? "",
                     createdAt: (o["createdAt"] as? NSNumber)?.int64Value ?? 0, likes: int(o["likes"]), liked: o["liked"] as? Bool ?? false,
-                    workout: item, extras: PostExtras(changePct: w["changePct"] as? Int, muscles: muscles, reps: reps),
+                    workout: item, extras: PostExtras(changePct: w["changePct"] as? Int, muscles: muscles, reps: reps,
+                                                      badges: (w["badges"] as? [[String: Any]] ?? []).compactMap { b in
+                                                          (b["key"] as? String).flatMap { $0.range(of: "^[a-z0-9_]{2,40}$", options: .regularExpression) != nil ? $0 : nil }
+                                                      }.prefix(5).map { $0 },
+                                                      live: w["live"] as? Bool ?? true, watch: w["watch"] as? Bool ?? false),
                     copyable: o["copyable"] as? Bool ?? false,
                     kind: postKind(o["kind"]),
                     text: (o["text"] as? String).map { String($0.prefix(600)) }, tip: (o["tip"] as? NSNumber)?.intValue,
-                    official: o["official"] as? Bool ?? false)
+                    official: o["official"] as? Bool ?? false,
+                    reactions: Dictionary(uniqueKeysWithValues: reactionKinds.map { k, _ in (k, max(int((o["reactions"] as? [String: Any])?[k]), 0)) }),
+                    myReactions: Set((o["myReactions"] as? [String] ?? []).filter { k in reactionKinds.contains { $0.0 == k } }),
+                    comments: max(int(o["comments"]), 0), canComment: o["canComment"] as? Bool ?? false,
+                    audience: o["audience"] as? String, commentsMode: o["commentsMode"] as? String)
     }
 
     private static let session: URLSession = {
