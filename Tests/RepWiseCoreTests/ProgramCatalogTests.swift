@@ -30,10 +30,11 @@ final class ProgramCatalogTests: EngineTestCase {
         }
     }
 
-    func testTenProgramsThreeFree() {
-        XCTAssertEqual(ProgramCatalog.all.count, 10)
-        XCTAssertEqual(Set(ProgramCatalog.all.filter(\.free).map(\.id)), ["first_steps", "busy_week", "push_pull_legs"])
-        XCTAssertEqual(Set(ProgramCatalog.all.map(\.art)).count, 10)
+    func testTwentyProgramsFiveFree() {
+        XCTAssertEqual(ProgramCatalog.all.count, 20)
+        XCTAssertEqual(Set(ProgramCatalog.all.map(\.id)).count, 20)
+        XCTAssertEqual(Set(ProgramCatalog.all.filter(\.free).map(\.id)), ["first_steps", "busy_week", "push_pull_legs", "no_equipment", "machine_start"])
+        XCTAssertEqual(Set(ProgramCatalog.all.map(\.art)), Set(ProgramArt.allCases))
         XCTAssertFalse(ProgramCatalog.canUse(ul, pro: false))
         XCTAssertTrue(ProgramCatalog.canUse(ppl, pro: false))
     }
@@ -116,5 +117,23 @@ final class ProgramCatalogTests: EngineTestCase {
                                                options: SessionOptions(programDay: ProgramCatalog.dayPlan(ppl, a, experience: .intermediate)), now: now)
         XCTAssertLessThan(light.items[0].sets.count, normal.items[0].sets.count)
         XCTAssertLessThan(light.items[0].sets[0].weightKg!, normal.items[0].sets[0].weightKg!)
+    }
+
+    func testNewProgramsAreValid() {
+        let ids = ["no_equipment", "machine_start", "power_base", "full_body_plus", "five_day_split",
+                   "upper_body_builder", "back_posture", "runner_strength", "easy_joints", "athletic_base"]
+        for id in ids {
+            let p = ProgramCatalog.byId(id)!
+            XCTAssertTrue(!p.days.isEmpty && p.days.allSatisfy { (4...6).contains($0.slots.count) }, id)
+            for s in p.days.flatMap(\.slots) {
+                XCTAssertTrue((2...5).contains(s.sets), id); XCTAssertTrue(s.repMin >= 2 && s.repMax >= s.repMin, id)
+                for n in s.names { XCTAssertFalse(ExerciseCatalog.isTimed(n), "\(id) \(n)") }
+            }
+            XCTAssertTrue(BodyMap.goals.contains { $0.programIds.contains(id) }, id)
+            XCTAssertFalse(p.line.isEmpty)
+        }
+        for s in ProgramCatalog.byId("easy_joints")!.days.flatMap(\.slots) { XCTAssertGreaterThanOrEqual(s.rir, 3) }
+        let bw = QuizAnswers(goal: .general, daysPerWeek: 3, equipment: .bodyweight, experience: .beginner)
+        XCTAssertEqual(ProgramCatalog.recommend(bw).best.program.id, "no_equipment")
     }
 }

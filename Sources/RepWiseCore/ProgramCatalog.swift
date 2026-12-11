@@ -113,6 +113,13 @@ public struct TrainingProgram: Equatable, Sendable, Identifiable {
         case "glute_focus": return tr("glutes and legs")
         case "dumbbells_only": return tr("dumbbells only")
         case "arms_shoulders": return tr("upper body focus")
+        case "no_equipment": return tr("no equipment")
+        case "machine_start": return tr("machines")
+        case "power_base": return tr("main lifts")
+        case "five_day_split": return tr("one muscle group a day")
+        case "upper_body_builder": return tr("upper body focus")
+        case "back_posture": return tr("back and core")
+        case "runner_strength": return tr("legs and core")
         default: return tr("full body")
         }
     }
@@ -521,6 +528,306 @@ public enum ProgramCatalog {
             .comeback,
             phases: [ProgramPhase(1, "Easing in"), ProgramPhase(3, "Building back", setsDelta: 1)]
         ),
+        TrainingProgram(
+            "no_equipment", "No Equipment",
+            "Three full-body workouts with only your body weight. Add reps first, then harder versions as you get stronger.",
+            "Train anywhere, no equipment", .all, [3], 8, free: true, .bodyweight,
+            [
+                ProgramDay("Full body A", .fullBody, [
+                    p(3, 8, 15, "Bodyweight Squat", "Split Squat"),
+                    p(3, 6, 12, "Push-Up", "Knee Push Ups", "Incline Push-Up"),
+                    s(3, 6, 12, "Inverted Row", "Pull-Up"),
+                    s(3, 10, 15, "Glute Bridge", "Single Leg Glute Bridge"),
+                    s(3, 8, 12, "Dead Bug"),
+                ]),
+                ProgramDay("Full body B", .fullBody, [
+                    p(3, 8, 12, "Reverse Lunge", "Split Squat"),
+                    p(3, 6, 10, "Pike Push-Up", "Push-Up"),
+                    s(3, 6, 12, "Chin-Up", "Inverted Row"),
+                    s(3, 10, 15, "Single Leg Glute Bridge", "Glute Bridge"),
+                    s(3, 10, 15, "Superman", "Bird-Dog"),
+                ]),
+                ProgramDay("Full body C", .fullBody, [
+                    p(3, 10, 15, "Step Ups", "Walking Lunge"),
+                    p(3, 6, 12, "Diamond Push-Up", "Push-Up"),
+                    s(3, 6, 12, "Inverted Row", "Pull-Up"),
+                    s(3, 12, 20, "Single Leg Calf Raise"),
+                    s(3, 10, 15, "Lying Leg Raise", "Reverse Crunches"),
+                ]),
+            ],
+            .dumbbells,
+            phases: [ProgramPhase(1, "Build the habit"), ProgramPhase(5, "More sets", setsDelta: 1)]
+        ),
+        TrainingProgram(
+            "machine_start", "Machine Start",
+            "Your first weeks in the gym on machines only: easy to set up, simple to learn, and you can focus on the effort.",
+            "Start in the gym with machines", .beginner, [3], 8, free: true, .fullGym,
+            [
+                ProgramDay("Machines A", .fullBody, [
+                    p(3, 10, 12, "Leg Press"),
+                    p(3, 10, 12, "Machine Chest Press"),
+                    s(3, 10, 12, "Lat Pulldown"),
+                    s(2, 12, 15, "Seated Leg Curl", "Lying Leg Curl"),
+                    s(2, 12, 15, "Machine Shoulder Press"),
+                ]),
+                ProgramDay("Machines B", .fullBody, [
+                    p(3, 10, 12, "Hack Squat", "Leg Press"),
+                    p(3, 10, 12, "Chest-Supported Machine Row", "Seated Cable Row"),
+                    s(3, 10, 12, "Pec Deck", "Machine Chest Fly"),
+                    s(2, 12, 15, "Leg Extension"),
+                    s(2, 12, 15, "Machine Seated Crunch", "Cable Crunch"),
+                ]),
+            ],
+            .firstSteps
+        ),
+        TrainingProgram(
+            "power_base", "Power Base",
+            "Four days built around the squat, bench press, deadlift and overhead press. Volume first, then heavier sets.",
+            "Bigger numbers on the main lifts", .intermediate, [4], 12, free: false, .fullGym,
+            [
+                ProgramDay("Squat day", .lower, [
+                    p(5, 3, 5, "Back Squat"),
+                    s(3, 6, 8, "Pause Squat", "Front Squat"),
+                    s(3, 8, 10, "Romanian Deadlift"),
+                    s(3, 10, 15, "Hanging Leg Raise", "Cable Crunch"),
+                ]),
+                ProgramDay("Bench day", .upper, [
+                    p(5, 3, 5, "Barbell Bench Press"),
+                    s(3, 6, 8, "Close-Grip Bench Press"),
+                    s(4, 6, 10, "Barbell Row"),
+                    s(3, 12, 15, "Face Pull", rir: 1),
+                ]),
+                ProgramDay("Deadlift day", .lower, [
+                    p(5, 2, 4, "Barbell Deadlift"),
+                    s(3, 6, 8, "Front Squat", "Back Squat"),
+                    s(3, 8, 12, "Lying Leg Curl", "Seated Leg Curl"),
+                    s(3, 10, 15, "Back Extension"),
+                ]),
+                ProgramDay("Press day", .upper, [
+                    p(5, 3, 5, "Overhead Press"),
+                    s(3, 6, 10, "Incline Barbell Bench Press", "Incline Dumbbell Press"),
+                    s(4, 5, 8, "Pull-Up", "Lat Pulldown"),
+                    s(3, 10, 12, "Barbell Curl", rir: 1),
+                ]),
+            ],
+            .strength,
+            deloadWeeks: [4, 8],
+            phases: [ProgramPhase(1, "Volume", repShift: 2), ProgramPhase(5, "Strength"), ProgramPhase(9, "Heavy", repShift: -1)]
+        ),
+        TrainingProgram(
+            "full_body_plus", "Full Body Plus",
+            "Three full-body days, each with a different main lift. Every muscle trained three times a week.",
+            "Build muscle and strength together", .intermediate, [3], 10, free: false, .fullGym,
+            [
+                ProgramDay("Day 1", .fullBody, [
+                    p(4, 5, 8, "Back Squat"),
+                    p(3, 6, 10, "Barbell Bench Press"),
+                    s(3, 8, 12, "Seated Cable Row"),
+                    s(3, 10, 12, "Lying Leg Curl"),
+                    s(2, 12, 15, "Dumbbell Lateral Raise", rir: 1),
+                ]),
+                ProgramDay("Day 2", .fullBody, [
+                    p(4, 5, 8, "Romanian Deadlift"),
+                    p(3, 6, 10, "Overhead Press"),
+                    s(3, 6, 10, "Pull-Up", "Lat Pulldown"),
+                    s(3, 10, 12, "Leg Press"),
+                    s(2, 10, 15, "Cable Pushdown", rir: 1),
+                ]),
+                ProgramDay("Day 3", .fullBody, [
+                    p(3, 8, 10, "Leg Press", "Front Squat"),
+                    p(3, 8, 12, "Incline Dumbbell Press"),
+                    s(3, 8, 12, "One-Arm Dumbbell Row"),
+                    s(3, 10, 15, "Dumbbell Hip Thrust", "Barbell Hip Thrust"),
+                    s(2, 10, 15, "Dumbbell Curl", rir: 1),
+                ]),
+            ],
+            .upperLower,
+            deloadWeeks: [5, 10]
+        ),
+        TrainingProgram(
+            "five_day_split", "Five-Day Split",
+            "One focus a day: chest, back, legs, shoulders, arms. Lots of sets for each muscle, for people who like to train often.",
+            "Build muscle with a body-part split", .intermediate, [5], 12, free: false, .fullGym,
+            [
+                ProgramDay("Chest", .push, [
+                    p(4, 6, 10, "Barbell Bench Press"),
+                    s(3, 8, 12, "Incline Dumbbell Press"),
+                    s(3, 10, 12, "Chest Dips", "Dips"),
+                    s(3, 12, 15, "Cable Fly", "Pec Deck", rir: 1),
+                ]),
+                ProgramDay("Back", .pull, [
+                    p(4, 6, 10, "Barbell Row", "T-Bar Row"),
+                    s(3, 8, 12, "Lat Pulldown", "Pull-Up"),
+                    s(3, 10, 12, "Seated Cable Row"),
+                    s(3, 12, 15, "Straight-Arm Pulldown", rir: 1),
+                ]),
+                ProgramDay("Legs", .legs, [
+                    p(4, 6, 10, "Back Squat", "Hack Squat"),
+                    s(3, 8, 10, "Romanian Deadlift"),
+                    s(3, 10, 12, "Leg Press"),
+                    s(3, 10, 15, "Lying Leg Curl", rir: 1),
+                    s(3, 12, 15, "Standing Calf Raise", rir: 1),
+                ]),
+                ProgramDay("Shoulders", .push, [
+                    p(4, 6, 10, "Overhead Press", "Seated Dumbbell Shoulder Press"),
+                    s(4, 12, 15, "Dumbbell Lateral Raise", rir: 1),
+                    s(3, 12, 15, "Rear Delt Fly", "Face Pull", rir: 1),
+                    s(3, 10, 12, "Dumbbell Shrug"),
+                ]),
+                ProgramDay("Arms", .upper, [
+                    p(3, 6, 10, "Close-Grip Bench Press"),
+                    p(3, 8, 12, "Barbell Curl"),
+                    s(3, 10, 12, "Overhead Dumbbell Extension", rir: 1),
+                    s(3, 10, 12, "Hammer Curl", rir: 1),
+                    s(3, 12, 15, "Cable Pushdown", rir: 1),
+                ]),
+            ],
+            .pushPullLegs,
+            deloadWeeks: [6, 12]
+        ),
+        TrainingProgram(
+            "upper_body_builder", "Upper Body Builder",
+            "Three upper-body days and one leg day: extra chest, back, shoulders and arms without skipping legs.",
+            "A bigger upper body", .all, [4], 8, free: false, .fullGym,
+            [
+                ProgramDay("Chest and back", .upper, [
+                    p(4, 6, 10, "Barbell Bench Press", "Dumbbell Bench Press"),
+                    p(4, 6, 10, "Barbell Row", "Seated Cable Row"),
+                    s(3, 10, 12, "Incline Dumbbell Press"),
+                    s(3, 10, 12, "Lat Pulldown"),
+                ]),
+                ProgramDay("Legs", .lower, [
+                    p(3, 6, 10, "Back Squat", "Leg Press"),
+                    s(3, 8, 10, "Romanian Deadlift"),
+                    s(3, 10, 15, "Leg Extension"),
+                    s(3, 10, 15, "Lying Leg Curl"),
+                ]),
+                ProgramDay("Shoulders and arms", .upper, [
+                    p(4, 6, 10, "Overhead Press", "Seated Dumbbell Shoulder Press"),
+                    s(3, 12, 15, "Cable Lateral Raise", "Dumbbell Lateral Raise", rir: 1),
+                    s(3, 8, 12, "EZ-Bar Curl", "Barbell Curl"),
+                    s(3, 10, 12, "Skull Crusher", "Overhead Dumbbell Extension"),
+                ]),
+                ProgramDay("Back and chest", .upper, [
+                    p(4, 6, 10, "Pull-Up", "Lat Pulldown"),
+                    s(3, 8, 12, "Incline Barbell Bench Press", "Incline Dumbbell Press"),
+                    s(3, 10, 12, "Chest-Supported Dumbbell Row"),
+                    s(3, 12, 15, "Face Pull", rir: 1),
+                ]),
+            ],
+            .arms,
+            deloadWeeks: [8]
+        ),
+        TrainingProgram(
+            "back_posture", "Back & Posture",
+            "More rows, reverse flys and core work, so your back gets as much attention as your chest.",
+            "A stronger upper back and core", .all, [3], 8, free: false, .dumbbells,
+            [
+                ProgramDay("Back A", .upper, [
+                    p(3, 8, 12, "Chest-Supported Dumbbell Row", "One-Arm Dumbbell Row"),
+                    s(3, 8, 12, "Lat Pulldown", "Pull-Up"),
+                    s(3, 12, 15, "Rear Delt Fly", "Face Pull", rir: 1),
+                    s(3, 10, 12, "Dumbbell Bench Press"),
+                    s(3, 8, 12, "Dead Bug"),
+                ]),
+                ProgramDay("Lower and core", .lower, [
+                    p(3, 8, 12, "Goblet Squat", "Leg Press"),
+                    p(3, 8, 12, "Dumbbell Romanian Deadlift"),
+                    s(3, 10, 15, "Back Extension", "Superman"),
+                    s(3, 8, 12, "Bird-Dog"),
+                    s(3, 8, 12, "Cable Pallof Press", "Dead Bug"),
+                ]),
+                ProgramDay("Back B", .upper, [
+                    p(3, 8, 12, "Seated Cable Row", "One-Arm Dumbbell Row"),
+                    s(3, 10, 12, "Seated Dumbbell Shoulder Press"),
+                    s(3, 12, 15, "Band Pull Apart", "Face Pull", rir: 1),
+                    s(3, 10, 12, "Dumbbell Shrug"),
+                    s(3, 8, 12, "Ab Wheel Rollout", "Dead Bug"),
+                ]),
+            ],
+            .lean
+        ),
+        TrainingProgram(
+            "runner_strength", "Strength for Runners",
+            "Two short sessions a week to fit around your runs: single-leg work, hips, calves and core.",
+            "Strength that fits around running", .all, [2], nil, free: false, .dumbbells,
+            [
+                ProgramDay("Session A", .lower, [
+                    p(3, 6, 10, "Bulgarian Split Squat", "Split Squat"),
+                    p(3, 8, 10, "Single Leg Romanian Deadlift", "Dumbbell Romanian Deadlift"),
+                    s(3, 12, 15, "Single Leg Calf Raise"),
+                    s(3, 10, 15, "Side-Lying Hip Abduction", "Banded Lateral Walk"),
+                    s(3, 8, 12, "Dead Bug"),
+                ]),
+                ProgramDay("Session B", .fullBody, [
+                    p(3, 8, 10, "Step Ups", "Reverse Lunge"),
+                    p(3, 8, 12, "Single Leg Glute Bridge", "Dumbbell Hip Thrust"),
+                    s(3, 8, 12, "One-Arm Dumbbell Row"),
+                    s(3, 8, 12, "Push-Up"),
+                    s(3, 8, 12, "Cable Pallof Press", "Dead Bug"),
+                ]),
+            ],
+            .busy
+        ),
+        TrainingProgram(
+            "easy_joints", "Easy on Joints",
+            "Machines, cables and dumbbells with steady, controlled reps and moderate weights. Every exercise can be swapped for one that feels better.",
+            "Train with less strain", .all, [3], 8, free: false, .dumbbells,
+            [
+                ProgramDay("Full body A", .fullBody, [
+                    p(3, 10, 15, "Leg Press", "Goblet Squat", rir: 3),
+                    p(3, 10, 15, "Machine Chest Press", "Dumbbell Floor Press", rir: 3),
+                    s(3, 10, 15, "Seated Cable Row", "Chest-Supported Dumbbell Row", rir: 3),
+                    s(2, 12, 15, "Glute Bridge", rir: 3),
+                    s(2, 8, 12, "Dead Bug", rir: 3),
+                ]),
+                ProgramDay("Full body B", .fullBody, [
+                    p(3, 10, 15, "Seated Leg Curl", "Sliding Leg Curl", rir: 3),
+                    p(3, 10, 15, "Lat Pulldown", "One-Arm Dumbbell Row", rir: 3),
+                    s(3, 10, 15, "Machine Shoulder Press", "Seated Dumbbell Shoulder Press", rir: 3),
+                    s(2, 12, 15, "Leg Extension", "Step Ups", rir: 3),
+                    s(2, 12, 15, "Cable Curl", "Dumbbell Curl", rir: 3),
+                ]),
+                ProgramDay("Full body C", .fullBody, [
+                    p(3, 10, 15, "Dumbbell Hip Thrust", "Glute Bridge", rir: 3),
+                    p(3, 10, 15, "Cable Chest Press", "Dumbbell Bench Press", rir: 3),
+                    s(3, 10, 15, "Lat Pulldown", "One-Arm Dumbbell Row", rir: 3),
+                    s(2, 12, 15, "Cable Lateral Raise", "Dumbbell Lateral Raise", rir: 3),
+                    s(2, 8, 12, "Bird-Dog", rir: 3),
+                ]),
+            ],
+            .comeback
+        ),
+        TrainingProgram(
+            "athletic_base", "Athletic Base",
+            "Strength plus power: fast swings and presses first while you're fresh, then heavy lifts.",
+            "Strong, quick and fit", .intermediate, [3], 10, free: false, .fullGym,
+            [
+                ProgramDay("Power and legs", .lower, [
+                    p(4, 3, 5, "Kettlebell Swing"),
+                    p(4, 4, 6, "Front Squat", "Back Squat"),
+                    s(3, 8, 10, "Single Leg Romanian Deadlift"),
+                    s(3, 6, 10, "Nordic Hamstring Curl", "Lying Leg Curl"),
+                    s(3, 10, 15, "Back Extension"),
+                ]),
+                ProgramDay("Push and pull", .upper, [
+                    p(4, 3, 5, "Push Press", "Overhead Press"),
+                    p(4, 5, 8, "Pull-Up", "Lat Pulldown"),
+                    s(3, 6, 10, "Barbell Bench Press"),
+                    s(3, 8, 12, "Pendlay Row", "Barbell Row"),
+                    s(3, 8, 12, "Cable Pallof Press"),
+                ]),
+                ProgramDay("Full body", .fullBody, [
+                    p(4, 3, 5, "Hex Bar Deadlift", "Barbell Deadlift"),
+                    s(3, 8, 10, "Walking Lunge"),
+                    s(3, 8, 12, "Landmine Press", "Seated Dumbbell Shoulder Press"),
+                    s(3, 8, 12, "One-Arm Dumbbell Row"),
+                    s(3, 8, 12, "Russian Twist", "Hanging Knee Raise"),
+                ]),
+            ],
+            .glutes,
+            deloadWeeks: [5, 10]
+        ),
     ]
 
     private static let byIdMap = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
@@ -647,6 +954,7 @@ public enum ProgramCatalog {
         else if a.daysPerWeek <= 2 { best = "busy_week" }
         else if a.goal == .glutes { best = "glute_focus" }
         else if a.goal == .lean { best = "lean_strong" }
+        else if a.equipment == .bodyweight { best = "no_equipment" }
         else if home { best = "dumbbells_only" }
         else if a.goal == .strength { best = a.daysPerWeek >= 4 && !beginner ? "upper_lower_12" : "strength_foundations" }
         else if beginner { best = "first_steps" }
