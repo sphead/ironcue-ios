@@ -51,6 +51,7 @@ jobs:
           APP=build/Build/Products/Debug-iphonesimulator/Ironcue.app
           ditto -c -k --keepParent "$APP" Ironcue-simulator.zip
       - uses: actions/upload-artifact@v6
+        continue-on-error: true   # a full GitHub storage quota must never fail the build
         with:
           name: Ironcue-simulator
           path: Ironcue-simulator.zip
@@ -87,6 +88,7 @@ jobs:
           zip -qry Ironcue-unsigned.ipa Payload
           ls -lh Ironcue-unsigned.ipa
       - uses: actions/upload-artifact@v6
+        continue-on-error: true   # a full GitHub storage quota must never fail the build
         with:
           name: Ironcue-ipa
           path: Ironcue-unsigned.ipa
