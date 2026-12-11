@@ -52,6 +52,8 @@ public struct WorkoutSet: Codable, Hashable, Identifiable, Sendable {
     public var targetReps: Int?
     public var targetRir: Int?
     public var supersetGroup: Int?
+    /// A drop set: right after the set before it, lighter, no rest. Counted with it, not on its own.
+    public var drop: Bool? = nil
 }
 
 public struct Workout: Codable, Hashable, Identifiable, Sendable {
@@ -333,7 +335,7 @@ public final class RepWiseStore {
     /// Completed sets of finished workouts, newest workout first (same order as the Android query).
     public var completedSets: [LoggedSet] {
         finishedWorkouts.flatMap { w in
-            w.sets.filter(\.completed)
+            w.sets.filter { $0.completed && $0.drop != true }
                 .sorted { ($0.order, $0.index) < ($1.order, $1.index) }
                 .map { LoggedSet(exerciseId: $0.exerciseId, workoutId: w.id, weightKg: $0.weightKg, reps: $0.reps,
                                  rir: $0.rir, startedAt: w.startedAt) }
@@ -344,7 +346,7 @@ public final class RepWiseStore {
     public var history: [Int64: [ExerciseSession]] {
         var out: [Int64: [ExerciseSession]] = [:]
         for w in finishedWorkouts {
-            let done = w.sets.filter(\.completed).sorted { ($0.order, $0.index) < ($1.order, $1.index) }
+            let done = w.sets.filter { $0.completed && $0.drop != true }.sorted { ($0.order, $0.index) < ($1.order, $1.index) }
             var order: [Int64] = []
             var byEx: [Int64: [WorkoutSet]] = [:]
             for s in done {
@@ -521,11 +523,12 @@ public final class RepWiseStore {
     public func addSet(order: Int) {
         guard let w = activeWorkout else { return }
         let block = w.sets.filter { $0.order == order }.sorted { $0.index < $1.index }
-        guard var last = block.last else { return }
+        guard var last = block.last(where: { $0.drop != true }) ?? block.last else { return }
         last.id = newId()
         last.index = block.count
         last.completed = false
         last.rir = nil
+        last.drop = nil
         mutateActive { $0.sets.append(last) }
     }
 
@@ -537,6 +540,45 @@ public final class RepWiseStore {
     }
 
     public func removeExercise(order: Int) { mutateActive { $0.sets.removeAll { $0.order == order } } }
+
+    /// Supersets the exercise at `order` with the next one (joining its group if it has one). False when there's none.
+    @discardableResult
+    public func supersetWithNext(order: Int) -> Bool {
+        guard let w = activeWorkout else { return false }
+        guard let next = Set(w.sets.map(\.order)).filter({ $0 > order }).min() else { return false }
+        let mine = w.sets.first { $0.order == order }?.supersetGroup, theirs = w.sets.first { $0.order == next }?.supersetGroup
+        let group = mine ?? theirs ?? ((w.sets.compactMap(\.supersetGroup).max() ?? 0) + 1)
+        mutateActive { w in for i in w.sets.indices where w.sets[i].order == order || w.sets[i].order == next { w.sets[i].supersetGroup = group } }
+        return true
+    }
+
+    /// Takes the exercise out of its superset; a pair left with one exercise becomes normal again.
+    public func leaveSuperset(order: Int) {
+        mutateActive { w in
+            guard let g = w.sets.first(where: { $0.order == order })?.supersetGroup else { return }
+            for i in w.sets.indices where w.sets[i].order == order { w.sets[i].supersetGroup = nil }
+            if Set(w.sets.filter { $0.supersetGroup == g }.map(\.order)).count < 2 {
+                for i in w.sets.indices where w.sets[i].supersetGroup == g { w.sets[i].supersetGroup = nil }
+            }
+        }
+    }
+
+    /// Adds a drop right after `after` (or after the last drop of its chain): about 20 % lighter, same reps.
+    public func addDrop(after: WorkoutSet, increment: Double) {
+        let nid = newId()
+        mutateActive { w in
+            let block = w.sets.filter { $0.order == after.order }.sorted { $0.index < $1.index }
+            guard var at = block.firstIndex(where: { $0.id == after.id }) else { return }
+            while at + 1 < block.count, block[at + 1].drop == true { at += 1 }
+            var d = block[at]
+            let later = Set(block.dropFirst(at + 1).map(\.id))
+            for i in w.sets.indices where later.contains(w.sets[i].id) { w.sets[i].index += 1 }
+            let kg = RestRules.dropWeight(d.weightKg, increment: increment)
+            d.id = nid; d.index += 1; d.weightKg = kg; d.completed = false; d.rir = nil
+            d.targetWeightKg = kg; d.targetReps = d.reps; d.targetRir = 0; d.drop = true
+            w.sets.append(d)
+        }
+    }
 
     /// What a "Too heavy today" tap changed, so it can be undone.
     public struct TooHeavyResult: Sendable {

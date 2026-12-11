@@ -281,4 +281,29 @@ final class StoreV2Tests: EngineTestCase {
         s.deleteAllData()
         XCTAssertTrue(s.data.goals.isEmpty)
     }
+
+    func testSupersetAndDropInWorkout() {
+        let s = onboarded()
+        _ = s.startEmpty()
+        let ids = s.exercises.prefix(3).map { $0.id }
+        for id in ids { s.addExercise(id) }
+        XCTAssertTrue(s.supersetWithNext(order: 0))
+        var w = s.activeWorkout!
+        XCTAssertEqual(Set(w.sets.filter { $0.order <= 1 }.compactMap(\.supersetGroup)).count, 1)
+        XCTAssertTrue(w.sets.filter { $0.order == 2 }.allSatisfy { $0.supersetGroup == nil })
+        s.leaveSuperset(order: 1)
+        w = s.activeWorkout!
+        XCTAssertTrue(w.sets.allSatisfy { $0.supersetGroup == nil })
+        let first = w.sets.filter { $0.order == 2 }.sorted { $0.index < $1.index }[0]
+        let before = w.sets.filter { $0.order == 2 }.count
+        var f = first; f.weightKg = 50; s.updateSet(f)
+        s.addDrop(after: f, increment: 2.5)
+        s.addDrop(after: f, increment: 2.5)
+        let block = s.activeWorkout!.sets.filter { $0.order == 2 }.sorted { $0.index < $1.index }
+        XCTAssertEqual(block.count, before + 2)
+        XCTAssertEqual(block.map(\.index), Array(0..<block.count))
+        XCTAssertEqual(block[1].drop, true); XCTAssertEqual(block[1].weightKg, 40, accuracy: 0.01)
+        XCTAssertEqual(block[2].drop, true); XCTAssertEqual(block[2].weightKg, 30, accuracy: 0.01)
+        XCTAssertFalse(s.supersetWithNext(order: 2))
+    }
 }

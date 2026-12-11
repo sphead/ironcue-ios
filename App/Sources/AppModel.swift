@@ -649,11 +649,17 @@ final class AppModel {
         t.completed = true
         store.updateSet(t)
         adjustRemaining(after: t)
-        let compound = exercise(s.exerciseId)?.isCompound == true
-        let rest: TimeInterval = s.supersetGroup != nil ? 60 : (compound ? 150 : 90)
-        restTotal = rest
-        restEndsAt = Date().addingTimeInterval(rest)
-        scheduleRestNotification()
+        let rest = TimeInterval(restAfter(t))
+        restExercise = exercise(s.exerciseId).map { I18n.english($0.name) }
+        if rest <= 0 {
+            // Superset partner or a drop is next: go straight on.
+            restEndsAt = nil
+            cancelRestNotification()
+        } else {
+            restTotal = rest
+            restEndsAt = Date().addingTimeInterval(rest)
+            scheduleRestNotification()
+        }
         refresh()
         if let partner, let name = canonicalName(s.exerciseId) {
             let set = s.index + 1, kg = t.weightKg, reps = t.reps
@@ -678,9 +684,48 @@ final class AppModel {
     func extendRest(_ seconds: TimeInterval) {
         let base = max(restEndsAt ?? Date(), Date())
         restEndsAt = base.addingTimeInterval(seconds)
-        restTotal += seconds
+        restTotal = max(restTotal + seconds, 15)
+        // Remember your own rest time for this exercise.
+        if let n = restExercise { Self.setRestOverride(n, Int(restTotal)) }
         scheduleRestNotification()
         updateLiveActivity()
+    }
+
+    /// The exercise whose rest is running (to remember a changed rest time).
+    private var restExercise: String?
+
+    static func restOverride(_ exercise: String) -> Int? {
+        let d = UserDefaults.standard.dictionary(forKey: "restOverrides") as? [String: Int] ?? [:]
+        return d[exercise].flatMap { $0 > 0 ? $0 : nil }
+    }
+
+    static func setRestOverride(_ exercise: String, _ seconds: Int?) {
+        var d = UserDefaults.standard.dictionary(forKey: "restOverrides") as? [String: Int] ?? [:]
+        d[String(exercise.prefix(80))] = seconds.map { min(max($0, 15), 600) }
+        if d.count <= 300 { UserDefaults.standard.set(d, forKey: "restOverrides") }
+    }
+
+    /// Rest after logging `s`: by exercise and reps, your own time if you set one, none inside a superset round or before a drop.
+    private func restAfter(_ s: WorkoutSet) -> Int {
+        let ex = exercise(s.exerciseId)
+        let name = ex.map { I18n.english($0.name) } ?? ""
+        let base = RestRules.seconds(name: name, compound: ex?.isCompound == true, pattern: ex?.pattern, repsOnly: ex?.repsOnly == true,
+                                     targetReps: s.targetReps ?? s.reps, override: Self.restOverride(name))
+        let all = (active?.sets ?? []).map {
+            RestRules.Slot(order: $0.order, index: $0.index, group: $0.supersetGroup, drop: $0.drop == true, completed: $0.completed || $0.id == s.id)
+        }
+        let done = RestRules.Slot(order: s.order, index: s.index, group: s.supersetGroup, drop: s.drop == true, completed: true)
+        return RestRules.restAfter(done, all, base: base)
+    }
+
+    func supersetWithNext(order: Int) { store.supersetWithNext(order: order); refresh() }
+    func leaveSuperset(order: Int) { store.leaveSuperset(order: order); refresh() }
+    func addDrop(after s: WorkoutSet) { store.addDrop(after: s, increment: exercise(s.exerciseId)?.incrementKg ?? 2.5); refresh() }
+
+    /// Whether "Add drop" fits this exercise (isolation, cable or machine moves).
+    func dropAllowed(_ exerciseId: Int64) -> Bool {
+        guard let ex = exercise(exerciseId), ex.equipType != .bodyweight else { return false }
+        return RestRules.dropAllowed(name: I18n.english(ex.name), compound: ex.isCompound, machineOrCable: ex.gear == .machine || ex.gear == .cable)
     }
 
     func skipRest() {

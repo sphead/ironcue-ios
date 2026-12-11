@@ -18,6 +18,7 @@ public struct BExercise: Equatable, Sendable {
 public struct BSet: Equatable, Sendable {
     public var exercise: String, order: Int, index: Int, weightKg: Double, reps: Int, rir: Int?, completed: Bool
     public var targetWeightKg: Double?, targetReps: Int?, targetRir: Int?, superset: Int?
+    public var drop: Bool = false
 }
 
 public struct BNote: Equatable, Sendable { public var exercise: String, text: String }
@@ -186,7 +187,7 @@ public enum BackupCodec {
              "sets": w.sets.map { s -> [String: Any] in
                  ["exercise": s.exercise, "order": s.order, "index": s.index, "weightKg": s.weightKg, "reps": s.reps, "rir": n(s.rir),
                   "completed": s.completed, "targetWeightKg": n(s.targetWeightKg), "targetReps": n(s.targetReps),
-                  "targetRir": n(s.targetRir), "superset": n(s.superset)]
+                  "targetRir": n(s.targetRir), "superset": n(s.superset), "drop": s.drop]
              },
              "notes": w.notes.map { ["exercise": $0.exercise, "text": $0.text] }]
         }
@@ -231,7 +232,7 @@ public enum BackupCodec {
                               let weight = dbl(s["weightKg"]), let reps = int(s["reps"]) else { return nil }
                         return BSet(exercise: ex, order: order, index: index, weightKg: weight, reps: reps, rir: int(s["rir"]),
                                     completed: s["completed"] as? Bool ?? true, targetWeightKg: dbl(s["targetWeightKg"]),
-                                    targetReps: int(s["targetReps"]), targetRir: int(s["targetRir"]), superset: int(s["superset"]))
+                                    targetReps: int(s["targetReps"]), targetRir: int(s["targetRir"]), superset: int(s["superset"]), drop: s["drop"] as? Bool ?? false)
                     },
                     notes: arr(w["notes"]).compactMap { n in
                         guard let ex = n["exercise"] as? String, let t = n["text"] as? String else { return nil }
@@ -299,7 +300,7 @@ extension RepWiseStore {
                     nameOf[s.exerciseId].map {
                         BSet(exercise: $0, order: s.order, index: s.index, weightKg: s.weightKg, reps: s.reps, rir: s.rir,
                              completed: s.completed, targetWeightKg: s.targetWeightKg, targetReps: s.targetReps,
-                             targetRir: s.targetRir, superset: s.supersetGroup)
+                             targetRir: s.targetRir, superset: s.supersetGroup, drop: s.drop ?? false)
                     }
                 },
                 notes: w.notes.sorted { $0.key < $1.key }.compactMap { k, v in nameOf[k].map { BNote(exercise: $0, text: v) } })
@@ -351,7 +352,7 @@ extension RepWiseStore {
                     guard let id = idOf[s.exercise.lowercased()] else { return nil }
                     return WorkoutSet(id: newId(), exerciseId: id, order: s.order, index: s.index, weightKg: s.weightKg, reps: s.reps,
                                       rir: s.rir, completed: s.completed, targetWeightKg: s.targetWeightKg, targetReps: s.targetReps,
-                                      targetRir: s.targetRir, supersetGroup: s.superset)
+                                      targetRir: s.targetRir, supersetGroup: s.superset, drop: s.drop ? true : nil)
                 }
                 if sets.isEmpty { continue }
                 var notes: [Int64: String] = [:]

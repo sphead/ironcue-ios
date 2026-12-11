@@ -312,7 +312,11 @@ private struct FocusWorkout: View {
                 onPlates: { platesFor = PlateWeight(kg: $0) },
                 onTooHeavy: {
                     bar = tooHeavyBar(model, order: f.order, name: model.exercise(f.exerciseId)?.name ?? tr("Exercise"))
-                }
+                },
+                supersetLabel: RestRules.labels(workout.blocks.map { ($0.order, $0.sets.first?.supersetGroup) })[f.order],
+                onSuperset: f.supersetGroup == nil && sets.contains { $0.order > f.order } ? { model.supersetWithNext(order: f.order) } : nil,
+                onLeaveSuperset: f.supersetGroup != nil ? { model.leaveSuperset(order: f.order) } : nil,
+                onAddDrop: model.dropAllowed(f.exerciseId) ? { model.addDrop(after: f) } : nil
             )
             // Weights are stored in kg; a new id redraws the card in kg or lb as soon as the switch changes,
             // and with the lighter weight right after "Too heavy today".
@@ -395,9 +399,13 @@ private struct FocusWorkout: View {
 
     private func nextSet(after current: WorkoutSet) -> WorkoutSet? {
         let remaining = sets.filter { !$0.completed && $0.id != current.id }
-        if let g = current.supersetGroup,
-           let partner = remaining.first(where: { $0.supersetGroup == g && $0.exerciseId != current.exerciseId }) {
-            return partner
+        // A drop comes straight after its set.
+        if let d = remaining.filter({ $0.order == current.order && $0.index > current.index }).min(by: { $0.index < $1.index }),
+           d.drop == true { return d }
+        if let g = current.supersetGroup {
+            let inGroup = remaining.filter { $0.supersetGroup == g && $0.order != current.order && $0.drop != true }
+                .sorted { ($0.order, $0.index) < ($1.order, $1.index) }
+            if let p = inGroup.first(where: { $0.order > current.order }) ?? inGroup.first { return p }
         }
         return remaining.first { $0.order == current.order } ?? remaining.first
     }
@@ -544,6 +552,11 @@ private struct FocusCard: View {
     let onHowTo: () -> Void
     let onPlates: (Double) -> Void
     var onTooHeavy: (() -> Void)? = nil
+    /// "A1", "A2"… in a superset.
+    var supersetLabel: String? = nil
+    var onSuperset: (() -> Void)? = nil
+    var onLeaveSuperset: (() -> Void)? = nil
+    var onAddDrop: (() -> Void)? = nil
 
     @State private var weight: Double
     @State private var reps: Int
@@ -556,8 +569,13 @@ private struct FocusCard: View {
     init(set: WorkoutSet, finding: Bool = false, exercise: ExerciseInfo?, setNumber: Int, setCount: Int, blockDone: [Bool] = [], partner: String?, note: String?,
          nextLabel: String?, onSwap: @escaping () -> Void, onLog: @escaping (WorkoutSet) -> Void, onUndo: @escaping () -> Void,
          warmups: [WarmupSet] = [], onHowTo: @escaping () -> Void = {}, onPlates: @escaping (Double) -> Void = { _ in },
-         onTooHeavy: (() -> Void)? = nil) {
+         onTooHeavy: (() -> Void)? = nil, supersetLabel: String? = nil, onSuperset: (() -> Void)? = nil,
+         onLeaveSuperset: (() -> Void)? = nil, onAddDrop: (() -> Void)? = nil) {
         self.onTooHeavy = onTooHeavy
+        self.supersetLabel = supersetLabel
+        self.onSuperset = onSuperset
+        self.onLeaveSuperset = onLeaveSuperset
+        self.onAddDrop = onAddDrop
         self.blockDone = blockDone
         self.warmups = warmups
         self.onHowTo = onHowTo
@@ -606,7 +624,11 @@ private struct FocusCard: View {
                         }
                         .accessibilityHidden(true)
                     }
-                    Text(exercise?.name ?? tr("Exercise")).font(Typo.jakarta(24, .heavy, relativeTo: .title)).foregroundStyle(Focus.text)
+                    Text([supersetLabel, exercise?.name ?? tr("Exercise")].compactMap { $0 }.joined(separator: " · "))
+                        .font(Typo.jakarta(24, .heavy, relativeTo: .title)).foregroundStyle(Focus.text)
+                    if set.drop == true {
+                        Text(tr("Drop set: lighter, no rest before it.")).font(Typo.small).foregroundStyle(Focus.accent)
+                    }
                     if let partner {
                         Text(tr("Back to back with {0}. Rest after both.", partner)).font(Typo.small).foregroundStyle(Focus.muted)
                     }
@@ -640,6 +662,9 @@ private struct FocusCard: View {
                 if let onTooHeavy, !timed, weight > 0, !set.completed {
                     DarkChip(label: tr("Too heavy today"), icon: "arrow.down", action: onTooHeavy)
                 }
+                if let onAddDrop, weight > 0 { DarkChip(label: tr("Add drop"), icon: "arrow.down.right", action: onAddDrop) }
+                if let onSuperset { DarkChip(label: tr("Superset with next"), icon: "link", action: onSuperset) }
+                if let onLeaveSuperset { DarkChip(label: tr("Leave superset"), icon: "link.badge.plus", action: onLeaveSuperset) }
             } }
             if !warmups.isEmpty { WarmupStrip(warmups: warmups).id(set.id) }
 
