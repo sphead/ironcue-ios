@@ -182,3 +182,20 @@ public enum BestLifts {
         }
     }
 }
+
+
+/// The Records wall: your top 3 lifts, newest records first, and a filter by muscle group.
+public enum RecordsWall {
+    /// The three heaviest lifts by estimated max (weighted exercises only).
+    public static func top3(_ best: [BestLift]) -> [BestLift] {
+        Array(best.filter { !$0.bodyweightOnly && $0.bestMaxKg > 0 }.sorted { $0.bestMaxKg > $1.bestMaxKg }.prefix(3))
+    }
+
+    /// Newest first, optionally only one muscle group.
+    public static func list(_ best: [BestLift], muscleOf: [Int64: Muscle], group: MuscleGroup?) -> [BestLift] {
+        best.filter { r in group == nil || muscleOf[r.exerciseId].map(MuscleGroup.of) == group }.sorted { $0.at > $1.at }
+    }
+
+    /// Set in the last 7 days.
+    public static func isNew(_ r: BestLift, now: Int64) -> Bool { (0...7 * 86_400_000).contains(now - r.at) }
+}

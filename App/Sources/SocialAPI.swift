@@ -38,7 +38,10 @@ enum SocialAPI {
         var official = false
         var pinned: Post? = nil
         var founder: Int? = nil
+        /// Their top 3 lifts, when they chose to show them.
+        var topLifts: [TopLift] = []
     }
+    struct TopLift: Hashable { let name: String, kg: Double, reps: Int, at: Int64 }
     /// Extra post data for the story line (kept beside the shared FeedItem).
     struct PostExtras: Hashable { let changePct: Int?; let muscles: [MuscleSets]; let reps: [Int] }
     struct MuscleSets: Hashable { let key: String; let sets: Int }
@@ -98,6 +101,12 @@ enum SocialAPI {
             ((o["profile"] as? [String: Any]).flatMap(profile), o["blocked"] as? [String] ?? [])
         }
     }
+    /// Shows your top 3 lifts on your public profile, or hides them (nil).
+    static func setTopLifts(_ lifts: [TopLift]?) async -> Outcome<Bool> {
+        let list: Any = lifts.map { l in l.prefix(3).map { ["name": String($0.name.prefix(40)), "kg": $0.kg, "reps": $0.reps, "at": $0.at] as [String: Any] } } ?? NSNull()
+        return await call("PUT", "/v1/social/top-lifts", ["lifts": list]) { _ in true }
+    }
+
     static func setProfile(_ p: Profile) async -> Outcome<Profile> {
         await call("PUT", "/v1/social/profile", ["username": p.username, "displayName": p.displayName, "public": p.isPublic,
                                                  "discoverable": p.discoverable, "onBoards": p.onBoards, "showProgram": p.showProgram, "gym": p.gym ?? "",
@@ -132,6 +141,11 @@ enum SocialAPI {
             page.official = o["official"] as? Bool ?? false
             page.founder = founderNumber(o["founder"])
             page.pinned = (o["pinned"] as? [String: Any]).flatMap(post)
+            page.topLifts = (o["topLifts"] as? [[String: Any]] ?? []).prefix(3).compactMap { t in
+                guard let n = t["name"] as? String, let kg = (t["kg"] as? NSNumber)?.doubleValue, (0...450).contains(kg),
+                      let reps = t["reps"] as? Int, (1...100).contains(reps) else { return nil }
+                return TopLift(name: String(n.prefix(40)), kg: kg, reps: reps, at: (t["at"] as? NSNumber)?.int64Value ?? 0)
+            }
             return page
         }
     }

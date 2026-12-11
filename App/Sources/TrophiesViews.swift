@@ -101,6 +101,8 @@ struct TrophiesView: View {
 struct TrophiesContent: View {
     @Environment(AppModel.self) private var model
     @State private var open: EarnedBadge?
+    @State private var group: MuscleGroup?
+    private let gold = Color(red: 0.96, green: 0.72, blue: 0.24)
 
     var body: some View {
         let t = model.trophies
@@ -140,14 +142,40 @@ struct TrophiesContent: View {
                         .background(Brand.card, in: RoundedRectangle(cornerRadius: 14))
                     }
                 }
-                Text(tr("YOUR BEST LIFTS")).font(Typo.caps).foregroundStyle(Brand.muted).padding(.top, 8)
+                Text(tr("RECORDS WALL · {0}", best.count)).font(Typo.caps).foregroundStyle(Brand.muted).padding(.top, 8)
                 if best.isEmpty {
                     Text(tr("Your best set on every exercise shows up here.")).font(Typo.small).foregroundStyle(Brand.muted)
+                } else {
+                    let top = RecordsWall.top3(best)
+                    if !top.isEmpty {
+                        HStack(spacing: 8) {
+                            ForEach(top, id: \.exerciseId) { r in
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(r.name.uppercased()).font(Typo.caps).foregroundStyle(gold).lineLimit(1)
+                                    Text(Units.w(r.weightKg)).font(Typo.number(22)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
+                                    Text("× \(r.reps)").font(Typo.small).foregroundStyle(Brand.muted)
+                                }
+                                .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                                .background(Color(red: 0.16, green: 0.14, blue: 0.07), in: RoundedRectangle(cornerRadius: 14))
+                                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(red: 0.35, green: 0.28, blue: 0.09)))
+                            }
+                        }
+                    }
+                    Toggle(tr("Show my top 3 on my public profile"), isOn: Binding(get: { model.showTopLifts }, set: { model.setShowTopLifts($0) }))
+                        .font(Typo.body).tint(Brand.blue)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            PillChip(label: tr("All"), selected: group == nil) { group = nil }
+                            ForEach(Radar.axes, id: \.self) { g in PillChip(label: g.label, selected: group == g) { group = g } }
+                        }
+                    }
                 }
-                ForEach(best, id: \.exerciseId) { r in
+                let muscleOf = Dictionary(model.exercises.map { ($0.id, $0.muscle) }, uniquingKeysWith: { a, _ in a })
+                let now = Int64(Date().timeIntervalSince1970 * 1000)
+                ForEach(RecordsWall.list(best, muscleOf: muscleOf, group: group), id: \.exerciseId) { r in
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(r.name).font(Typo.body).foregroundStyle(Brand.ink)
+                            Text(RecordsWall.isNew(r, now: now) ? "★ " + r.name + " · " + tr("New") : r.name).font(Typo.body).foregroundStyle(Brand.ink)
                             Text(r.bodyweightOnly ? tr("{0} reps · {1}", r.reps, dayText(r.at))
                                  : tr("{0} × {1} · est. max {2} · {3}", Units.w(r.weightKg), r.reps, Units.w(r.bestMaxKg), dayText(r.at)))
                                 .font(Typo.small).foregroundStyle(Brand.muted)

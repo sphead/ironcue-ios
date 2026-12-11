@@ -1227,6 +1227,22 @@ struct UserPageView: View {
                         }
                     }
                     .padding(.vertical, 4)
+                    if !p.topLifts.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(tr("TOP LIFTS")).font(Typo.caps).foregroundStyle(Brand.muted)
+                            HStack(spacing: 8) {
+                                ForEach(p.topLifts, id: \.self) { l in
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(tr(l.name).uppercased()).font(Typo.caps).foregroundStyle(Color(red: 0.96, green: 0.72, blue: 0.24)).lineLimit(1)
+                                        Text(Units.w(l.kg)).font(Typo.number(20)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
+                                        Text("× \(l.reps)").font(Typo.small).foregroundStyle(Brand.muted)
+                                    }
+                                    .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(Color(red: 0.16, green: 0.14, blue: 0.07), in: RoundedRectangle(cornerRadius: 14))
+                                }
+                            }
+                        }
+                    }
                     if let pinnedPost = p.pinned {
                         StoryPostRow(post: pinnedPost, onUser: {}, onChanged: { reload += 1 }, onCopy: { copying = pinnedPost }, onLike: {
                             Task { _ = await SocialAPI.like(pinnedPost.id, !pinnedPost.liked); reload += 1 }

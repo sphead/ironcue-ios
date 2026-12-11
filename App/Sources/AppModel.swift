@@ -718,6 +718,16 @@ final class AppModel {
         return RestRules.restAfter(done, all, base: base)
     }
 
+    /// Show your top 3 lifts on your public profile (off by default).
+    var showTopLifts: Bool = UserDefaults.standard.bool(forKey: "showTopLifts")
+
+    func setShowTopLifts(_ on: Bool) {
+        showTopLifts = on
+        UserDefaults.standard.set(on, forKey: "showTopLifts")
+        let lifts = RecordsWall.top3(bestLifts).map { SocialAPI.TopLift(name: I18n.english($0.name), kg: $0.weightKg, reps: $0.reps, at: $0.at) }
+        Task { _ = await SocialAPI.setTopLifts(on && !lifts.isEmpty ? lifts : nil) }
+    }
+
     func supersetWithNext(order: Int) { store.supersetWithNext(order: order); refresh() }
     func leaveSuperset(order: Int) { store.leaveSuperset(order: order); refresh() }
     func addDrop(after s: WorkoutSet) { store.addDrop(after: s, increment: exercise(s.exerciseId)?.incrementKg ?? 2.5); refresh() }
