@@ -1220,6 +1220,66 @@ final class AppModel {
         return ["workouts": Set(rows.map(\.workoutId)).count, "sets": rows.count, "records": records]
     }
 
+    var duels: SocialAPI.Duels?
+    var ownChallenges: [SocialAPI.OwnChallenge]?
+
+    func loadDuels() async {
+        if case .ok(let d) = await SocialAPI.duels() { duels = d; await pushScores() }
+    }
+    func loadOwnChallenges() async {
+        if case .ok(let l) = await SocialAPI.ownChallenges() { ownChallenges = l; await pushScores() }
+    }
+    /// Workouts and sets that count for competitions, done at or after `since`.
+    func countsSince(_ since: Int64) -> [String: Int] {
+        let counted = competitionIds()
+        let rows = completedSets.filter { $0.reps > 0 && $0.startedAt >= since && counted.contains($0.workoutId) }
+        return ["workouts": Set(rows.map(\.workoutId)).count, "sets": rows.count]
+    }
+    private func scoreMaps() -> ([String: Int], [String: Int]) {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        var d: [String: Int] = [:], o: [String: Int] = [:]
+        for x in duels?.list ?? [] where x.status == "active" { if let s = x.startsAt { d[x.id] = countsSince(s)[x.metric] ?? 0 } }
+        for c in ownChallenges ?? [] where c.joined && c.endsAt > now { o[c.id] = countsSince(c.startsAt)[c.metric] ?? 0 }
+        return (d, o)
+    }
+    /// Progress for running duels and joined friends' challenges, sent right away.
+    private func pushScores() async {
+        let (d, o) = scoreMaps()
+        if d.isEmpty && o.isEmpty { return }
+        _ = await SocialAPI.putStats(nil, challenges: [:], duels: d, own: o)
+    }
+    /// nil on success, otherwise a message.
+    func startDuel(_ username: String, metric: String, days: Int) async -> String? {
+        switch await SocialAPI.startDuel(username, metric: metric, days: days) {
+        case .ok: await loadDuels(); return nil
+        case .failed(let m, let code):
+            switch code {
+            case 409: return tr("You already have a duel with this person.")
+            case 429: return tr("You can have 3 open duels at a time.")
+            case 404: return tr("This person isn't taking duels from you.")
+            default: return m.isEmpty ? tr("Couldn't reach Ironcue. Try again.") : m
+            }
+        }
+    }
+    func answerDuel(_ id: String, _ action: String) async { _ = await SocialAPI.answerDuel(id, action); await loadDuels() }
+    func setDuelMode(_ mode: String) async {
+        if case .ok = await SocialAPI.setDuelMode(mode) { duels = SocialAPI.Duels(list: duels?.list ?? [], setting: mode) }
+    }
+    func createOwnChallenge(title: String, metric: String, target: Int, days: Int) async -> String? {
+        switch await SocialAPI.createOwn(title: title, metric: metric, target: target, days: days) {
+        case .ok: await loadOwnChallenges(); return nil
+        case .failed(_, let code):
+            switch code {
+            case 403: return tr("Make a public profile first.")
+            case 429: return tr("You can run 3 challenges at a time.")
+            case 400: return tr("Check the name (no links or bad words) and the goal.")
+            default: return tr("Couldn't reach Ironcue. Try again.")
+            }
+        }
+    }
+    func joinOwnChallenge(_ id: String, _ on: Bool) async { _ = await SocialAPI.joinOwn(id, on); await loadOwnChallenges() }
+    func deleteOwnChallenge(_ id: String) async { _ = await SocialAPI.deleteOwn(id); await loadOwnChallenges() }
+
     func loadChallenges() async {
         if case .ok(let c) = await SocialAPI.challenges() { communityChallenges = c }
     }
@@ -1265,9 +1325,18 @@ final class AppModel {
                 "improvePct": improve.map { $0 as Any } ?? NSNull(),
                 "programId": (store.data.program?.id).map { $0 as Any } ?? NSNull(),
             ]
+            // This week's sets per muscle group, for the you-vs-friend radar.
+            let muscleOf = Dictionary(exercises.map { ($0.id, $0.muscle) }, uniquingKeysWith: { a, _ in a })
+            let monday = Radar.monday(of: now)
+            var mw: [String: Int] = [:]
+            for (g, n) in Radar.counts(completedSets.filter { counted.contains($0.workoutId) }, muscleOf: muscleOf, from: monday, to: monday + 7 * day) {
+                mw[g.rawValue] = min(max(n, 0), 80)
+            }
+            stats?["musclesWeek"] = mw
         }
-        if stats == nil && joined.isEmpty { return }
-        _ = await SocialAPI.putStats(stats, challenges: joined)
+        let (d, o) = scoreMaps()
+        if stats == nil && joined.isEmpty && d.isEmpty && o.isEmpty { return }
+        _ = await SocialAPI.putStats(stats, challenges: joined, duels: d, own: o)
     }
 
     /// Copy a posted workout as your routine; the coach picks your own weights. nil on success, otherwise a message.

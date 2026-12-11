@@ -285,10 +285,87 @@ enum SocialAPI {
     }
 
     /// Small totals for suggestions, boards and challenges. stats nil = only challenge progress.
-    static func putStats(_ stats: [String: Any]?, challenges: [String: Int]) async -> Outcome<Void> {
+    static func putStats(_ stats: [String: Any]?, challenges: [String: Int], duels: [String: Int] = [:], own: [String: Int] = [:]) async -> Outcome<Void> {
         var body: [String: Any] = ["challenges": challenges]
         if let stats { body["stats"] = stats }
+        if !duels.isEmpty { body["duels"] = duels }
+        if !own.isEmpty { body["own"] = own }
         return await call("PUT", "/v1/social/stats", body) { _ in () }
+    }
+
+    // MARK: duels, friends' challenges, compare
+
+    static let duelModes = ["everyone", "followers", "mutual", "off"]
+    /// status: pending | active | done. result: won | lost | tie when done.
+    struct Duel: Hashable, Identifiable {
+        let id: String, metric: String, days: Int, status: String, incoming: Bool, username: String, displayName: String
+        let startsAt: Int64?, endsAt: Int64?, mine: Int, theirs: Int, result: String?
+    }
+    struct Duels: Hashable { let list: [Duel]; let setting: String }
+    struct OwnEntry: Hashable { let username: String, displayName: String, progress: Int, you: Bool }
+    struct OwnChallenge: Hashable, Identifiable {
+        let id: String, title: String, metric: String, target: Int, startsAt: Int64, endsAt: Int64
+        let ownerName: String, mine: Bool, members: Int, joined: Bool, progress: Int, top: [OwnEntry]
+    }
+    struct Compare: Hashable { let username: String, displayName: String; let you: [String: Int]; let them: [String: Int] }
+
+    private static func i64(_ v: Any?) -> Int64? { (v as? NSNumber)?.int64Value }
+    static func duels() async -> Outcome<Duels> {
+        await call("GET", "/v1/social/duels", nil) { o in
+            let list = (o["duels"] as? [[String: Any]] ?? []).compactMap { d -> Duel? in
+                guard let id = d["id"] as? String else { return nil }
+                return Duel(id: id, metric: d["metric"] as? String ?? "workouts", days: d["days"] as? Int ?? 7, status: d["status"] as? String ?? "pending",
+                            incoming: d["incoming"] as? Bool ?? false, username: d["username"] as? String ?? "", displayName: d["displayName"] as? String ?? "",
+                            startsAt: i64(d["startsAt"]), endsAt: i64(d["endsAt"]), mine: d["mine"] as? Int ?? 0, theirs: d["theirs"] as? Int ?? 0,
+                            result: d["result"] as? String)
+            }
+            return Duels(list: list, setting: o["setting"] as? String ?? "followers")
+        }
+    }
+    static func startDuel(_ username: String, metric: String, days: Int) async -> Outcome<Void> {
+        guard validUsername(username) else { return .failed(message("", code: 404), code: 404) }
+        return await call("POST", "/v1/social/duels", ["username": username, "metric": metric, "days": days]) { _ in () }
+    }
+    static func answerDuel(_ id: String, _ action: String) async -> Outcome<Void> {
+        guard validPostId(id), ["accept", "decline", "cancel"].contains(action) else { return .failed(message("", code: 400), code: 400) }
+        return await call("POST", "/v1/social/duels/\(id)/\(action)", [:]) { _ in () }
+    }
+    static func setDuelMode(_ mode: String) async -> Outcome<Void> {
+        guard duelModes.contains(mode) else { return .failed(message("", code: 400), code: 400) }
+        return await call("PUT", "/v1/social/duel-setting", ["mode": mode]) { _ in () }
+    }
+    static func ownChallenges() async -> Outcome<[OwnChallenge]> {
+        await call("GET", "/v1/social/own-challenges", nil) { o in
+            (o["challenges"] as? [[String: Any]] ?? []).compactMap { c -> OwnChallenge? in
+                guard let id = c["id"] as? String else { return nil }
+                let owner = c["owner"] as? [String: Any] ?? [:]
+                let top = (c["top"] as? [[String: Any]] ?? []).map {
+                    OwnEntry(username: $0["username"] as? String ?? "", displayName: $0["displayName"] as? String ?? "", progress: $0["progress"] as? Int ?? 0, you: $0["you"] as? Bool ?? false)
+                }
+                return OwnChallenge(id: id, title: c["title"] as? String ?? "", metric: c["metric"] as? String ?? "workouts", target: c["target"] as? Int ?? 1,
+                                    startsAt: i64(c["startsAt"]) ?? 0, endsAt: i64(c["endsAt"]) ?? 0, ownerName: owner["displayName"] as? String ?? "",
+                                    mine: c["mine"] as? Bool ?? false, members: c["members"] as? Int ?? 0, joined: c["joined"] as? Bool ?? false,
+                                    progress: c["progress"] as? Int ?? 0, top: top)
+            }
+        }
+    }
+    static func createOwn(title: String, metric: String, target: Int, days: Int) async -> Outcome<Void> {
+        await call("POST", "/v1/social/own-challenges", ["title": title, "metric": metric, "target": target, "days": days]) { _ in () }
+    }
+    static func joinOwn(_ id: String, _ on: Bool) async -> Outcome<Void> {
+        guard validPostId(id) else { return .failed(message("", code: 400), code: 400) }
+        return await call("POST", "/v1/social/own-challenges/\(id)/\(on ? "join" : "leave")", [:]) { _ in () }
+    }
+    static func deleteOwn(_ id: String) async -> Outcome<Void> {
+        guard validPostId(id) else { return .failed(message("", code: 400), code: 400) }
+        return await call("DELETE", "/v1/social/own-challenges/\(id)", nil) { _ in () }
+    }
+    static func compare(_ username: String) async -> Outcome<Compare> {
+        guard validUsername(username) else { return .failed(message("", code: 404), code: 404) }
+        return await call("GET", "/v1/social/compare/\(username)", nil) { o in
+            func m(_ k: String) -> [String: Int] { (o[k] as? [String: Any] ?? [:]).compactMapValues { ($0 as? Int).map { min(max($0, 0), 80) } } }
+            return Compare(username: o["username"] as? String ?? username, displayName: o["displayName"] as? String ?? username, you: m("you"), them: m("them"))
+        }
     }
 
     // MARK: the official account's tools (only it gets answers)
