@@ -260,7 +260,8 @@ final class AppModel {
     }
 
     private func updateLiveActivity() {
-        guard let w = active else { LiveWorkout.end(); return }
+        // Nothing on the lock screen while you're still planning.
+        guard let w = active, clockStarted else { LiveWorkout.end(); return }
         let rest = restEndsAt.flatMap { $0 > Date() ? $0 : nil }
         var state = WorkoutActivityAttributes.ContentState(exercise: tr("All sets done"), detail: tr("Finish the workout in the app."),
                                                            restEndsAt: rest, canLog: false)
@@ -644,11 +645,46 @@ final class AppModel {
         adjustNote = (logged.order, text)
     }
 
+    /// The clock started for the active workout (a set logged or Start tapped). Until then nothing goes live.
+    var clockTapped = false
+    var clockStarted: Bool { WorkoutClock.started(anyLogged: active?.sets.contains { $0.completed } == true, startTapped: clockTapped) }
+
+    /// Start the clock now (the Start button), or at the first logged set (minus about a minute).
+    func startClock(logged: Bool = false) {
+        guard let w = active else { return }
+        if clockStarted && !logged { return }
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        store.startClock(at: logged ? WorkoutClock.startFor(firstSetAt: now, createdAt: w.startedAt) : now)
+        clockTapped = true
+        refresh()
+        goLive()
+    }
+
+    /// Leaving a workout with nothing logged: keep its exercises as a routine instead.
+    func saveActiveAsRoutine(_ name: String) -> String? {
+        guard let w = active, !w.sets.isEmpty else { return tr("Add an exercise first.") }
+        let items = w.blocks.map { b in
+            RoutineItem(exerciseId: b.sets[0].exerciseId, sets: min(max(b.sets.count, 1), 10), reps: min(max(b.sets[0].targetReps ?? b.sets[0].reps, 1), 50))
+        }
+        let n = name.trimmingCharacters(in: .whitespaces)
+        return saveRoutine(Routine(id: 0, name: String((n.isEmpty ? tr("My routine") : n).prefix(40)), items: Array(items.prefix(Routine.maxItems))))
+    }
+
+    /// The heaviest set last time on this exercise (weight kg, reps), for the typo check.
+    func lastSet(of exerciseId: Int64) -> (Double, Int)? {
+        let rows = completedSets.filter { $0.exerciseId == exerciseId }
+        guard let last = rows.map(\.startedAt).max() else { return nil }
+        return rows.filter { $0.startedAt == last }.max { $0.weightKg < $1.weightKg }.map { ($0.weightKg, $0.reps) }
+    }
+    func bestKg(of exerciseId: Int64) -> Double? { completedSets.filter { $0.exerciseId == exerciseId }.map(\.weightKg).max() }
+
     func logSet(_ s: WorkoutSet) {
+        let firstSet = active?.sets.contains { $0.completed } == false && !clockTapped
         var t = s
         t.completed = true
         store.updateSet(t)
         adjustRemaining(after: t)
+        if firstSet { startClock(logged: true) }
         let rest = TimeInterval(restAfter(t))
         restExercise = exercise(s.exerciseId).map { I18n.english($0.name) }
         if rest <= 0 {
@@ -899,15 +935,23 @@ final class AppModel {
         if id != seenActive {
             let was = seenActive
             seenActive = id
+            clockTapped = false
             if id == nil, was != nil {
                 friends?.workoutEnded(); following = nil; livePrompt = nil
-            } else if id != nil, !joiningFriend, partner?.live == nil, let w = active, let friends {
-                let items = w.blocks.compactMap { b in canonicalName(b.sets[0].exerciseId).map { IroncueAPI.PlanItem(exercise: $0, sets: b.sets.count) } }
-                let title = w.title
-                Task { await friends.workoutStarted(title: title, plan: items) }
+            } else if id != nil, clockStarted {
+                // Building a workout isn't training: friends see you once the clock starts (first set or Start).
+                goLive()
             }
         }
         sendCurrentExercise()
+    }
+
+    /// Friends who may see you can now see you training.
+    private func goLive() {
+        guard !joiningFriend, partner?.live == nil, let w = active, let friends else { return }
+        let items = w.blocks.compactMap { b in canonicalName(b.sets[0].exerciseId).map { IroncueAPI.PlanItem(exercise: $0, sets: b.sets.count) } }
+        let title = w.title
+        Task { await friends.workoutStarted(title: title, plan: items) }
     }
 
     /// The exercise you're on now (English name and place), for friends doing your workout.
@@ -1121,11 +1165,21 @@ final class AppModel {
         for e in exercises { infos[e.id] = e }
         var names: [Int64: String] = [:]
         for e in exercises { names[e.id] = e.name }
-        let records = Records.detect(logged, before: before, names: names, timed: store.timedIds)
+        // Records that look impossible (a huge jump over your best, or past human limits) get no gold tag.
+        var bestBefore: [Int64: Double] = [:]
+        for b in before where b.weightKg > 0 { bestBefore[b.exerciseId] = max(bestBefore[b.exerciseId] ?? 0, b.weightKg) }
+        let records = Records.detect(logged, before: before, names: names, timed: store.timedIds).filter { r in
+            guard let top = logged.filter({ $0.exerciseId == r.exerciseId }).max(by: { $0.weightKg < $1.weightKg }) else { return true }
+            return AntiCheat.plausibleRecord(weightKg: top.weightKg, reps: top.reps, previousBestKg: bestBefore[r.exerciseId])
+        }
         let f = WorkoutSummary.compute(workout: logged, history: before, infos: infos, records: records.count)
         s["records"] = Array(records.prefix(10).map(\.text))
         s["muscles"] = f.muscleSets.map { ["key": $0.0.rawValue.lowercased(), "sets": $0.1] as [String: Any] }
         if let pct = f.changePct { s["changePct"] = pct }
+        let end = w.finishedAt ?? w.startedAt
+        let minutes = Int((end - w.startedAt) / 60_000)
+        s["badges"] = PostBadges.earnedIn(trophies.earned, startedAt: w.startedAt, finishedAt: end).map { ["key": PostBadges.key($0), "tier": min(max($0.tier, 0), 5)] as [String: Any] }
+        s["live"] = AntiCheat.loggedLive(minutes: minutes, sets: logged.count)
         return s
     }
 
@@ -1140,11 +1194,21 @@ final class AppModel {
         return String(format: "%04d-%02d", c.year!, c.month!)
     }
     /// This month's workouts, sets and records (UTC month, like the server).
+    /// Workouts that count for boards, challenges and duels: logged live, 10+ minutes, sets that fit the time, 2 a day.
+    func competitionIds() -> Set<Int64> {
+        let ws = store.finishedWorkouts.map { w in
+            AntiCheat.W(id: w.id, startedAt: w.startedAt, minutes: Int(((w.finishedAt ?? w.startedAt) - w.startedAt) / 60_000),
+                        sets: w.sets.filter { $0.completed && $0.drop != true }.count)
+        }
+        return Set(AntiCheat.competitionWorkouts(ws).map(\.id))
+    }
+
     func monthProgress() -> [String: Int] {
         var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
         let start = Int64(cal.dateInterval(of: .month, for: Date())!.start.timeIntervalSince1970 * 1000)
         let all = completedSets.filter { $0.reps > 0 }
-        let rows = all.filter { $0.startedAt >= start }
+        let counted = competitionIds()
+        let rows = all.filter { $0.startedAt >= start && counted.contains($0.workoutId) }
         // Records are recounted from history every time, so deleting a workout takes its records out too.
         var names: [Int64: String] = [:]
         for e in exercises { names[e.id] = e.name }
@@ -1180,7 +1244,8 @@ final class AppModel {
             let now = Int64(Date().timeIntervalSince1970 * 1000)
             let day: Int64 = 86_400_000
             var starts: [Int64: Int64] = [:]
-            for s in completedSets where s.reps > 0 { starts[s.workoutId] = s.startedAt }
+            let counted = competitionIds()
+            for s in completedSets where s.reps > 0 && counted.contains(s.workoutId) { starts[s.workoutId] = s.startedAt }
             let times = Array(starts.values)
             let goal = min(max(profile?.daysPerWeek ?? 3, 1), 7)
             let streak = Streaks.compute(times, target: goal, now: now).weeks

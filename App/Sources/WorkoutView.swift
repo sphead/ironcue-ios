@@ -61,6 +61,8 @@ private struct FocusWorkout: View {
     @State private var focusId: Int64?
     @State private var showPicker = false
     @State private var confirmFinish = false
+    @State private var saveRoutine = false
+    @State private var routineName = ""
     @State private var confirmDiscard = false
     @State private var swapRef: WorkoutSet?
     @State private var showSafety = false
@@ -180,6 +182,14 @@ private struct FocusWorkout: View {
                 model.addCustomExercise(name: name, muscle: muscle, equip: equip, compound: compound)
             }
         }
+        .alert(tr("Save this as a routine for later?"), isPresented: $saveRoutine) {
+            TextField(tr("Name"), text: $routineName)
+            Button(tr("Save routine")) { _ = model.saveActiveAsRoutine(routineName); model.discardWorkout() }
+            Button(tr("Don't save"), role: .destructive) { model.discardWorkout() }
+            Button(tr("Cancel"), role: .cancel) {}
+        } message: {
+            Text(tr("Nothing is logged yet. Keep these exercises as a routine and start it when you're ready."))
+        }
         .alert(tr("Finish workout?"), isPresented: $confirmFinish) {
             Button(tr("Keep going"), role: .cancel) {}
             Button(tr("Finish")) { workoutsSeen += 1; model.finishWorkout(); onFinished() }
@@ -201,8 +211,15 @@ private struct FocusWorkout: View {
             VStack(alignment: .leading, spacing: 2) {
                 let done = sets.filter(\.completed).count
                 Text(tr("{0} of {1} sets", done, sets.count)).font(Typo.number(26)).foregroundStyle(Focus.text)
-                let elapsed = Int(now.timeIntervalSince1970) - Int(workout.startedAt / 1000)
-                Text("\(workout.title) · \(fmtDuration(elapsed))").font(Typo.small).foregroundStyle(Focus.muted)
+                if model.clockStarted {
+                    let elapsed = Int(now.timeIntervalSince1970) - Int(workout.startedAt / 1000)
+                    Text("\(workout.title) · \(fmtDuration(elapsed))").font(Typo.small).foregroundStyle(Focus.muted)
+                } else {
+                    HStack(spacing: 6) {
+                        Text("\(workout.title) · " + tr("Planning · not started")).font(Typo.small).foregroundStyle(Focus.muted)
+                        Button(tr("Start")) { model.startClock() }.font(Typo.label).foregroundStyle(Focus.accent)
+                    }
+                }
             }
             Spacer()
             Button { focusMode.toggle(); finishedOrder = nil; focusId = nil } label: {
@@ -234,7 +251,10 @@ private struct FocusWorkout: View {
                     .background(Focus.control, in: RoundedRectangle(cornerRadius: 12))
             }
             .accessibilityLabel(tr("More"))
-            Button(tr("Finish")) { confirmFinish = true }
+            Button(tr("Finish")) {
+                // Nothing logged: offer to keep it as a routine instead of an empty workout.
+                if !sets.isEmpty && !sets.contains(where: \.completed) { routineName = workout.title; saveRoutine = true } else { confirmFinish = true }
+            }
                 .font(Typo.label)
                 .foregroundStyle(Focus.onAccent)
                 .padding(.horizontal, 16)
@@ -316,7 +336,8 @@ private struct FocusWorkout: View {
                 supersetLabel: RestRules.labels(workout.blocks.map { ($0.order, $0.sets.first?.supersetGroup) })[f.order],
                 onSuperset: f.supersetGroup == nil && sets.contains { $0.order > f.order } ? { model.supersetWithNext(order: f.order) } : nil,
                 onLeaveSuperset: f.supersetGroup != nil ? { model.leaveSuperset(order: f.order) } : nil,
-                onAddDrop: model.dropAllowed(f.exerciseId) ? { model.addDrop(after: f) } : nil
+                onAddDrop: model.dropAllowed(f.exerciseId) ? { model.addDrop(after: f) } : nil,
+                lastSet: model.lastSet(of: f.exerciseId), bestKg: model.bestKg(of: f.exerciseId)
             )
             // Weights are stored in kg; a new id redraws the card in kg or lb as soon as the switch changes,
             // and with the lighter weight right after "Too heavy today".
@@ -557,6 +578,10 @@ private struct FocusCard: View {
     var onSuperset: (() -> Void)? = nil
     var onLeaveSuperset: (() -> Void)? = nil
     var onAddDrop: (() -> Void)? = nil
+    /// Last time on this exercise (kg, reps) and the heaviest ever, for the typo check.
+    var lastSet: (Double, Int)? = nil
+    var bestKg: Double? = nil
+    @State private var keepOdd: Double?
 
     @State private var weight: Double
     @State private var reps: Int
@@ -570,7 +595,9 @@ private struct FocusCard: View {
          nextLabel: String?, onSwap: @escaping () -> Void, onLog: @escaping (WorkoutSet) -> Void, onUndo: @escaping () -> Void,
          warmups: [WarmupSet] = [], onHowTo: @escaping () -> Void = {}, onPlates: @escaping (Double) -> Void = { _ in },
          onTooHeavy: (() -> Void)? = nil, supersetLabel: String? = nil, onSuperset: (() -> Void)? = nil,
-         onLeaveSuperset: (() -> Void)? = nil, onAddDrop: (() -> Void)? = nil) {
+         onLeaveSuperset: (() -> Void)? = nil, onAddDrop: (() -> Void)? = nil, lastSet: (Double, Int)? = nil, bestKg: Double? = nil) {
+        self.lastSet = lastSet
+        self.bestKg = bestKg
         self.onTooHeavy = onTooHeavy
         self.supersetLabel = supersetLabel
         self.onSuperset = onSuperset
@@ -726,6 +753,25 @@ private struct FocusCard: View {
                 }
             } }
 
+            // Typo check: an extra zero, a missing digit or kg/lb mixed up. Hard limits can't be saved.
+            let check: TypoCheck.Result = timed ? .ok : TypoCheck.check(weightKg: repsOnly ? 0 : weight, reps: reps, lastKg: lastSet?.0, bestKg: bestKg, lbs: Units.lbs)
+            let odd: Double? = { if case .suspicious(let s) = check, keepOdd != weight { return s }; return nil }()
+            let blocked: (String, Double?)? = { if case .blocked(let r, let s) = check { return (r, s) }; return nil }()
+            if odd != nil || blocked != nil {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(blocked?.0 ?? (Units.w(weight) + "? " + (lastSet.map { tr("Last time: {0} × {1}.", Units.w($0.0), $0.1) } ?? "")))
+                        .font(Typo.bodyBold).foregroundStyle(Color(red: 0.99, green: 0.9, blue: 0.54))
+                    HStack(spacing: 8) {
+                        if let fix = odd ?? blocked?.1 {
+                            let rounded = (fix / step).rounded() * step
+                            Button(tr("Use {0}", Units.w(rounded))) { weight = rounded; keepOdd = nil }.buttonStyle(.borderedProminent)
+                        }
+                        if odd != nil { Button(tr("Keep {0}", Units.w(weight))) { keepOdd = weight }.buttonStyle(.bordered) }
+                    }
+                }
+                .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(red: 0.23, green: 0.16, blue: 0.07), in: RoundedRectangle(cornerRadius: 12))
+            }
             Button {
                 var s = set
                 s.weightKg = timed || repsOnly ? 0 : weight
@@ -740,6 +786,7 @@ private struct FocusCard: View {
                     .frame(maxWidth: .infinity, minHeight: 58)
                     .background(Focus.accent, in: RoundedRectangle(cornerRadius: 14))
             }
+            .disabled(odd != nil || blocked != nil)
             .sensoryFeedback(.success, trigger: set.completed)
 
             if set.completed {

@@ -55,6 +55,10 @@ enum CommunityCheck {
             let what = (i.title ?? "").isEmpty ? tr("workout") : i.title!
             return i.count <= 1 ? tr("{0} liked your {1}.", who, what) : tr("{0} and {1} others liked your {2}.", who, i.count - 1, what)
         case "badge": return tr("You finished a monthly challenge and earned its badge.")
+        case "record": return tr("{0} set a record: {1}. Send kudos?", i.displayName ?? "@\(i.username ?? "")", i.title ?? "")
+        case "comment":
+            let what = (i.title ?? "").isEmpty ? tr("workout") : i.title!
+            return tr("{0} commented on your {1}.", i.displayName ?? "@\(i.username ?? "")", what)
         default:
             let what = (i.title ?? "").isEmpty ? tr("a workout") : i.title!
             return tr("{0} posted {1}.", i.displayName ?? "@\(i.username ?? "")", what)

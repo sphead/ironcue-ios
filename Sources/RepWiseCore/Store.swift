@@ -539,6 +539,9 @@ public final class RepWiseStore {
         }
     }
 
+    /// The workout clock starts at `at` (first set logged, or Start tapped).
+    public func startClock(at: Int64) { mutateActive { $0.startedAt = at } }
+
     public func removeExercise(order: Int) { mutateActive { $0.sets.removeAll { $0.order == order } } }
 
     /// Supersets the exercise at `order` with the next one (joining its group if it has one). False when there's none.
