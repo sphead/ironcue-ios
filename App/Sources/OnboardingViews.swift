@@ -4,12 +4,9 @@ import RepWiseCore
 
 // MARK: - Step 1: Sign in
 
+/// One screen: the message and sign-in together (no slides to swipe through).
 struct SignInView: View {
-    @AppStorage("introSeen") private var introSeen = false
-
-    var body: some View {
-        if introSeen { SignInPanel() } else { IntroSlides { introSeen = true } }
-    }
+    var body: some View { SignInPanel() }
 }
 
 /// Three short slides on first launch (once per install), with Skip.
@@ -72,9 +69,16 @@ struct SignInPanel: View {
     var body: some View {
         VStack(spacing: 14) {
             Spacer()
-            LogoMark(size: 88)
-            Text(tr("Ironcue")).font(Typo.jakarta(34, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink)
-            Text(tr("Your AI coach for the gym.")).font(Typo.body).foregroundStyle(Brand.muted).multilineTextAlignment(.center)
+            // Rising bars: getting stronger, one workout at a time.
+            HStack(alignment: .bottom, spacing: 8) {
+                ForEach(Array([(40, 0x1E3A8A), (58, 0x1E40AF), (72, 0x2563EB), (96, 0x3B82F6), (124, 0x6EA8FF)].enumerated()), id: \.offset) { _, b in
+                    RoundedRectangle(cornerRadius: 6).fill(Color(hex: UInt32(b.1))).frame(width: 22, height: CGFloat(b.0))
+                }
+            }
+            .frame(height: 130, alignment: .bottom)
+            .accessibilityHidden(true)
+            Text(tr("A coach that picks your weights")).font(Typo.jakarta(32, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink).multilineTextAlignment(.center)
+            Text(tr("Log your sets. Ironcue tells you what to lift next time, so you keep getting stronger.")).font(Typo.body).foregroundStyle(Brand.muted).multilineTextAlignment(.center)
             Spacer()
 
             if let error {

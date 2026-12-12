@@ -199,3 +199,37 @@ public enum RecordsWall {
     /// Set in the last 7 days.
     public static func isNew(_ r: BestLift, now: Int64) -> Bool { (0...7 * 86_400_000).contains(now - r.at) }
 }
+
+/// One lift's story for the Records wall: best set, most reps, biggest workout, best each month. Same as Android.
+public struct LiftStory: Equatable, Sendable {
+    public let exerciseId: Int64
+    public let bestWeightKg: Double?, bestReps: Int?, bestAt: Int64?, bestMaxKg: Double
+    public let mostReps: Int, mostRepsWeightKg: Double, mostRepsAt: Int64?
+    public let bestWorkoutKg: Double, bestWorkoutAt: Int64?
+    /// Best estimated max per calendar month, oldest first; 0 for months with no sets.
+    public let monthly: [Double]
+}
+
+public enum LiftStories {
+    public static func of(_ sets: [LoggedSet], exerciseId: Int64, now: Int64, months: Int = 8, calendar: Calendar = .current) -> LiftStory? {
+        let mine = sets.filter { $0.exerciseId == exerciseId && $0.reps > 0 && $0.startedAt <= now }
+        guard !mine.isEmpty else { return nil }
+        let e = { (s: LoggedSet) in ProgressionEngine.e1rm(s.weightKg, s.reps, nil) }
+        let best = mine.filter { $0.weightKg > 0 }.max { e($0) < e($1) }
+        let mostReps = mine.max { ($0.reps, $0.weightKg) < ($1.reps, $1.weightKg) }!
+        let byWorkout = Dictionary(grouping: mine, by: \.workoutId).mapValues { $0.reduce(0) { $0 + $1.weightKg * Double($1.reps) } }
+        let top = byWorkout.max { $0.value < $1.value }
+        let nowDate = Date(timeIntervalSince1970: Double(now) / 1000)
+        let thisMonth = calendar.dateInterval(of: .month, for: nowDate)!.start
+        let monthly: [Double] = (0..<months).reversed().map { back in
+            let start = calendar.date(byAdding: .month, value: -back, to: thisMonth)!
+            let end = calendar.date(byAdding: .month, value: 1, to: start)!
+            let from = Int64(start.timeIntervalSince1970 * 1000), to = Int64(end.timeIntervalSince1970 * 1000)
+            return mine.filter { $0.startedAt >= from && $0.startedAt < to && $0.weightKg > 0 }.map(e).max() ?? 0
+        }
+        return LiftStory(exerciseId: exerciseId, bestWeightKg: best?.weightKg, bestReps: best?.reps, bestAt: best?.startedAt, bestMaxKg: best.map(e) ?? 0,
+                         mostReps: mostReps.reps, mostRepsWeightKg: mostReps.weightKg, mostRepsAt: mostReps.startedAt,
+                         bestWorkoutKg: top?.value ?? 0, bestWorkoutAt: top.flatMap { t in mine.first { $0.workoutId == t.key }?.startedAt },
+                         monthly: monthly)
+    }
+}

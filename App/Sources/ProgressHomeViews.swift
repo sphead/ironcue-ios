@@ -274,43 +274,102 @@ struct Sparkline: Shape {
 struct RecordsView: View {
     @Environment(AppModel.self) private var model
     let open: (ProgressRoute) -> Void
-    @State private var filter = 0
-
-    private let kinds: [Set<PrKind>?] = [nil, [.estimatedMax, .heaviest], [.mostReps], [.longestHold]]
+    @State private var selected: Int64?
 
     var body: some View {
-        let all = model.recordHistory
-        let shown = all.filter { r in kinds[filter]?.contains(r.record.kind) ?? true }
-        let monthStart = Int64((Calendar.current.dateInterval(of: .month, for: Date())?.start ?? Date()).timeIntervalSince1970 * 1000)
+        // Lifts with weight first (heaviest estimated max first), then bodyweight ones.
+        let lifts = model.bestLifts.sorted { ($0.bodyweightOnly ? 1 : 0, -$0.bestMaxKg) < ($1.bodyweightOnly ? 1 : 0, -$1.bestMaxKg) }
+        let pick = lifts.first { $0.exerciseId == selected } ?? lifts.first
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let story = pick.flatMap { LiftStories.of(model.completedSets, exerciseId: $0.exerciseId, now: now) }
+        let newIds = Set(model.recordHistory.filter { now - $0.at >= 0 && now - $0.at <= 7 * 86_400_000 }.map(\.record.exerciseId))
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(tr("{0} this month", all.filter { $0.at >= monthStart }.count)).font(Typo.title).foregroundStyle(Brand.ink)
-                    Text(tr("{0} records since you started", all.count)).font(Typo.small).foregroundStyle(Brand.muted)
-                }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
-                .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(Array([tr("All"), tr("Heaviest"), tr("Most reps"), tr("Longest hold")].enumerated()), id: \.offset) { i, l in
-                            PillChip(label: l, selected: filter == i) { filter = i }
+            LazyVStack(alignment: .leading, spacing: 12) {
+                if lifts.isEmpty {
+                    Text(tr("Your records show up here.")).font(Typo.body).foregroundStyle(Brand.muted)
+                } else {
+                    Text(tr("Pick a lift to see how far you've come")).font(Typo.body).foregroundStyle(Brand.muted)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(lifts.prefix(12), id: \.exerciseId) { l in PillChip(label: l.name, selected: pick?.exerciseId == l.exerciseId) { selected = l.exerciseId } }
                         }
                     }
-                }
-                if shown.isEmpty { Text(tr("Your records show up here.")).font(Typo.body).foregroundStyle(Brand.muted) }
-                ForEach(Array(shown.prefix(200).enumerated()), id: \.offset) { _, r in
-                    Button { open(.workout(r.workoutId)) } label: { line(r) }.buttonStyle(.plain)
-                    Divider().overlay(Brand.divider)
+                    if let story { storyCard(story) }
+                    Text(tr("ALL LIFTS")).font(Typo.caps).foregroundStyle(Brand.muted).padding(.top, 8)
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                        ForEach(lifts, id: \.exerciseId) { l in
+                            plaque(l, isNew: newIds.contains(l.exerciseId), selected: l.exerciseId == pick?.exerciseId) { selected = l.exerciseId }
+                        }
+                    }
                 }
                 Button(tr("Best lifts and badges")) { open(.badges) }.font(Typo.label).frame(minHeight: 44)
             }
             .padding(16)
         }
         .background(Brand.page)
-        .navigationTitle(tr("Records"))
+        .navigationTitle(tr("Records wall"))
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private let gold = Color(hex: 0xF5B83D)
+
+    private func storyCard(_ st: LiftStory) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(tr("BEST EVER")).font(Typo.caps).foregroundStyle(gold)
+            if let w = st.bestWeightKg, let r = st.bestReps {
+                Text("\(Units.w(w)) × \(r)").font(Typo.number(34)).foregroundStyle(Brand.ink)
+                Text([st.bestAt.map(dayText), tr("estimated max {0}", Units.w(st.bestMaxKg))].compactMap { $0 }.joined(separator: " · "))
+                    .font(Typo.small).foregroundStyle(Brand.muted)
+                let top = max(st.monthly.max() ?? 0, 1)
+                HStack(alignment: .bottom, spacing: 6) {
+                    ForEach(Array(st.monthly.enumerated()), id: \.offset) { i, v in
+                        RoundedRectangle(cornerRadius: 4).fill(v <= 0 ? Brand.line : (i == st.monthly.count - 1 ? gold : Brand.blue))
+                            .frame(maxWidth: .infinity).frame(height: 64 * max(0.05, v / top))
+                    }
+                }
+                .frame(height: 64, alignment: .bottom).padding(.top, 6)
+                .accessibilityElement(children: .ignore).accessibilityLabel(tr("Best estimated max each month, last 8 months"))
+                Text(tr("Best each month, last 8 months")).font(Typo.caps).foregroundStyle(Brand.muted)
+            } else {
+                Text(tr("{0} reps", st.mostReps)).font(Typo.number(34)).foregroundStyle(Brand.ink)
+                if let t = st.mostRepsAt { Text(dayText(t)).font(Typo.small).foregroundStyle(Brand.muted) }
+            }
+            Divider().overlay(Brand.divider)
+            storyRow(tr("Most reps"), st.mostRepsWeightKg > 0 ? "\(Units.w(st.mostRepsWeightKg)) × \(st.mostReps)" : tr("{0} reps", st.mostReps), st.mostRepsAt)
+            if st.bestMaxKg > 0 { storyRow(tr("Best estimated max"), Units.w(st.bestMaxKg), st.bestAt) }
+            if st.bestWorkoutKg > 0 { storyRow(tr("Most in one workout"), Units.short(st.bestWorkoutKg) + " " + Units.label, st.bestWorkoutAt) }
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
+    }
+
+    private func storyRow(_ label: String, _ value: String, _ at: Int64?) -> some View {
+        HStack {
+            Text(label).font(Typo.body).foregroundStyle(Brand.ink)
+            Spacer()
+            VStack(alignment: .trailing, spacing: 0) {
+                Text(value).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                if let at { Text(dayText(at)).font(Typo.caps).foregroundStyle(Brand.muted) }
+            }
+        }
+        .frame(minHeight: 40)
+    }
+
+    private func plaque(_ l: BestLift, isNew: Bool, selected: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(isNew ? tr("NEW THIS WEEK") : dayText(l.at).uppercased()).font(Typo.caps).foregroundStyle(isNew ? gold : Brand.muted).lineLimit(1)
+                Text(l.name).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(2).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                Text(l.bodyweightOnly || l.weightKg <= 0 ? tr("{0} reps", l.reps) : "\(Units.w(l.weightKg)) × \(l.reps)")
+                    .font(Typo.number(20)).foregroundStyle(Brand.ink).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .padding(12).frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
+            .background(selected ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(selected ? Brand.blue : (isNew ? gold : Brand.line), lineWidth: isNew || selected ? 1.5 : 1))
+        }
+        .buttonStyle(.plain)
     }
 
     private func line(_ r: DatedRecord) -> some View {
@@ -353,4 +412,8 @@ struct BadgesView: View {
         .navigationTitle(tr("Best lifts and badges"))
         .navigationBarTitleDisplayMode(.inline)
     }
+}
+
+private func dayText(_ ms: Int64) -> String {
+    Date(timeIntervalSince1970: Double(ms) / 1000).formatted(date: .abbreviated, time: .omitted)
 }

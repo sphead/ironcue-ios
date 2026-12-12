@@ -2,6 +2,9 @@ import Foundation
 
 /// Spider (radar) charts: six muscle groups, each value 0...1. Same rules as Android Radar.kt.
 public enum Radar {
+    /// A radar only says something when the workout hit 3 or more of the 6 groups. Same as Android.
+    public static func worthShowing(_ setsPerGroup: [Int]) -> Bool { setsPerGroup.filter { $0 > 0 }.count >= 3 }
+
     public static let axes: [MuscleGroup] = [.chest, .back, .shoulders, .arms, .legs, .core]
 
     private static let baseTarget: [MuscleGroup: Int] = [.chest: 10, .back: 12, .shoulders: 8, .arms: 8, .legs: 14, .core: 6]

@@ -641,9 +641,11 @@ struct PostRadarAndLifts: View {
         let top = max(raw.max() ?? 0, 1)
         let values = raw.map { min(max(Double($0) / Double(top), 0.06), 1) }
         let lifts = post.workout.exercises.filter { !$0.best.isEmpty }.prefix(3)
-        if !post.extras.muscles.isEmpty || !lifts.isEmpty {
+        // A focused day (legs only) makes a thin line, not a shape: the muscle bar above already says it.
+        let showRadar = Radar.worthShowing(raw)
+        if showRadar || !lifts.isEmpty {
             HStack(spacing: 12) {
-                if !post.extras.muscles.isEmpty {
+                if showRadar {
                     RadarChart(series: [RadarSeries(values: values, color: Brand.blue)], size: 112,
                                description: post.extras.muscles.map { "\($0.key) \($0.sets)" }.joined(separator: ", "))
                 }
