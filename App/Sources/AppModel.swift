@@ -1125,6 +1125,34 @@ final class AppModel {
         if case .ok(let (p, blocked)) = await SocialAPI.me() { socialProfile = p; blockedUsers = blocked }
     }
 
+    /// "Restore from my posts": your own workout posts whose workout isn't in your history.
+    /// .failed carries a message ready to show.
+    func postsMissingFromHistory() async -> SocialAPI.Outcome<[PostRestore.PostWorkout]> {
+        if socialProfile == nil { await loadSocial() }
+        guard let me = socialProfile, me.isPublic else {
+            return .failed(tr("You need a public profile with posts to restore from them."), code: 403)
+        }
+        switch await SocialAPI.user(me.username) {
+        case .failed(let m, let code): return .failed(m, code: code)
+        case .ok(let page):
+            let posts = page.posts.filter { $0.mine && $0.kind == "workout" && !$0.workout.cardio }.map { p in
+                PostRestore.PostWorkout(startedAt: p.workout.startedAt, minutes: p.workout.minutes, title: p.workout.title,
+                    exercises: p.workout.exercises.enumerated().map { i, e in
+                        PostRestore.PostExercise(name: e.name, sets: e.sets, reps: i < p.extras.reps.count && p.extras.reps[i] > 0 ? p.extras.reps[i] : nil, best: e.best)
+                    })
+            }
+            return .ok(store.postsMissingFromHistory(posts))
+        }
+    }
+
+    /// Adds them to your history (never doubles a workout you already have), then backs up. Returns how many were added.
+    func restoreFromPosts(_ posts: [PostRestore.PostWorkout]) -> Int {
+        let n = store.restoreFromPosts(posts)
+        refresh()
+        backup.syncSoon()
+        return n
+    }
+
     /// Shares a routine as a link. Returns the link, or nil when it failed.
     func shareRoutineLink(_ r: Routine) async -> String? {
         let items = r.items.compactMap { i in canonicalName(i.exerciseId).map { ($0, i.sets, i.reps) } }
