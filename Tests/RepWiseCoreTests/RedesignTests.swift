@@ -104,4 +104,23 @@ final class RedesignTests: XCTestCase {
         XCTAssertEqual(BodyPictures.of("glute_focus").side(back: true), "body_glute_back")
         XCTAssertEqual(BodyPictures.of("upper_lower_12").front, "body_ppl_front")
     }
+
+    func testEveryProgramShowsOnceOnTheProgramsScreen() {
+        let now: Int64 = 1_797_000_000_000 // Dec 2026
+        let shown = ProgramShelf.sections(.all, now: now).flatMap { $0.programs.map(\.id) }
+        XCTAssertEqual(shown.count, Set(shown).count)
+        XCTAssertEqual(Set(shown), Set(ProgramCatalog.all.map(\.id)))
+        XCTAssertEqual(ProgramShelf.total, ProgramCatalog.all.count)
+        XCTAssertTrue(ProgramShelf.sections(.free, now: now).allSatisfy { $0.programs.allSatisfy(\.free) })
+        XCTAssertTrue(ProgramShelf.sections(.home, now: now).flatMap(\.programs).allSatisfy { $0.needs != .fullGym })
+        XCTAssertEqual(ProgramShelf.sections(.new, now: now).reduce(0) { $0 + $1.programs.count }, 10)
+        XCTAssertTrue(ProgramShelf.sections(.new, now: 1_803_900_000_000).isEmpty)
+        XCTAssertTrue(ProgramShelf.newIds.allSatisfy { ProgramCatalog.byId($0) != nil })
+        XCTAssertEqual(BodyPictures.of("runner_strength").back, "body_runner_back")
+        XCTAssertEqual(BodyPictures.of("five_day_split").front, "body_ppl_front")
+        for p in ProgramCatalog.all {
+            XCTAssertTrue(BodyPictures.all.contains(BodyPictures.of(p.id).front))
+            XCTAssertTrue(BodyPictures.all.contains(BodyPictures.of(p.id).back))
+        }
+    }
 }

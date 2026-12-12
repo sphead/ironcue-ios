@@ -254,17 +254,81 @@ public enum BodyPictures {
         "body_glute_front", "body_glute_back", "body_strength_front", "body_strength_back",
         "body_ppl_front", "body_ppl_back", "body_arms_front", "body_arms_back",
         "body_lean_front", "body_busy_front", "body_allfront", "body_allback",
+        "body_power_front", "body_power_back", "body_upper_front", "body_upper_back",
+        "body_posture_front", "body_posture_back", "body_runner_front", "body_runner_back",
     ]
 
     public static func of(_ programId: String) -> Views {
         switch programId {
         case "glute_focus": return Views(front: "body_glute_front", back: "body_glute_back")
         case "strength_foundations": return Views(front: "body_strength_front", back: "body_strength_back")
-        case "push_pull_legs", "upper_lower_12": return Views(front: "body_ppl_front", back: "body_ppl_back")
+        case "push_pull_legs", "upper_lower_12", "full_body_plus", "five_day_split", "athletic_base": return Views(front: "body_ppl_front", back: "body_ppl_back")
+        case "power_base": return Views(front: "body_power_front", back: "body_power_back")
+        case "upper_body_builder": return Views(front: "body_upper_front", back: "body_upper_back")
+        case "back_posture": return Views(front: "body_posture_front", back: "body_posture_back")
+        case "runner_strength": return Views(front: "body_runner_front", back: "body_runner_back")
         case "arms_shoulders": return Views(front: "body_arms_front", back: "body_arms_back")
         case "lean_strong": return Views(front: "body_lean_front", back: "body_allback")
         case "busy_week": return Views(front: "body_busy_front", back: "body_allback")
         default: return Views(front: "body_allfront", back: "body_allback")
+        }
+    }
+}
+
+// MARK: - Programs screen: every program, grouped by goal
+
+/// Quick filters above the program list.
+public enum ProgramFilter: String, CaseIterable, Sendable { case all, free, gym, home, short, new }
+
+public enum ProgramShelf {
+    /// The programs added in December 2026; they carry a "New" label until `newUntil`.
+    public static let newIds: Set<String> = [
+        "no_equipment", "machine_start", "power_base", "full_body_plus", "five_day_split",
+        "upper_body_builder", "back_posture", "easy_joints", "athletic_base", "runner_strength",
+    ]
+    public static let newUntil: Int64 = 1_803_859_200_000 // 2027-03-01 UTC
+
+    public static func isNew(_ id: String, now: Int64) -> Bool { newIds.contains(id) && now < newUntil }
+
+    public static func matches(_ p: TrainingProgram, _ f: ProgramFilter, now: Int64) -> Bool {
+        switch f {
+        case .all: return true
+        case .free: return p.free
+        case .gym: return p.needs == .fullGym
+        case .home: return p.needs != .fullGym
+        case .short: return p.dayOptions.contains { $0 <= 3 }
+        case .new: return isNew(p.id, now: now)
+        }
+    }
+
+    public struct Section: Identifiable, Sendable {
+        public let goal: ProgramGoal
+        public let programs: [TrainingProgram]
+        public var id: String { goal.id }
+    }
+
+    /// A program that fits two goals shows once, under the first.
+    public static func sections(_ filter: ProgramFilter, now: Int64) -> [Section] {
+        var seen = Set<String>()
+        return BodyMap.goals.compactMap { g in
+            let list = g.programIds.filter { seen.insert($0).inserted }.compactMap { ProgramCatalog.byId($0) }.filter { matches($0, filter, now: now) }
+            return list.isEmpty ? nil : Section(goal: g, programs: list)
+        }
+    }
+
+    public static var total: Int { Set(BodyMap.goals.flatMap(\.programIds)).count }
+
+    /// "3 days" or "3 or 6 days".
+    public static func daysText(_ p: TrainingProgram) -> String {
+        p.dayOptions.count == 1 ? tr("{0} days", p.dayOptions[0])
+            : tr("{0} or {1} days", p.dayOptions.dropLast().map(String.init).joined(separator: ", "), p.dayOptions.last ?? 0)
+    }
+
+    public static func gearText(_ p: TrainingProgram) -> String {
+        switch p.needs {
+        case .fullGym: return tr("Gym")
+        case .dumbbells: return tr("Dumbbells")
+        case .bodyweight: return tr("No gear")
         }
     }
 }
