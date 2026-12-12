@@ -1413,6 +1413,48 @@ final class AppModel {
     }
     func stopProgram() { store.stopProgram(); refresh() }
 
+    // MARK: do a different day
+
+    /// This week's program days (done, today, later). Empty without a usable program.
+    var programWeek: [WeekDayEntry] {
+        guard let v = programView, !v.locked, !v.progress.finished else { return [] }
+        return ProgramCatalog.weekDays(v.program, v.active)
+    }
+
+    func swapProgramDay(_ position: Int) {
+        guard active == nil, programView?.locked == false, store.swapProgramDay(position: position) else { return }
+        swapDismissed = nil
+        refresh()
+        replan()
+    }
+
+    /// "Keep X": hide the coach's swap card for this workout.
+    var swapDismissed: Int?
+    func keepTodaysDay() { swapDismissed = store.data.program?.completed }
+
+    /// The coach's swap card: today's main muscles had many hard sets in the last 48 hours and a fresher day is later this week.
+    var swapSuggestion: (SwapSuggestion<Muscle>, WeekDayEntry)? {
+        guard active == nil, let v = programView, !v.locked else { return nil }
+        let week = programWeek
+        let a = v.active
+        let perWeek = max(1, a.daysPerWeek)
+        guard !week.isEmpty, a.swapWeek != a.completed / perWeek, swapDismissed != a.completed else { return nil }
+        let byName = Dictionary(exercises.map { ($0.name.lowercased(), $0) }, uniquingKeysWith: { x, _ in x })
+        let byId = Dictionary(exercises.map { ($0.id, $0) }, uniquingKeysWith: { x, _ in x })
+        func muscles(_ d: ProgramDay) -> Set<Muscle> {
+            let slots = d.slots.filter(\.primary).isEmpty ? d.slots : d.slots.filter(\.primary)
+            return Set(slots.compactMap { s in s.names.lazy.compactMap { byName[$0.lowercased()] ?? byName[I18n.english($0).lowercased()] }.first?.muscle })
+        }
+        let since = Int64(Date().timeIntervalSince1970 * 1000) - 48 * 3_600_000
+        var recent: [Muscle: Int] = [:]
+        for s in completedSets where s.startedAt >= since && s.reps > 0 { if let m = byId[s.exerciseId]?.muscle { recent[m, default: 0] += 1 } }
+        guard let today = week.first(where: { $0.state == .today }) else { return nil }
+        let later = week.filter { $0.state == .later && $0.day.englishTitle != today.day.englishTitle }
+        guard let s = ProgramCatalog.suggestSwap(today: muscles(today.day), later: later.map { ($0.position, muscles($0.day)) }, recent: recent),
+              let day = later.first(where: { $0.position == s.position }) else { return nil }
+        return (s, day)
+    }
+
     // MARK: follow a program together
 
     /// Chooses a program for the whole crew and starts it for you. Everyone else gets "Join in".
