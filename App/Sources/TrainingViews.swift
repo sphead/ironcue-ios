@@ -354,10 +354,10 @@ var proBenefits: [String] { [
 
 struct ProView: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.openURL) private var openURL
     @State private var selectedId = Purchases.yearlyId
     @State private var doc: LegalDoc?
     @State private var buying = false
+    @State private var manage = false
 
     private var purchases: Purchases { model.purchases }
     private var selected: Product? {
@@ -389,9 +389,9 @@ struct ProView: View {
                     }
                 }
                 if model.pro {
-                    SecondaryButton(title: tr("Manage subscription")) {
-                        if let url = URL(string: "https://apps.apple.com/account/subscriptions") { openURL(url) }
-                    }
+                    // Apple's own sheet, inside the app: works for App Store, TestFlight and sandbox purchases
+                    // (the web page can't show TestFlight ones).
+                    SecondaryButton(title: tr("Manage subscription")) { manage = true }
                 } else {
                     plans
                 }
@@ -418,6 +418,11 @@ struct ProView: View {
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $doc) { LegalDocSheet(doc: $0) }
+        .manageSubscriptionsSheet(isPresented: $manage)
+        .onChange(of: manage) { _, open in
+            // After a change in the sheet (cancel, switch plan), re-read what the phone is entitled to.
+            if !open { Task { await purchases.refreshEntitlement() } }
+        }
         .task { if purchases.status != .ready { await purchases.load() } }
     }
 
