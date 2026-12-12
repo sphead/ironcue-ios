@@ -35,6 +35,18 @@ public enum Units {
         return lbs ? tr("{0} mi", t) : tr("{0} km", t)
     }
 
+    /// A big total as a short number, no unit: "840", "8.4k", "12k", "1.2M" (current unit). Same as Android Units.short.
+    public static func short(_ kg: Double) -> String {
+        let v = abs(lbs ? kg * lbPerKg : kg)
+        var t: String
+        if v < 1_000 { t = String(Int(v.rounded())) }
+        else if v < 10_000 { t = String(format: "%.1fk", (v / 100).rounded(.down) / 10).replacingOccurrences(of: ".0k", with: "k") }
+        else if v < 1_000_000 { t = "\(Int(v / 1_000))k" }
+        else { t = String(format: "%.1fM", (v / 100_000).rounded(.down) / 10).replacingOccurrences(of: ".0M", with: "M") }
+        if I18n.decimalComma { t = t.replacingOccurrences(of: ".", with: ",") }
+        return t
+    }
+
     /// Large totals (volume): "12,340 kg".
     public static func whole(_ kg: Double) -> String {
         let v = Int((lbs ? kg * lbPerKg : kg).rounded())

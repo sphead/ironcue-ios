@@ -5,11 +5,13 @@ struct WorkoutView: View {
     @Environment(AppModel.self) private var model
     let goToCoach: () -> Void
     var onFinished: () -> Void = {}
+    /// Set when the workout is shown full screen: hides it and keeps it running.
+    var onMinimize: (() -> Void)? = nil
 
     var body: some View {
         Group {
             if let w = model.active {
-                FocusWorkout(workout: w, onFinished: onFinished)
+                FocusWorkout(workout: w, onFinished: onFinished, onMinimize: onMinimize)
             } else {
                 NoActiveWorkout(goToCoach: goToCoach)
             }
@@ -53,6 +55,7 @@ private struct FocusWorkout: View {
     @Environment(\.openAccount) private var openAccount
     let workout: Workout
     let onFinished: () -> Void
+    var onMinimize: (() -> Void)? = nil
 
     /// Short how-to hints show only for the first few workouts.
     @AppStorage("workoutsSeen") private var workoutsSeen = 0
@@ -208,6 +211,12 @@ private struct FocusWorkout: View {
 
     private func header(now: Date) -> some View {
         HStack(spacing: 10) {
+            if let onMinimize {
+                Button(action: onMinimize) {
+                    Image(systemName: "chevron.down").font(.title3.weight(.semibold)).foregroundStyle(Focus.text).frame(width: 44, height: 44)
+                }
+                .accessibilityLabel(tr("Minimize"))
+            }
             VStack(alignment: .leading, spacing: 2) {
                 let done = sets.filter(\.completed).count
                 Text(tr("{0} of {1} sets", done, sets.count)).font(Typo.number(26)).foregroundStyle(Focus.text)
@@ -671,28 +680,31 @@ private struct FocusCard: View {
                     }
                 }
                 Spacer()
-                Button(action: onSwap) {
-                    Image(systemName: "arrow.left.arrow.right").foregroundStyle(Focus.text)
+                // Everything you can do with this exercise, behind one ⋯ button.
+                Menu {
+                    if let ex = exercise, ExerciseHowTo.forName(ex.name) != nil {
+                        Button(action: onHowTo) { Label(tr("How to do it"), systemImage: "info.circle") }
+                    }
+                    Button(action: onSwap) { Label(tr("Swap exercise"), systemImage: "arrow.left.arrow.right") }
+                    if let onSuperset { Button(action: onSuperset) { Label(tr("Superset with next"), systemImage: "link") } }
+                    if let onLeaveSuperset { Button(action: onLeaveSuperset) { Label(tr("Leave superset"), systemImage: "link.badge.plus") } }
+                    if let onAddDrop, weight > 0 { Button(action: onAddDrop) { Label(tr("Add drop set"), systemImage: "arrow.down.right") } }
+                    if exercise?.equipType == .barbell && weight > 0 {
+                        Button { onPlates(weight) } label: { Label(tr("Plate calculator"), systemImage: "circle.grid.2x1") }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis").foregroundStyle(Focus.text)
                         .frame(width: 48, height: 48)
                         .background(Focus.control, in: RoundedRectangle(cornerRadius: 12))
                 }
-                .accessibilityLabel(tr("Swap exercise (machine taken)"))
+                .accessibilityLabel(tr("Exercise options"))
             }
 
-            ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) {
-                if let ex = exercise, ExerciseHowTo.forName(ex.name) != nil {
-                    DarkChip(label: tr("About"), icon: "info.circle", action: onHowTo)
-                }
-                if exercise?.equipType == .barbell && weight > 0 {
-                    DarkChip(label: tr("Plates"), icon: "circle.grid.2x1") { onPlates(weight) }
-                }
-                if let onTooHeavy, !timed, weight > 0, !set.completed {
+            if let onTooHeavy, !timed, weight > 0, !set.completed {
+                ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) {
                     DarkChip(label: tr("Too heavy today"), icon: "arrow.down", action: onTooHeavy)
-                }
-                if let onAddDrop, weight > 0 { DarkChip(label: tr("Add drop"), icon: "arrow.down.right", action: onAddDrop) }
-                if let onSuperset { DarkChip(label: tr("Superset with next"), icon: "link", action: onSuperset) }
-                if let onLeaveSuperset { DarkChip(label: tr("Leave superset"), icon: "link.badge.plus", action: onLeaveSuperset) }
-            } }
+                } }
+            }
             if !warmups.isEmpty { WarmupStrip(warmups: warmups).id(set.id) }
 
             if timed {

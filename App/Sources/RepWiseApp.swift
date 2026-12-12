@@ -246,35 +246,50 @@ struct LogoMark: View {
     }
 }
 
-enum MainTab: Hashable { case today, workout, programs, together, progress }
+enum MainTab: Hashable { case home, train, progress, together, you }
 
 struct MainTabs: View {
     @Environment(AppModel.self) private var model
     @Environment(PartnerModel.self) private var partner
     @Environment(FriendsModel.self) private var friends
-    @State private var tab: MainTab = .today
+    @State private var tab: MainTab = .home
     @State private var showPro = false
     @State private var showHistory = false
     @State private var showAccount = false
+    /// The live workout is full screen, not a tab. Minimize hides it; the bar above the tabs brings it back.
+    @State private var showWorkout = false
+    @State private var showPrograms = false
 
     var body: some View {
         TabView(selection: $tab) {
-            CoachView(goToWorkout: { tab = .workout }, openPrograms: { tab = .programs })
-                .tabItem { Label(tr("Today"), systemImage: "sun.max") }
-                .tag(MainTab.today)
-            WorkoutView(goToCoach: { tab = .today }, onFinished: { showHistory = true; tab = .progress })
-                .tabItem { Label(tr("Workout"), systemImage: "dumbbell") }
-                .tag(MainTab.workout)
-            ProgramsTab(onStarted: { tab = .today })
-                .tabItem { Label(tr("Programs"), systemImage: "calendar") }
-                .tag(MainTab.programs)
-            CommunityTab(goToWorkout: { tab = .workout }, openPro: { showPro = true }, openPrograms: { tab = .programs })
-                .tabItem { Label(tr("Community"), systemImage: "person.2.fill") }
-                .tag(MainTab.together)
+            HomeView(goToWorkout: { showWorkout = true }, openYou: { tab = .you }, openCommunity: { tab = .together })
+                .safeAreaInset(edge: .bottom) { resumeBar }
+                .tabItem { Label(tr("Home"), systemImage: "house") }
+                .tag(MainTab.home)
+            TrainView(goToWorkout: { showWorkout = true })
+                .safeAreaInset(edge: .bottom) { resumeBar }
+                .tabItem { Label(tr("Train"), systemImage: "dumbbell") }
+                .tag(MainTab.train)
             ProgressHub(showHistory: $showHistory)
+                .safeAreaInset(edge: .bottom) { resumeBar }
                 .tabItem { Label(tr("Progress"), systemImage: "chart.line.uptrend.xyaxis") }
                 .tag(MainTab.progress)
+            CommunityTab(goToWorkout: { showWorkout = true }, openPro: { showPro = true }, openPrograms: { showPrograms = true })
+                .safeAreaInset(edge: .bottom) { resumeBar }
+                .tabItem { Label(tr("Community"), systemImage: "person.2.fill") }
+                .tag(MainTab.together)
+            YouView()
+                .safeAreaInset(edge: .bottom) { resumeBar }
+                .tabItem { Label(tr("You"), systemImage: "person.crop.circle") }
+                .tag(MainTab.you)
         }
+        .fullScreenCover(isPresented: $showWorkout) {
+            WorkoutView(goToCoach: { showWorkout = false; tab = .home },
+                        onFinished: { showWorkout = false; showHistory = true; tab = .progress },
+                        onMinimize: { showWorkout = false })
+                .environment(\.openAccount, { showWorkout = false; tab = .you })
+        }
+        .sheet(isPresented: $showPrograms) { ProgramsTab(onStarted: { showPrograms = false }, showsDone: true) }
         .overlay { LiveReactionsOverlay() }
         // An invite link was opened: go to Community → Crew, where the join prompt waits.
         .onChange(of: partner.pendingCode) { _, code in if code != nil { tab = .together } }
@@ -291,13 +306,28 @@ struct MainTabs: View {
         .sheet(isPresented: $showPro) { NavigationStack { ProView() } }
         .sheet(isPresented: $showAccount) { AccountSheet() }
         .sheet(isPresented: Binding(get: { friends.showFriends && model.celebration == nil }, set: { friends.showFriends = $0 })) {
-            FriendsView(goToWorkout: { friends.showFriends = false; tab = .workout },
+            FriendsView(goToWorkout: { friends.showFriends = false; showWorkout = true },
                         findPeople: { tab = .together; model.requestCommunitySearch() })
         }
         .sheet(isPresented: Binding(get: { friends.showRequests && model.celebration == nil }, set: { friends.showRequests = $0 })) {
             RequestsView()
         }
         .environment(\.openAccount, { showAccount = true })
+    }
+
+    @ViewBuilder private var resumeBar: some View {
+        if model.active != nil && !showWorkout {
+            Button { showWorkout = true } label: {
+                HStack {
+                    Text(tr("Workout in progress")).font(Typo.bodyBold)
+                    Spacer()
+                    Text(tr("Resume")).font(Typo.headline)
+                }
+                .foregroundStyle(.white).padding(.horizontal, 16).frame(minHeight: 48)
+                .background(Brand.blue)
+            }
+            .buttonStyle(.plain)
+        }
     }
 }
 

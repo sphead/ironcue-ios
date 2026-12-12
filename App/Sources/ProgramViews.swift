@@ -260,9 +260,17 @@ struct WeekDots: View {
 /// The Programs tab: Ironcue programs, or your own routines and training block.
 struct ProgramsTab: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
     let onStarted: () -> Void
-    @State private var mine = false
+    @State private var mine: Bool
     @State private var showPro = false
+    private let showsDone: Bool
+
+    init(onStarted: @escaping () -> Void, startOnRoutines: Bool = false, showsDone: Bool = false) {
+        self.onStarted = onStarted
+        self._mine = State(initialValue: startOnRoutines)
+        self.showsDone = showsDone
+    }
 
     var body: some View {
         NavigationStack {
@@ -294,7 +302,10 @@ struct ProgramsTab: View {
             .background(Brand.page)
             .navigationTitle(tr("Programs"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .primaryAction) { AccountButton() } }
+            .toolbar {
+                if showsDone { ToolbarItem(placement: .cancellationAction) { Button(tr("Done")) { dismiss() } } }
+                else { ToolbarItem(placement: .primaryAction) { AccountButton() } }
+            }
             .navigationDestination(isPresented: $showPro) { ProView() }
         }
     }

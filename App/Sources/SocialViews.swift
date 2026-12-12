@@ -232,6 +232,8 @@ private struct CommunityHome: View {
             LazyVStack(alignment: .leading, spacing: 12) {
                 FriendRequestBanner()
                 TrainingNowStrip(onAdd: search, goToWorkout: goToWorkout)
+                DuelsCard(openUser: openUser)
+                StreakBoardCard(openUser: openUser, more: { open(.boards) })
                 me
                 if model.socialProfile?.official == true { OfficialToolsCard(onPosted: { reload += 1 }) }
                 tiles
@@ -1177,6 +1179,7 @@ private struct ChallengesSection: View {
         ScrollView {
             VStack(spacing: 12) {
                 FirstWeekCard()
+                OwnChallengesBlock()
                 if let d = model.communityChallenges {
                     if let c = d.list.first(where: { $0.kind == "workouts" }) {
                         let progress = c.joined ? (local[c.kind] ?? c.progress) : 0
@@ -1312,6 +1315,7 @@ struct ProfileEditor: View {
                     toggle(tr("Show my program"), tr("Lets people see and start the program you follow."), $showProgram, enabled: isPublic)
                     toggle(tr("Let people copy my workouts"), tr("Shows Copy workout on your posts. Off: people see your posts but can't copy them."), $allowCopy, enabled: isPublic)
                 }
+                if model.socialProfile?.isPublic == true { DuelSettingSection() }
                 if model.socialProfile == nil {
                     Section {
                         Toggle(isOn: $agreed) {
@@ -1411,6 +1415,8 @@ struct UserPageView: View {
     @State private var reload = 0
     @State private var reporting = false
     @State private var copying: SocialAPI.Post?
+    @State private var duelWith = false
+    @State private var comparing = false
 
     var body: some View {
         NavigationStack {
@@ -1456,6 +1462,12 @@ struct UserPageView: View {
                                     Button(tr("See program"), action: openPrograms).buttonStyle(.bordered)
                                 }
                             }
+                            HStack {
+                                Button(tr("Duel")) { duelWith = true }.buttonStyle(.bordered)
+                                Button(tr("Compare")) { comparing = true }.buttonStyle(.bordered)
+                            }
+                            .sheet(isPresented: $duelWith) { StartDuelSheet(username: username, displayName: p.displayName) }
+                            .sheet(isPresented: $comparing) { CompareSheet(username: username) }
                         }
                     }
                     .padding(.vertical, 4)
