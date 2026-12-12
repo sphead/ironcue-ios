@@ -4,12 +4,9 @@ import RepWiseCore
 
 // MARK: - Step 1: Sign in
 
+/// One screen: the message and sign-in together (no slides to swipe through).
 struct SignInView: View {
-    @AppStorage("introSeen") private var introSeen = false
-
-    var body: some View {
-        if introSeen { SignInPanel() } else { IntroSlides { introSeen = true } }
-    }
+    var body: some View { SignInPanel() }
 }
 
 /// Three short slides on first launch (once per install), with Skip.
@@ -72,9 +69,16 @@ struct SignInPanel: View {
     var body: some View {
         VStack(spacing: 14) {
             Spacer()
-            LogoMark(size: 88)
-            Text(tr("Ironcue")).font(Typo.jakarta(34, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink)
-            Text(tr("Your AI coach for the gym.")).font(Typo.body).foregroundStyle(Brand.muted).multilineTextAlignment(.center)
+            // Rising bars: getting stronger, one workout at a time.
+            HStack(alignment: .bottom, spacing: 8) {
+                ForEach(Array([(40, 0x1E3A8A), (58, 0x1E40AF), (72, 0x2563EB), (96, 0x3B82F6), (124, 0x6EA8FF)].enumerated()), id: \.offset) { _, b in
+                    RoundedRectangle(cornerRadius: 6).fill(Color(hex: UInt32(b.1))).frame(width: 22, height: CGFloat(b.0))
+                }
+            }
+            .frame(height: 130, alignment: .bottom)
+            .accessibilityHidden(true)
+            Text(tr("A coach that picks your weights")).font(Typo.jakarta(32, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink).multilineTextAlignment(.center)
+            Text(tr("Log your sets. Ironcue tells you what to lift next time, so you keep getting stronger.")).font(Typo.body).foregroundStyle(Brand.muted).multilineTextAlignment(.center)
             Spacer()
 
             if let error {
@@ -504,17 +508,29 @@ struct ProfileForm: View {
                     .textContentType(.givenName)
             }
 
+            // Same cards as setup, so it looks familiar.
             Section(tr("Main goal")) {
-                Picker(tr("Main goal"), selection: $p.goal) {
-                    ForEach(Goal.allCases, id: \.self) { g in
-                        VStack(alignment: .leading) {
-                            Text(g.label)
-                            Text(g.blurb).font(.footnote).foregroundStyle(.secondary)
-                        }.tag(g)
-                    }
+                HStack(spacing: 8) {
+                    miniCard(tr("Stronger"), tr("Heavy, low reps"), p.goal == .strength) { p.goal = .strength }
+                    miniCard(tr("Muscle"), tr("Moderate weights"), p.goal == .hypertrophy) { p.goal = .hypertrophy }
+                    miniCard(tr("Fit"), tr("Lighter, more reps"), p.goal == .endurance) { p.goal = .endurance }
                 }
-                .pickerStyle(.inline)
-                .labelsHidden()
+                .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
+            }
+            Section(tr("Days a week")) {
+                HStack(spacing: 6) {
+                    ForEach(2...6, id: \.self) { d in miniCard("\(d)", nil, p.daysPerWeek == d) { p.daysPerWeek = d } }
+                }
+                .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
+                Text(splitText).font(.footnote).foregroundStyle(.secondary)
+            }
+            Section(tr("Where you train")) {
+                HStack(spacing: 8) {
+                    miniCard(tr("Gym"), tr("Full equipment"), p.equipment == .fullGym) { p.equipment = .fullGym }
+                    miniCard(tr("Home"), tr("Dumbbells"), p.equipment == .dumbbells) { p.equipment = .dumbbells }
+                    miniCard(tr("No gear"), tr("Bodyweight"), p.equipment == .bodyweight) { p.equipment = .bodyweight }
+                }
+                .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
             }
 
             Section(tr("Experience")) {
@@ -530,23 +546,6 @@ struct ProfileForm: View {
                 .labelsHidden()
             }
 
-            Section {
-                Stepper(tr("Training days per week: {0}", p.daysPerWeek), value: $p.daysPerWeek, in: 2...6)
-                Text(splitText).font(.footnote).foregroundStyle(.secondary)
-            }
-
-            Section(tr("Equipment")) {
-                Picker(tr("Equipment"), selection: $p.equipment) {
-                    ForEach(Equipment.allCases, id: \.self) { e in
-                        VStack(alignment: .leading) {
-                            Text(e.label)
-                            Text(e.blurb).font(.footnote).foregroundStyle(.secondary)
-                        }.tag(e)
-                    }
-                }
-                .pickerStyle(.inline)
-                .labelsHidden()
-            }
 
             Section(tr("Weight units")) {
                 Picker(tr("Weight units"), selection: $p.useLbs) {
@@ -655,4 +654,22 @@ struct SafetySheet: View {
         }
         .presentationDetents([.medium, .large])
     }
+}
+
+
+/// A small selectable card for training settings: title, optional line, blue when picked.
+@ViewBuilder
+func miniCard(_ title: String, _ sub: String?, _ selected: Bool, _ action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+        VStack(alignment: sub == nil ? .center : .leading, spacing: 2) {
+            Text(title).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1)
+            if let sub { Text(sub).font(Typo.caps).foregroundStyle(Brand.muted).lineLimit(2) }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, minHeight: sub == nil ? 48 : 64, alignment: sub == nil ? .center : .leading)
+        .background(selected ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(selected ? Brand.blue : Brand.line, lineWidth: selected ? 1.5 : 1))
+    }
+    .buttonStyle(.plain)
+    .accessibilityAddTraits(selected ? .isSelected : [])
 }

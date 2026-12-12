@@ -257,7 +257,7 @@ private extension TrainView {
 
 // MARK: - You
 
-private enum YouPage: Hashable { case training, notifications, privacy, pro, settings, invite }
+private enum YouPage: Hashable { case training, notifications, privacy, invite, plates, profile, section(AccountSection) }
 
 struct YouView: View {
     @Environment(AppModel.self) private var model
@@ -283,7 +283,7 @@ struct YouView: View {
                         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
                         return q.isEmpty || "\(r.title) \(r.sub) \(r.keys)".lowercased().contains(q)
                     }
-                    if shown.isEmpty { Text(tr("Nothing matches. Try All settings.")).foregroundStyle(Brand.muted) }
+                    if shown.isEmpty { Text(tr("Nothing matches.")).foregroundStyle(Brand.muted) }
                     ForEach(shown) { r in settingsRow(r.icon, r.title, r.sub, r.action) }
                 }
                 .padding(.horizontal, 16).padding(.bottom, 24)
@@ -294,10 +294,11 @@ struct YouView: View {
                 switch p {
                 case .training: if let prof = model.profile { ProfileForm(isOnboarding: false, initial: prof) }
                 case .notifications: Form { NotificationSettingsRows() }.navigationTitle(tr("Notifications"))
-                case .privacy: PrivacyView(editProfile: { editProfile = true })
-                case .pro: ProView()
-                case .settings: AccountView()
+                case .privacy: PrivacyView(editProfile: { path.append(.profile) })
                 case .invite: InviteView()
+                case .plates: PlateCalculatorView()
+                case .profile: ProfileEditor(asPage: true)
+                case .section(let s): AccountView(section: s)
                 }
             }
             .sheet(isPresented: $editProfile) { ProfileEditor() }
@@ -311,15 +312,18 @@ struct YouView: View {
         } ?? tr("No public profile")
         return [
             Row(id: "profile", icon: "person", title: tr("Profile"), sub: tr("Name, username, gym"), keys: "name username gym photo profile") {
-                if model.account != nil { editProfile = true } else { path.append(.settings) }
+                if model.account != nil { path.append(.profile) } else { path.append(.training) }
             },
             Row(id: "training", icon: "slider.horizontal.3", title: tr("Training"), sub: tr("Goal, days, experience, equipment"), keys: "goal days experience equipment training rest") { path.append(.training) },
+            Row(id: "plates", icon: "circle.grid.2x1", title: tr("Plate calculator"), sub: tr("Your bar and plates"), keys: "plates plate calculator bar barbell") { path.append(.plates) },
             Row(id: "notif", icon: "bell", title: tr("Notifications"), sub: tr("Reminders, Sunday recap, friends"), keys: "notifications reminders recap push") { path.append(.notifications) },
             Row(id: "privacy", icon: "lock", title: tr("Privacy and safety"), sub: privacy, keys: "privacy safety public boards block mute duel comment") { path.append(.privacy) },
-            Row(id: "pro", icon: "star", title: tr("Pro and backup"), sub: model.pro ? tr("Pro is on") : tr("Free · see what Pro adds"), keys: "pro subscription backup restore") { path.append(.pro) },
-            Row(id: "look", icon: "paintbrush", title: tr("Look and units"), sub: tr("Light or dark, colour, app icon, kg or lb"), keys: "theme dark light colour color icon units kg lb") { path.append(.settings) },
+            Row(id: "pro", icon: "star", title: tr("Pro and backup"), sub: model.pro ? tr("Pro is on") : tr("Free · see what Pro adds"), keys: "pro subscription backup restore purchases") { path.append(.section(.pro)) },
+            Row(id: "look", icon: "paintbrush", title: tr("Look and units"), sub: tr("Light or dark, colour, app icon, kg or lb"), keys: "theme dark light colour color icon units kg lb language") { path.append(.section(.look)) },
             Row(id: "invite", icon: "person.badge.plus", title: tr("Invite friends"), sub: tr("Get Pro days for each friend"), keys: "invite friends referral") { path.append(.invite) },
-            Row(id: "all", icon: "gearshape", title: tr("All settings"), sub: tr("Backup, export, help, legal, sign out"), keys: "settings export import csv help support legal terms privacy sign out delete health check plate") { path.append(.settings) },
+            Row(id: "data", icon: "square.and.arrow.down", title: tr("Your data"), sub: tr("Export, import, Health app, health check"), keys: "export import csv health apple data health check share usage") { path.append(.section(.data)) },
+            Row(id: "help", icon: "info.circle", title: tr("Help and legal"), sub: tr("Help, contact, terms, privacy"), keys: "help support faq contact email legal terms privacy safety licence version") { path.append(.section(.help)) },
+            Row(id: "account", icon: "gearshape", title: tr("Account"), sub: model.account?.email.map(maskEmail) ?? tr("Not signed in"), keys: "account email sign in sign out delete account") { path.append(.section(.account)) },
         ]
     }
 
@@ -429,4 +433,11 @@ struct PrivacyView: View {
         }
         .disabled(!enabled || busy)
     }
+}
+
+
+/// "s•••••@gmail.com": enough to recognise, not enough to read over a shoulder.
+func maskEmail(_ email: String) -> String {
+    guard let at = email.firstIndex(of: "@"), at != email.startIndex else { return "•••" }
+    return String(email.first!) + "•••••" + String(email[at...])
 }
