@@ -880,6 +880,7 @@ struct PillChip: View {
     }
 }
 
+/// TEMPORARY (testing only): remove before the production release, with PostRestore and its strings.
 /// "Restore from my posts": brings back workouts you posted that are no longer in your history
 /// (for example after reinstalling before they were backed up). Shows what it found and asks first.
 struct PostRestoreRow: View {
