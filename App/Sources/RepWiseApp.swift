@@ -256,6 +256,8 @@ struct MainTabs: View {
     @State private var showPro = false
     @State private var showHistory = false
     @State private var showAccount = false
+    /// The new-terms prompt steps aside while someone exports or deletes their data.
+    @State private var termsPaused = false
     /// The live workout is full screen, not a tab. Minimize hides it; the bar above the tabs brings it back.
     @State private var showWorkout = false
     @State private var showPrograms = false
@@ -290,6 +292,15 @@ struct MainTabs: View {
                 .environment(\.openAccount, { showWorkout = false; tab = .you })
         }
         .sheet(isPresented: $showPrograms) { ProgramsTab(onStarted: { showPrograms = false }, showsDone: true) }
+        // New terms for someone who accepted before: ask here, not by restarting setup.
+        // Hidden only while they're in settings to export or delete their data instead.
+        .sheet(isPresented: Binding(get: { !model.legal.termsAccepted && !termsPaused && !showWorkout }, set: { _ in })) {
+            TermsUpdateSheet(manageData: {
+                termsPaused = true
+                // Let this sheet close before Account opens (one sheet at a time).
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { showAccount = true }
+            })
+        }
         .overlay { LiveReactionsOverlay() }
         // An invite link was opened: go to Community → Crew, where the join prompt waits.
         .onChange(of: partner.pendingCode) { _, code in if code != nil { tab = .together } }
@@ -304,7 +315,7 @@ struct MainTabs: View {
         // Fewer server calls: check for crew sessions every 30 s only while Together is on screen.
         .onChange(of: tab) { _, t in partner.setFocused(t == .together) }
         .sheet(isPresented: $showPro) { NavigationStack { ProView() } }
-        .sheet(isPresented: $showAccount) { AccountSheet() }
+        .sheet(isPresented: $showAccount, onDismiss: { termsPaused = false }) { AccountSheet() }
         .sheet(isPresented: Binding(get: { friends.showFriends && model.celebration == nil }, set: { friends.showFriends = $0 })) {
             FriendsView(goToWorkout: { friends.showFriends = false; showWorkout = true },
                         findPeople: { tab = .together; model.requestCommunitySearch() })

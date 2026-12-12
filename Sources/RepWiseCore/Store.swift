@@ -95,6 +95,10 @@ public struct LegalState: Codable, Hashable, Sendable {
     /// True if any health-check answer was "yes" (we only keep this flag, never the answers).
     public var clearanceAdvised = false
     public var termsAccepted: Bool { acceptedVersion == LegalText.version }
+    /// The account accepted an older version on another install.
+    public var acceptedBeforeOnAccount: Bool? = nil
+    /// Accepted SOME version before: a newer one is then asked in the app, not at setup.
+    public var acceptedBefore: Bool { acceptedVersion != nil || acceptedBeforeOnAccount == true }
     public init() {}
 }
 
@@ -260,10 +264,12 @@ public final class RepWiseStore {
         save()
     }
     public func resetHealthCheck() { data.legal.healthDone = false; save() }
+    public func markAcceptedBefore() { data.legal.acceptedBeforeOnAccount = true; save() }
 
     public func stage() -> AppStage {
         stageOf(loading: false, signedIn: data.account != nil, skippedSignIn: data.signInSkipped,
-                termsAccepted: data.legal.termsAccepted, healthDone: data.legal.healthDone, hasProfile: data.profile != nil)
+                termsAccepted: data.legal.termsAccepted, healthDone: data.legal.healthDone, hasProfile: data.profile != nil,
+                acceptedBefore: data.legal.acceptedBefore)
     }
 
     /// Removes every piece of personal data Ironcue stores, including the account and consents.
