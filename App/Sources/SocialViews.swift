@@ -32,7 +32,7 @@ enum CommunitySection: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .feed: return tr("Feed")
+        case .feed: return tr("All posts")
         case .boards: return tr("Boards")
         case .challenges: return tr("Challenges")
         case .crew: return tr("Crew")
@@ -109,39 +109,13 @@ struct CommunityTab: View {
     @State private var editProfile = false
     @State private var openUser: String?
     @State private var inbox = false
-    /// Feed · Friends · Boards · Challenges (Friends = the home with requests, crew and challenge tiles).
-    @State private var tab = 0
 
     var body: some View {
         NavigationStack(path: $path) {
             Group {
                 if model.account != nil {
-                    VStack(spacing: 0) {
-                        HStack(spacing: 0) {
-                            ForEach(Array([tr("Feed"), tr("Friends"), tr("Boards"), tr("Challenges")].enumerated()), id: \.offset) { i, t in
-                                Button { tab = i } label: {
-                                    VStack(spacing: 6) {
-                                        Text(t).font(tab == i ? Typo.label.weight(.heavy) : Typo.label).foregroundStyle(tab == i ? Brand.ink : Brand.muted)
-                                            .lineLimit(1).minimumScaleFactor(0.8)
-                                        Rectangle().fill(tab == i ? Brand.blue : Color.clear).frame(height: 3)
-                                    }
-                                    .frame(maxWidth: .infinity, minHeight: 44)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityAddTraits(tab == i ? .isSelected : [])
-                            }
-                        }
-                        .padding(.horizontal, 12)
-                        switch tab {
-                        case 0: FeedSection(openUser: { openUser = $0 }, setUp: { editProfile = true }, openSearch: { search = true }, goToWorkout: goToWorkout)
-                        case 2: BoardsSection(openUser: { openUser = $0 }, openSettings: { editProfile = true })
-                        case 3: ChallengesSection()
-                        default: CommunityHome(open: { s in
-                                    switch s { case .feed: tab = 0; case .boards: tab = 2; case .challenges: tab = 3; case .crew: path.append(s) }
-                                 }, openUser: { openUser = $0 }, editProfile: { editProfile = true }, search: { search = true },
-                                 invite: { invite = true }, goToWorkout: goToWorkout)
-                        }
-                    }
+                    CommunityHub(openUser: { openUser = $0 }, search: { search = true }, invite: { invite = true },
+                                 open: { path.append($0) }, goToWorkout: goToWorkout)
                 } else {
                     SignedOutCard()
                 }
