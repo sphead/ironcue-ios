@@ -133,10 +133,13 @@ public struct ActiveProgram: Codable, Equatable, Sendable {
     public var startedAt: Int64
     public var completed: Int
     public var together: Bool
+    /// "Do a different day": this week's day order (positions 0..<daysPerWeek), for week index `swapWeek` only.
+    public var swapWeek: Int = -1
+    public var swapOrder: [Int] = []
     public init(id: String, daysPerWeek: Int, startedAt: Int64, completed: Int = 0, together: Bool = false) {
         self.id = id; self.daysPerWeek = daysPerWeek; self.startedAt = startedAt; self.completed = completed; self.together = together
     }
-    enum CodingKeys: String, CodingKey { case id, daysPerWeek, startedAt, completed, together }
+    enum CodingKeys: String, CodingKey { case id, daysPerWeek, startedAt, completed, together, swapWeek, swapOrder }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
@@ -144,7 +147,24 @@ public struct ActiveProgram: Codable, Equatable, Sendable {
         startedAt = try c.decode(Int64.self, forKey: .startedAt)
         completed = try c.decodeIfPresent(Int.self, forKey: .completed) ?? 0
         together = try c.decodeIfPresent(Bool.self, forKey: .together) ?? false
+        swapWeek = try c.decodeIfPresent(Int.self, forKey: .swapWeek) ?? -1
+        swapOrder = Array((try c.decodeIfPresent([Int].self, forKey: .swapOrder) ?? []).prefix(14))
     }
+}
+
+/// One program day of this week, for "Do a different day". `position` is 0-based within the week.
+public struct WeekDayEntry: Equatable, Sendable {
+    public enum State: Sendable { case done, today, later }
+    public let position: Int
+    public let day: ProgramDay
+    public let state: State
+}
+
+/// The coach's reason to swap: today's `group` already had `sets` hard sets in the last 48 hours.
+public struct SwapSuggestion<G: Hashable>: Equatable {
+    public let position: Int
+    public let group: G
+    public let sets: Int
 }
 
 /// A free try of one Pro program (one per person): its first `ProgramCatalog.trialWorkouts` workouts.
@@ -899,15 +919,63 @@ public enum ProgramCatalog {
         ActiveProgram(id: program.id, daysPerWeek: program.dayOptions.contains(daysPerWeek) ? daysPerWeek : program.dayOptions[0], startedAt: now)
     }
 
-    public static func progress(_ program: TrainingProgram, _ active: ActiveProgram) -> ProgramProgress {
+    /// This week's day order: the swap if it's for this week and valid, else 0, 1, 2… Same as Android.
+    private static func weekOrder(_ active: ActiveProgram, _ perWeek: Int, _ weekIndex: Int) -> [Int] {
+        let o = active.swapOrder
+        let valid = active.swapWeek == weekIndex && o.count == perWeek && o.sorted() == Array(0..<perWeek)
+        return valid ? o : Array(0..<perWeek)
+    }
+
+    private static func dayAt(_ program: TrainingProgram, _ active: ActiveProgram, done: Int, position: Int) -> ProgramDay {
         let perWeek = max(1, active.daysPerWeek)
         var rotation = program.rotation(perWeek)
         if rotation.isEmpty { rotation = Array(program.days.indices) }
+        let weekStart = done - done % perWeek
+        let k = weekOrder(active, perWeek, done / perWeek)[min(max(position, 0), perWeek - 1)]
+        return program.days[rotation[(weekStart + k) % rotation.count]]
+    }
+
+    /// Every day of the current week: done, today, or later. Empty when the program is finished.
+    public static func weekDays(_ program: TrainingProgram, _ active: ActiveProgram) -> [WeekDayEntry] {
+        let perWeek = max(1, active.daysPerWeek)
+        let done = max(0, active.completed)
+        if let w = program.weeks, done / perWeek + 1 > w { return [] }
+        let today = done % perWeek
+        return (0..<perWeek).map { p in
+            WeekDayEntry(position: p, day: dayAt(program, active, done: done, position: p), state: p < today ? .done : (p == today ? .today : .later))
+        }
+    }
+
+    /// Do the day at `position` (later this week) today; today's day takes its place. Swapping back undoes it.
+    public static func swapToday(_ program: TrainingProgram, _ active: ActiveProgram, position: Int) -> ActiveProgram? {
+        let perWeek = max(1, active.daysPerWeek)
+        let done = max(0, active.completed)
+        if let w = program.weeks, done / perWeek + 1 > w { return nil }
+        let today = done % perWeek
+        guard position > today, position < perWeek else { return nil }
+        var order = weekOrder(active, perWeek, done / perWeek)
+        order.swapAt(today, position)
+        var a = active
+        a.swapWeek = done / perWeek
+        a.swapOrder = order
+        return a
+    }
+
+    /// Suggest another day when today's main muscles had many hard sets in the last 48 hours. Same as Android.
+    public static func suggestSwap<G: Hashable>(today: Set<G>, later: [(Int, Set<G>)], recent: [G: Int], tooMany: Int = 10) -> SwapSuggestion<G>? {
+        guard let top = today.map({ ($0, recent[$0] ?? 0) }).max(by: { $0.1 < $1.1 }), top.1 >= tooMany else { return nil }
+        let fresh = later.filter { !$0.1.isEmpty && !$0.1.contains { (recent[$0] ?? 0) >= tooMany / 2 } }
+        guard let best = fresh.min(by: { a, b in a.1.reduce(0) { $0 + (recent[$1] ?? 0) } < b.1.reduce(0) { $0 + (recent[$1] ?? 0) } }) else { return nil }
+        return SwapSuggestion(position: best.0, group: top.0, sets: top.1)
+    }
+
+    public static func progress(_ program: TrainingProgram, _ active: ActiveProgram) -> ProgramProgress {
+        let perWeek = max(1, active.daysPerWeek)
         let done = max(0, active.completed)
         let week = done / perWeek + 1
         let finished = program.weeks.map { week > $0 } ?? false
         let shownWeek = finished ? program.weeks! : week
-        let day = program.days[rotation[done % rotation.count]]
+        let day = dayAt(program, active, done: done, position: done % perWeek)
         let phase = program.phases.last { $0.fromWeek <= shownWeek }
         let fraction = program.weeks.map { min(1, max(0, Double(done) / Double($0 * perWeek))) } ?? 0
         return ProgramProgress(week: shownWeek, weeks: program.weeks, dayInWeek: done % perWeek + 1, daysPerWeek: perWeek, day: day,

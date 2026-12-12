@@ -842,6 +842,15 @@ public final class RepWiseStore {
 
     public func stopProgram() { data.program = nil; data.programWorkoutId = nil; save() }
 
+    /// "Do a different day": the program day at `position` today; today's day moves to that slot.
+    @discardableResult public func swapProgramDay(position: Int) -> Bool {
+        guard activeWorkout == nil, let a = data.program, let p = ProgramCatalog.byId(a.id),
+              let next = ProgramCatalog.swapToday(p, a, position: position) else { return false }
+        data.program = next
+        save()
+        return true
+    }
+
     /// A friend's workout you chose to count as today's program day: finishing it moves your program on.
     public func countAsProgramDay(_ workoutId: Int64) {
         guard data.program != nil else { return }

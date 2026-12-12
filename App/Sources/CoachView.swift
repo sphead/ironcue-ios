@@ -18,6 +18,7 @@ struct CoachView: View {
     @State private var showPro = false
     @State private var moreNotes = false
     @State private var about: ExerciseInfo?
+    @State private var showAdjust = false
 
     private var editable: Bool { model.active == nil }
     private var minutes: Int? { model.profile?.sessionMinutes }
@@ -27,7 +28,16 @@ struct CoachView: View {
 
     var body: some View {
         if embedded {
-            page.navigationTitle(tr("Today's plan")).navigationBarTitleDisplayMode(.inline)
+            page.navigationTitle("").navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .primaryAction) {
+                        Menu {
+                            Button { if model.pro { showAsk = true } else { showPro = true } } label: { Label(tr("Ask the coach"), systemImage: "bubble.left") }
+                            Button(action: openPrograms) { Label(tr("Programs"), systemImage: "calendar") }
+                        } label: { Image(systemName: "ellipsis.circle") }
+                        .accessibilityLabel(tr("More options"))
+                    }
+                }
         } else {
             NavigationStack { page.toolbar(.hidden, for: .navigationBar) }
         }
@@ -55,6 +65,10 @@ struct CoachView: View {
             .background(Brand.page)
             .navigationDestination(isPresented: $showPro) { ProView() }
         .sheet(isPresented: $showAsk) { AskCoachSheet() }
+        .sheet(isPresented: $showAdjust) {
+            AdjustTodaySheet(openTime: { showAdjust = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showTime = true } },
+                             openAvoid: { showAdjust = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showAvoid = true } })
+        }
         .sheet(item: $about) { ExercisePage(exercise: $0) }
         .sheet(isPresented: $showTime) {
             TimeSheet(current: minutes) { model.setSessionMinutes($0); showTime = false }
@@ -136,25 +150,23 @@ struct CoachView: View {
         if model.legal.clearanceAdvised {
             NoteCard(text: tr("Reminder: your health check suggested talking to a doctor before training hard. Until you have, keep the effort light and stop if you feel unwell."), warning: true)
         }
-        if model.active == nil, let wp = model.weekPlan {
-            WeekPlanCard(plan: wp) { model.dismissWeekPlan() }
+        if !embedded {
+            // The old Today tab (kept for the embedded-less path): week, reminders and the first-week card.
+            if model.active == nil, let wp = model.weekPlan { WeekPlanCard(plan: wp) { model.dismissWeekPlan() } }
         }
-        if askReminders && model.active == nil {
-            ReminderInviteCard(daysPerWeek: model.profile?.daysPerWeek) { askReminders = false }
-        } else if Telemetry.shared.choice == nil && model.active == nil {
-            ShareUsageCard()
-        }
-        FirstWeekCard()
-        // While the first-week challenge shows, its card already says how many workouts this week.
-        WeekStripRow(days: WeekStrip.compute(trainedAt: model.history.map(\.workout.startedAt), now: Date()),
-                     goal: model.firstWeek?.phase == .active ? nil : model.weekGoal)
-        TodayCard(plan: p, program: model.programView, note: greeting(p), inProgress: model.active != nil) {
-            if editable { adjustChips }
+        planTitle(p)
+        if let (sug, day) = model.swapSuggestion {
+            let todayTitle = model.programView?.progress.day.title ?? p.title
+            SwapSuggestionCard(
+                title: tr("{0} still tired?", sug.group.label),
+                message: tr("Your {0} had {1} hard sets in the last 2 days. Doing {2} today lets them recover. {3} moves later this week.",
+                         sug.group.label.lowercased(), sug.sets, day.day.title, todayTitle),
+                doLabel: tr("Do {0} today", day.day.title), keepLabel: tr("Keep {0}", todayTitle),
+                onDo: { model.swapProgramDay(day.position) }, onKeep: { model.keepTodaysDay() })
         }
         ForEach(warnings, id: \.self) { NoteCard(text: plainLanguage($0), warning: true) }
 
         if !p.items.isEmpty {
-            Text(tr("THE PLAN")).font(Typo.caps).foregroundStyle(Brand.muted).padding(.top, 4)
             VStack(spacing: 0) {
                 ForEach(Array(p.items.enumerated()), id: \.element.exercise.id) { i, item in
                     PlanRow(item: item, adjusted: model.choices.loadAdjust[item.exercise.id] ?? 0, editable: editable,
@@ -168,6 +180,17 @@ struct CoachView: View {
             .padding(.vertical, 4)
             .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
             .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
+        }
+
+        if editable && !p.items.isEmpty {
+            Button { showAdjust = true } label: {
+                Label(tr("Adjust today") + adjustSummary, systemImage: "slider.horizontal.3")
+                    .font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .background(Brand.card, in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line))
+            }
+            .buttonStyle(.plain)
         }
 
         // One coach note: why today looks like this. The rest behind "More".
@@ -191,6 +214,33 @@ struct CoachView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+    }
+
+    /// The program and week, the day's name and one line about it.
+    private func planTitle(_ p: WorkoutPlan) -> some View {
+        let pv = model.programView
+        let label: String = {
+            guard let pv, !pv.locked else { return tr("PICKED BY THE COACH") }
+            if let w = pv.progress.weeks { return tr("{0} · WEEK {1} OF {2}", pv.program.name.uppercased(), pv.progress.week, w) }
+            return pv.program.name.uppercased()
+        }()
+        let muscles = p.day.muscles.prefix(2).map { $0.label.lowercased() }.joined(separator: tr(" and "))
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(label).font(Typo.caps).foregroundStyle(Brand.blue)
+            Text(p.items.isEmpty ? tr("Rest day") : (p.program?.day.title ?? p.title)).font(Typo.jakarta(30, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink)
+            if !p.items.isEmpty {
+                Text([p.items.count == 1 ? tr("1 exercise") : tr("{0} exercises", p.items.count), tr("about {0} min", p.estimatedMinutes), muscles]
+                    .filter { !$0.isEmpty }.joined(separator: " · ")).font(Typo.body).foregroundStyle(Brand.muted)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// " · 45 min, tired" after "Adjust today", so changes stay visible.
+    private var adjustSummary: String {
+        let parts = [minutes.map { tr("{0} min", $0) }, model.choices.feelingOff ? tr("tired") : nil,
+                     model.choices.avoid.isEmpty ? nil : tr("avoiding {0}", model.choices.avoid.count)].compactMap { $0 }
+        return parts.isEmpty ? "" : " · " + parts.joined(separator: ", ")
     }
 
     /// Adjust today: replaces the old chat bubbles ("I'm feeling off today").
@@ -694,5 +744,127 @@ struct AdjustChip: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+
+private struct SwapSuggestionCard: View {
+    let title: String, message: String, doLabel: String, keepLabel: String
+    let onDo: () -> Void, onKeep: () -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(Typo.headline).foregroundStyle(Brand.ink)
+            Text(message).font(Typo.body).foregroundStyle(Brand.ink)
+            HStack(spacing: 8) {
+                Button(action: onDo) { Text(doLabel).lineLimit(1).frame(maxWidth: .infinity, minHeight: 40) }.buttonStyle(.borderedProminent)
+                Button(action: onKeep) { Text(keepLabel).lineLimit(1).frame(maxWidth: .infinity, minHeight: 40) }.buttonStyle(.bordered)
+            }
+        }
+        .padding(14)
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.blue))
+    }
+}
+
+/// Everything that changes today's workout, in one sheet: time, feeling tired, avoid an area, do a different day.
+private struct AdjustTodaySheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let openTime: () -> Void
+    let openAvoid: () -> Void
+    @State private var pickingDay = false
+    @State private var picked: Int?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    if !pickingDay { main } else { days }
+                }
+                .padding(18)
+            }
+            .background(Brand.page)
+            .navigationTitle(pickingDay ? tr("Do a different day") : tr("Adjust today"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    if pickingDay { Button(tr("Back")) { pickingDay = false; picked = nil } }
+                }
+                ToolbarItem(placement: .confirmationAction) { Button(tr("Done")) { dismiss() } }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    @ViewBuilder private var main: some View {
+        let minutes = model.profile?.sessionMinutes
+        Text(tr("TIME YOU HAVE")).font(Typo.caps).foregroundStyle(Brand.muted)
+        HStack(spacing: 8) {
+            ForEach([30, 45, 0], id: \.self) { m in
+                let value: Int? = m == 0 ? nil : m
+                let on = minutes == value
+                Button { model.setSessionMinutes(value) } label: {
+                    Text(m == 0 ? tr("Full") : tr("{0} min", m)).font(Typo.label)
+                        .foregroundStyle(on ? .white : Brand.ink)
+                        .padding(.horizontal, 14).frame(minHeight: 40)
+                        .background(on ? Brand.blue : Brand.card, in: Capsule())
+                        .overlay(Capsule().stroke(on ? Brand.blue : Brand.line))
+                }
+                .buttonStyle(.plain)
+            }
+            Button(tr("Other"), action: openTime).font(Typo.label)
+        }
+        row(tr("Feeling tired"), tr("Lighter weights, fewer sets today"), on: model.choices.feelingOff) { model.choices.feelingOff.toggle() }
+        row(tr("Avoid an area"), model.choices.avoid.isEmpty ? tr("Skip exercises that load a sore spot") : tr("Avoiding {0} areas · tap to change", model.choices.avoid.count),
+            on: !model.choices.avoid.isEmpty, action: openAvoid)
+        if model.programWeek.contains(where: { $0.state == .later }) {
+            row(tr("Do a different day"), tr("Pick another day from this week"), on: false, chevron: true) { pickingDay = true }
+        }
+    }
+
+    @ViewBuilder private var days: some View {
+        let week = model.programWeek
+        Text(tr("The day you skip moves later this week, so you still do every day.")).font(Typo.small).foregroundStyle(Brand.muted)
+        ForEach(week, id: \.position) { d in
+            let selectable = d.state == .later
+            Button { if selectable { picked = d.position } } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(d.day.title).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                        Text(d.state == .done ? tr("Done this week") : d.state == .today ? tr("Today") : tr("Workout {0} of {1} this week", d.position + 1, week.count))
+                            .font(Typo.small).foregroundStyle(Brand.muted)
+                    }
+                    Spacer()
+                    if selectable { Image(systemName: picked == d.position ? "largecircle.fill.circle" : "circle").foregroundStyle(Brand.blue) }
+                }
+                .padding(14)
+                .background(picked == d.position ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(picked == d.position ? Brand.blue : Brand.line))
+                .opacity(d.state == .done ? 0.5 : 1)
+            }
+            .buttonStyle(.plain).disabled(!selectable)
+        }
+        if let pick = week.first(where: { $0.position == picked }), let today = week.first(where: { $0.state == .today }) {
+            Text(tr("{0} moves to workout {1} of {2} this week.", today.day.title, pick.position + 1, week.count)).font(Typo.small.weight(.bold)).foregroundStyle(Brand.up)
+            PrimaryButton(title: tr("Do {0} today", pick.day.title)) { model.swapProgramDay(pick.position); dismiss() }
+        }
+    }
+
+    private func row(_ title: String, _ sub: String, on: Bool, chevron: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                    Text(sub).font(Typo.small).foregroundStyle(Brand.muted)
+                }
+                Spacer()
+                if chevron { Image(systemName: "chevron.right").foregroundStyle(Brand.muted) }
+                else if on { Image(systemName: "checkmark").foregroundStyle(Brand.blue) }
+            }
+            .padding(14)
+            .background(on ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? Brand.blue : Brand.line))
+        }
+        .buttonStyle(.plain)
     }
 }
