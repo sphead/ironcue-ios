@@ -696,6 +696,7 @@ struct AccountView: View {
                     Button { csvURL = model.exportCsvFile() } label: { row(tr("Prepare CSV export"), tr("Every set you've logged, for Sheets, Excel or Numbers")) }
                 }
                 Button { importing = true } label: { row(tr("Import workouts (CSV)"), tr("From another app's export, or an Ironcue export")) }
+                if model.account != nil { PostRestoreRow() }
             } }
             if section == .data {
                 Section(tr("Health check")) {
@@ -876,5 +877,58 @@ struct PillChip: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// "Restore from my posts": brings back workouts you posted that are no longer in your history
+/// (for example after reinstalling before they were backed up). Shows what it found and asks first.
+struct PostRestoreRow: View {
+    @Environment(AppModel.self) private var model
+    @State private var loading = false
+    @State private var found: [PostRestore.PostWorkout] = []
+    @State private var confirm = false
+    @State private var message: String?
+
+    var body: some View {
+        Button {
+            Task { await look() }
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(tr("Restore workouts from my posts")).font(Typo.body).foregroundStyle(Brand.ink)
+                    Text(tr("Adds workouts you posted that aren't in your history")).font(Typo.small).foregroundStyle(Brand.muted)
+                }
+                Spacer()
+                if loading { ProgressView() }
+            }
+            .frame(minHeight: 44)
+        }
+        .disabled(loading)
+        .alert(tr("Add {0} workouts to your history?", found.count), isPresented: $confirm) {
+            Button(tr("Add {0} workouts", found.count)) {
+                let n = model.restoreFromPosts(found)
+                found = []
+                message = tr("Added {0} workouts to your history.", n)
+            }
+            Button(tr("Cancel"), role: .cancel) { found = [] }
+        } message: {
+            Text(found.map { Date(timeIntervalSince1970: Double($0.startedAt) / 1000).formatted(date: .abbreviated, time: .omitted) + " · " + $0.title }
+                .joined(separator: "\n") + "\n\n" +
+                 tr("Each comes back with the right exercises and number of sets. Every set uses that exercise's best set from the post, so totals may be a little higher than what you lifted."))
+        }
+        .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            Button(tr("OK"), role: .cancel) { message = nil }
+        }
+    }
+
+    private func look() async {
+        loading = true
+        defer { loading = false }
+        switch await model.postsMissingFromHistory() {
+        case .failed(let m, _): message = m
+        case .ok(let list):
+            if list.isEmpty { message = tr("All your posted workouts are already in your history.") }
+            else { found = list; confirm = true }
+        }
     }
 }
