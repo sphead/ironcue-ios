@@ -504,17 +504,29 @@ struct ProfileForm: View {
                     .textContentType(.givenName)
             }
 
+            // Same cards as setup, so it looks familiar.
             Section(tr("Main goal")) {
-                Picker(tr("Main goal"), selection: $p.goal) {
-                    ForEach(Goal.allCases, id: \.self) { g in
-                        VStack(alignment: .leading) {
-                            Text(g.label)
-                            Text(g.blurb).font(.footnote).foregroundStyle(.secondary)
-                        }.tag(g)
-                    }
+                HStack(spacing: 8) {
+                    miniCard(tr("Stronger"), tr("Heavy, low reps"), p.goal == .strength) { p.goal = .strength }
+                    miniCard(tr("Muscle"), tr("Moderate weights"), p.goal == .hypertrophy) { p.goal = .hypertrophy }
+                    miniCard(tr("Fit"), tr("Lighter, more reps"), p.goal == .endurance) { p.goal = .endurance }
                 }
-                .pickerStyle(.inline)
-                .labelsHidden()
+                .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
+            }
+            Section(tr("Days a week")) {
+                HStack(spacing: 6) {
+                    ForEach(2...6, id: \.self) { d in miniCard("\(d)", nil, p.daysPerWeek == d) { p.daysPerWeek = d } }
+                }
+                .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
+                Text(splitText).font(.footnote).foregroundStyle(.secondary)
+            }
+            Section(tr("Where you train")) {
+                HStack(spacing: 8) {
+                    miniCard(tr("Gym"), tr("Full equipment"), p.equipment == .fullGym) { p.equipment = .fullGym }
+                    miniCard(tr("Home"), tr("Dumbbells"), p.equipment == .dumbbells) { p.equipment = .dumbbells }
+                    miniCard(tr("No gear"), tr("Bodyweight"), p.equipment == .bodyweight) { p.equipment = .bodyweight }
+                }
+                .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
             }
 
             Section(tr("Experience")) {
@@ -530,23 +542,6 @@ struct ProfileForm: View {
                 .labelsHidden()
             }
 
-            Section {
-                Stepper(tr("Training days per week: {0}", p.daysPerWeek), value: $p.daysPerWeek, in: 2...6)
-                Text(splitText).font(.footnote).foregroundStyle(.secondary)
-            }
-
-            Section(tr("Equipment")) {
-                Picker(tr("Equipment"), selection: $p.equipment) {
-                    ForEach(Equipment.allCases, id: \.self) { e in
-                        VStack(alignment: .leading) {
-                            Text(e.label)
-                            Text(e.blurb).font(.footnote).foregroundStyle(.secondary)
-                        }.tag(e)
-                    }
-                }
-                .pickerStyle(.inline)
-                .labelsHidden()
-            }
 
             Section(tr("Weight units")) {
                 Picker(tr("Weight units"), selection: $p.useLbs) {
@@ -655,4 +650,22 @@ struct SafetySheet: View {
         }
         .presentationDetents([.medium, .large])
     }
+}
+
+
+/// A small selectable card for training settings: title, optional line, blue when picked.
+@ViewBuilder
+func miniCard(_ title: String, _ sub: String?, _ selected: Bool, _ action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+        VStack(alignment: sub == nil ? .center : .leading, spacing: 2) {
+            Text(title).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1)
+            if let sub { Text(sub).font(Typo.caps).foregroundStyle(Brand.muted).lineLimit(2) }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, minHeight: sub == nil ? 48 : 64, alignment: sub == nil ? .center : .leading)
+        .background(selected ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(selected ? Brand.blue : Brand.line, lineWidth: selected ? 1.5 : 1))
+    }
+    .buttonStyle(.plain)
+    .accessibilityAddTraits(selected ? .isSelected : [])
 }

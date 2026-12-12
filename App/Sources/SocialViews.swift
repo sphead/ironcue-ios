@@ -1243,6 +1243,8 @@ private struct ChallengesSection: View {
 // MARK: - Profile and privacy
 
 struct ProfileEditor: View {
+    /// Pushed from You → Profile as a full page (no sheet, no Cancel).
+    var asPage = false
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var username = ""
@@ -1261,8 +1263,18 @@ struct ProfileEditor: View {
     @State private var pickToFollow = false
 
     var body: some View {
-        NavigationStack {
+        if asPage { page } else { NavigationStack { page } }
+    }
+
+    private var page: some View {
             Form {
+                if asPage {
+                    Section {
+                        Avatar(name: name.isEmpty ? (username.isEmpty ? "?" : username) : name, size: 84)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .listRowBackground(Color.clear)
+                }
                 Section {
                     HStack(spacing: 2) {
                         Text("@").foregroundStyle(Brand.muted)
@@ -1314,10 +1326,10 @@ struct ProfileEditor: View {
                     Section { Button(tr("Delete my profile and posts"), role: .destructive) { confirmDelete = true } }
                 }
             }
-            .navigationTitle(tr("Your public profile"))
+            .navigationTitle(asPage ? tr("Profile") : tr("Your public profile"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } }
+                if !asPage { ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(tr("Save")) { Task { await save() } }.disabled(busy || !(agreed || model.socialProfile != nil))
                 }
@@ -1342,7 +1354,6 @@ struct ProfileEditor: View {
             } message: {
                 Text(tr("Your profile, posts, likes, follows, board numbers and challenge entries are deleted. Your workouts in the app aren't affected."))
             }
-        }
     }
 
     @ViewBuilder

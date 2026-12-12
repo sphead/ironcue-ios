@@ -543,7 +543,18 @@ struct AdvancedChartsCard: View {
 
 // MARK: - Account
 
+/// Which part of settings a page shows (each row on You opens one); `.all` is the old single page.
+enum AccountSection: String, Hashable { case all, look, pro, data, help, account
+    var title: String {
+        switch self {
+        case .all: return tr("Settings"); case .look: return tr("Look and units"); case .pro: return tr("Pro and backup")
+        case .data: return tr("Your data"); case .help: return tr("Help and legal"); case .account: return tr("Account")
+        }
+    }
+}
+
 struct AccountView: View {
+    var section: AccountSection = .all
     @Environment(AppModel.self) private var model
     @State private var csvURL: URL?
     @State private var importing = false
@@ -563,8 +574,9 @@ struct AccountView: View {
     }
 
     var body: some View {
+        let all = section == .all
         List {
-            Section {
+            if all || section == .account { Section {
                 HStack(spacing: 14) {
                     LogoMark(size: 52)
                     VStack(alignment: .leading, spacing: 2) {
@@ -573,9 +585,16 @@ struct AccountView: View {
                     }
                 }
                 .padding(.vertical, 4)
+            } }
+
+            if section == .pro {
+                Section(tr("Your plan")) {
+                    NavigationLink { ProView() } label: { row(model.pro ? tr("Ironcue Pro is on") : tr("Ironcue Pro"), tr("Plans, what's included, manage or restore")) }
+                }
+                Section(tr("Backup")) { BackupRows() }
             }
 
-            Section(tr("Training")) {
+            if all { Section(tr("Training")) {
                 if let p = model.profile {
                     NavigationLink {
                         ProfileForm(isOnboarding: false, initial: p)
@@ -591,9 +610,9 @@ struct AccountView: View {
                         row(tr("Invite friends"), spots.map { tr("Founding members: {0} of {1} spots left", $0, 100) } ?? tr("Earn Pro when friends train with Ironcue; they get 2 weeks"))
                     }
                 }
-            }
+            } }
 
-            Section(tr("App")) {
+            if all || section == .look { Section(all ? tr("App") : tr("Look and units")) {
                 HStack {
                     Text(tr("Weight units"))
                     Spacer()
@@ -654,7 +673,10 @@ struct AccountView: View {
                     ForEach(AppLanguage.allCases) { Text($0.label).tag($0.rawValue) }
                 }
                 .pickerStyle(.menu)
-                NotificationSettingsRows()
+                if all { NotificationSettingsRows() }
+            } }
+
+            if all || section == .data { Section(tr("Health and sharing")) {
                 AppleHealthRows()
                 CardioRows()
                 Toggle(isOn: Binding(get: { Telemetry.shared.choice == .yes }, set: { Telemetry.shared.setChoice($0) })) {
@@ -663,33 +685,42 @@ struct AccountView: View {
                         Text(tr("Anonymous. Turning it off deletes what was sent.")).font(Typo.small).foregroundStyle(Brand.muted)
                     }
                 }
-            }
+            } }
 
-            Section(tr("Your data")) {
-                BackupRows()
+            if all { Section(tr("Backup")) { BackupRows() } }
+
+            if all || section == .data { Section(tr("Export and import")) {
                 if let url = csvURL {
                     ShareLink(item: url) { row(tr("Export my workouts (CSV)"), tr("Every set you've logged, for Sheets, Excel or Numbers")) }
                 } else {
                     Button { csvURL = model.exportCsvFile() } label: { row(tr("Prepare CSV export"), tr("Every set you've logged, for Sheets, Excel or Numbers")) }
                 }
                 Button { importing = true } label: { row(tr("Import workouts (CSV)"), tr("From another app's export, or an Ironcue export")) }
+            } }
+            if section == .data {
+                Section(tr("Health check")) {
+                    Button { showHealthCheck = true } label: { row(tr("Retake health check"), tr("Update your answers if your health has changed")) }
+                }
+            }
+
+            if all || section == .account { Section(tr("Session")) {
                 if model.account != nil {
                     Button { confirmSignOut = true } label: { row(tr("Sign out"), tr("Your workouts stay on this iPhone")) }
                 } else {
                     Button { model.signOut() } label: { row(tr("Sign in with Apple"), tr("Link your workouts to your Apple Account")) }
                 }
-            }
+            } }
 
-            Section(tr("Help, safety and legal")) {
+            if all || section == .help { Section(tr("Help, safety and legal")) {
                 Link(destination: URL(string: "https://ironcue.app/support/")!) { row(tr("Help and FAQ"), "ironcue.app/support") }
                 Link(destination: URL(string: "mailto:\(LegalText.contact)?subject=Ironcue")!) { row(tr("Email support"), LegalText.contact) }
                 Button { showSafety = true } label: { row(tr("When to stop"), tr("Warning signs during exercise")) }
                 Button { showHealthCheck = true } label: { row(tr("Retake health check"), tr("Update your answers if your health has changed")) }
                 Button { doc = .terms } label: { row(tr("Terms of Use"), nil) }
                 Button { doc = .privacy } label: { row(tr("Privacy Policy"), nil) }
-            }
+            } }
 
-            if BuildInfo.isTestBuild {
+            if BuildInfo.isTestBuild && (all || section == .account) {
                 Section {
                     Button {
                         let n = model.addSampleWorkouts()
@@ -712,16 +743,16 @@ struct AccountView: View {
                 }
             }
 
-            Section(tr("Danger zone")) {
+            if all || section == .account { Section(tr("Danger zone")) {
                 Button(role: .destructive) { confirmDelete = true } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(tr("Delete account and all data")).font(Typo.label)
                         Text(tr("Permanently erases everything Ironcue stores and signs you out")).font(Typo.small)
                     }
                 }
-            }
+            } }
 
-            Section {
+            if all || section == .help { Section {
                 Text(tr("Ironcue {0} · Not medical advice", version)).font(Typo.small).foregroundStyle(Brand.muted)
                     .frame(maxWidth: .infinity)
                 // Required by the RepDB Free Tier License: a visible link in the app's credits.
@@ -729,9 +760,9 @@ struct AccountView: View {
                     .font(Typo.small).tint(Brand.link)
                     .frame(maxWidth: .infinity)
             }
-            .listRowBackground(Color.clear)
+            .listRowBackground(Color.clear) }
         }
-        .navigationTitle(tr("Account"))
+        .navigationTitle(section.title)
         .csvImport(isPresented: $importing)
         .sheet(item: $doc) { LegalDocSheet(doc: $0) }
         .sheet(isPresented: $showSafety) { SafetySheet() }
