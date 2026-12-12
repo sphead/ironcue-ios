@@ -65,6 +65,8 @@ final class BackupManager {
     private(set) var checked: Bool
     private var pending: Task<Void, Never>?
     private var pendingAt: Date?
+    /// A change arrived while a sync was running: run once more when it finishes (never cancel a running sync).
+    private var again = false
 
     init() {
         enabled = defaults.object(forKey: "backupEnabled") as? Bool ?? true
@@ -85,15 +87,19 @@ final class BackupManager {
 
     func syncSoon(after seconds: Double = 0) {
         guard SessionKeychain.token != nil, enabled, model?.account != nil else { return }
+        // A sync is uploading right now: let it finish, then go again. Cancelling it here used to abort the
+        // upload half-way ("Waiting for a connection") and the next one was skipped, so nothing got backed up.
+        if running { again = true; return }
         let at = Date().addingTimeInterval(seconds)
         if let p = pendingAt, p <= at { return }   // an earlier sync is already on its way
-        pending?.cancel()
+        if pendingAt != nil { pending?.cancel() }  // only ever cancel one that is still waiting to start
         pendingAt = at
         pending = Task { [weak self] in
             if seconds > 0 { try? await Task.sleep(for: .seconds(seconds)) }
             guard !Task.isCancelled else { return }
             self?.pendingAt = nil
-            await self?.sync()
+            // Its own task, so nothing that cancels the wait can cancel the upload.
+            await Task { [weak self] in _ = await self?.sync() }.value
         }
     }
 
@@ -112,6 +118,12 @@ final class BackupManager {
     func sync() async -> Int {
         guard let token = SessionKeychain.token, enabled, !running, let model, model.account != nil else { return 0 }
         running = true
+        again = false
+        // Keep going for a moment if the app is sent to the background mid-upload.
+        let bg = UIApplication.shared.beginBackgroundTask(withName: "ironcue-backup")
+        defer {
+            if bg != .invalid { UIApplication.shared.endBackgroundTask(bg) }
+        }
         var restored = 0
         var issue: String?
         attempts: for _ in 1...3 {
@@ -164,6 +176,7 @@ final class BackupManager {
         problem = issue
         restoredWorkouts += restored
         checked = true
+        if again { again = false; syncSoon(after: 2) }
         return restored
     }
 
