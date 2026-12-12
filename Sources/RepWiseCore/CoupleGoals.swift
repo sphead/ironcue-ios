@@ -74,6 +74,10 @@ public struct CrewProgress: Equatable, Sendable {
     public let monthTarget: Int
     /// Days this week when at least two members trained.
     public let sharedDays: Int
+    /// Monday to Sunday this week: who trained each day (member ids, in member order).
+    public var days: [[String]] = []
+    /// 0 = Monday … 6 = Sunday.
+    public var todayIndex = 0
     public var total: Int { perMember.values.reduce(0, +) }
     public var weekDone: Bool { total >= weeklyGoal }
 }
@@ -109,7 +113,7 @@ public enum CrewGoals {
         let daysInMonth = cal.range(of: .day, in: .month, for: today)!.count
         var per: [String: Int] = [:]
         for m in members { per[m] = week.filter { $0.userId == m }.count }
-        return CrewProgress(
+        var out = CrewProgress(
             weeklyGoal: goal,
             perMember: per,
             streakWeeks: streak,
@@ -117,5 +121,12 @@ public enum CrewGoals {
             monthTarget: Int((Double(goal) * Double(daysInMonth) / 7).rounded(.up)),
             sharedDays: Dictionary(grouping: week) { day($0.startedAt) }.values.filter { Set($0.map(\.userId)).count >= 2 }.count
         )
+        out.days = (0..<7).map { i in
+            let d = cal.date(byAdding: .day, value: i, to: thisWeek)!
+            let who = Set(week.filter { day($0.startedAt) == d }.map(\.userId))
+            return members.filter { who.contains($0) }
+        }
+        out.todayIndex = max(0, min(6, cal.dateComponents([.day], from: thisWeek, to: today).day ?? 0))
+        return out
     }
 }
