@@ -202,6 +202,9 @@ enum SocialAPI {
         guard validUsername(username) else { return .failed(message("", code: 404), code: 404) }
         return await call("POST", on ? "/v1/social/follow" : "/v1/social/unfollow", ["username": username]) { _ in () }
     }
+    static func mutedList() async -> Outcome<[String]> {
+        await call("GET", "/v1/social/muted", nil) { o in (o["muted"] as? [String] ?? []).filter(validUsername) }
+    }
     static func block(_ username: String, _ on: Bool) async -> Outcome<Void> {
         guard validUsername(username) else { return .failed(message("", code: 400), code: 400) }
         return await call("POST", on ? "/v1/social/block" : "/v1/social/unblock", ["username": username]) { _ in () }

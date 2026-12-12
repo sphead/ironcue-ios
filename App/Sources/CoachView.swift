@@ -8,6 +8,8 @@ struct CoachView: View {
     @Environment(AppModel.self) private var model
     let goToWorkout: () -> Void
     let openPrograms: () -> Void
+    /// Pushed from Home ("See the plan"): no navigation stack or header of its own.
+    var embedded = false
 
     @State private var showTime = false
     @State private var showAvoid = false
@@ -24,9 +26,16 @@ struct CoachView: View {
     @State private var askReminders = !Notifier.settings.asked
 
     var body: some View {
-        NavigationStack {
+        if embedded {
+            page.navigationTitle(tr("Today's plan")).navigationBarTitleDisplayMode(.inline)
+        } else {
+            NavigationStack { page.toolbar(.hidden, for: .navigationBar) }
+        }
+    }
+
+    private var page: some View {
             VStack(spacing: 0) {
-                header
+                if !embedded { header }
                 if let p = model.plan {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 12) { content(p) }
@@ -44,9 +53,7 @@ struct CoachView: View {
                 }
             }
             .background(Brand.page)
-            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: $showPro) { ProView() }
-        }
         .sheet(isPresented: $showAsk) { AskCoachSheet() }
         .sheet(item: $about) { ExercisePage(exercise: $0) }
         .sheet(isPresented: $showTime) {
