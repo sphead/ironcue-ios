@@ -514,6 +514,18 @@ final class AppModel {
     // MARK: profile & session options
 
     func saveProfile(_ p: Profile) { store.saveProfile(p); refresh() }
+
+    /// The three setup answers, held until the backup check is done (a restored profile wins).
+    var quickAnswers: QuickAnswers?
+
+    /// Profile from the three answers. Name from the account; pounds where the phone's region uses them. Rest stays empty until asked.
+    func saveQuickProfile(_ a: QuickAnswers) {
+        let name = (account?.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines).filter { !$0.isNewline }
+        let lbs = Locale.current.measurementSystem == .us
+        saveProfile(Profile(goal: a.goal, experience: a.experience, daysPerWeek: min(max(a.daysPerWeek, 2), 6), equipment: a.equipment,
+                            useLbs: lbs, displayName: name.isEmpty ? nil : String(name.prefix(40)), createdAt: Int64(Date().timeIntervalSince1970 * 1000)))
+        quickAnswers = nil
+    }
     func toggleUnits() { store.toggleUnits(); refresh() }
     /// After the in-app language changes: rebuild today's plan and clear the coach chat in the new language.
     func languageChanged() { chat = []; chatSuggestions = CoachQA.starters; refresh() }

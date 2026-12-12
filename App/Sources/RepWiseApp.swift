@@ -60,7 +60,9 @@ struct RootView: View {
             case .loading: Brand.page.ignoresSafeArea()
             case .signIn: SignInView()
             case .safety: ConsentView().setupStep(1, tr("Terms and safety"))
-            case .healthCheck: HealthCheckView().setupStep(2, tr("Health check"))
+            // New user: the three questions (the health check is the last one). Retaking it later: the old screen.
+            case .healthCheck:
+                if model.profile == nil { QuickSetupView() } else { HealthCheckView().setupStep(2, tr("Health check")) }
             case .details:
                 // Returning on a new or reinstalled phone: restore setup answers from the backup instead of asking again.
                 if model.lookingForBackup && !gaveUpOnBackup {
@@ -74,6 +76,10 @@ struct RootView: View {
                         try? await Task.sleep(for: .seconds(12))
                         gaveUpOnBackup = true
                     }
+                } else if let q = model.quickAnswers {
+                    // Answered the three questions: save with sensible defaults (all editable in You → Training).
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).background(Brand.page)
+                        .task { model.saveQuickProfile(q) }
                 } else if !importOffered {
                     ImportOfferView { importOffered = true }.setupStep(3, tr("Your history"))
                 } else {
