@@ -125,61 +125,81 @@ struct SignInPanel: View {
 
 // MARK: - Step 2: Health & safety + consent
 
-struct ConsentView: View {
-    @Environment(AppModel.self) private var model
-    @State private var readSafety = false
-    @State private var agreeTerms = false
-    @State private var adult = false
-    @State private var tried = false
-    @State private var doc: LegalDoc?
-
+/// The health and safety notice, the Terms and the Privacy Policy in one small box that scrolls on its own.
+struct LegalScrollBox: View {
+    var showSafety = true
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                StepHeader(step: 1, title: tr("Health and safety"))
-                Text(tr("Before you start")).font(Typo.title).foregroundStyle(Brand.ink)
-                Text(tr("Please read this health and safety notice. It matters.")).font(Typo.body).foregroundStyle(Brand.muted)
-
-                Card {
+            VStack(alignment: .leading, spacing: 10) {
+                if showSafety {
+                    Text(tr("Health and safety")).font(Typo.bodyBold).foregroundStyle(Brand.ink)
                     ForEach(Array(LegalText.healthSafetySummary.enumerated()), id: \.offset) { _, item in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(item.title).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.title).font(Typo.label).foregroundStyle(Brand.ink)
                             Text(item.body).font(Typo.small).foregroundStyle(Brand.muted)
                         }
-                        .padding(.vertical, 4)
                     }
                 }
-
-                HStack(spacing: 16) {
-                    Button(tr("Read the Terms of Use")) { doc = .terms }
-                    Button(tr("Privacy Policy")) { doc = .privacy }
-                }
-                .font(Typo.label)
-                .tint(Brand.link)
-
-                VStack(alignment: .leading, spacing: 14) {
-                    CheckRow(text: tr("I've read the health and safety notice and understand that exercise carries risk."), checked: $readSafety)
-                    CheckRow(text: tr("I agree to the Terms of Use and Privacy Policy."), checked: $agreeTerms)
-                    CheckRow(text: tr("I am {0} or older.", LegalText.minAge), checked: $adult)
-                }
-
-                if tried && !(readSafety && agreeTerms && adult) {
-                    Text(tr("Please tick all three boxes to continue.")).font(Typo.small).foregroundStyle(Brand.down)
-                }
-
-                PrimaryButton(title: tr("Agree and continue")) {
-                    tried = true
-                    if readSafety && agreeTerms && adult { model.acceptTerms() }
-                }
-                Button(tr("Back to sign-in")) { model.signOut() }
-                    .font(Typo.label)
-                    .frame(maxWidth: .infinity)
-                    .tint(Brand.muted)
+                Text(tr("Terms of Use")).font(Typo.bodyBold).foregroundStyle(Brand.ink).padding(.top, 6)
+                Text(LegalText.terms).font(Typo.small).foregroundStyle(Brand.ink)
+                Text(tr("Privacy Policy")).font(Typo.bodyBold).foregroundStyle(Brand.ink).padding(.top, 6)
+                Text(LegalText.privacy).font(Typo.small).foregroundStyle(Brand.ink)
             }
-            .padding(24)
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line))
+    }
+}
+
+/// First launch: one short screen. Everything to read is in one scrolling box; one tick and one button.
+struct ConsentView: View {
+    @Environment(AppModel.self) private var model
+    @State private var agree = false
+    @State private var tried = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(tr("Before you start")).font(Typo.title).foregroundStyle(Brand.ink)
+            Text(tr("Exercise carries risk. Please read the safety notice and the terms below.")).font(Typo.body).foregroundStyle(Brand.muted)
+            LegalScrollBox().frame(maxHeight: .infinity)
+            CheckRow(text: tr("I've read the health and safety notice, I agree to the Terms of Use and Privacy Policy, and I am {0} or older.", LegalText.minAge), checked: $agree)
+            if tried && !agree {
+                Text(tr("Please tick the box to continue.")).font(Typo.small).foregroundStyle(Brand.down)
+            }
+            PrimaryButton(title: tr("Agree and continue")) {
+                tried = true
+                if agree { model.acceptTerms() }
+            }
+            Button(tr("Back to sign-in")) { model.signOut() }
+                .font(Typo.label).frame(maxWidth: .infinity, minHeight: 44).tint(Brand.muted)
+        }
+        .padding(20)
         .background(Brand.page)
-        .sheet(item: $doc) { LegalDocSheet(doc: $0) }
+    }
+}
+
+/// The terms changed after you accepted an earlier version: accept here, on the main screen.
+struct TermsUpdateSheet: View {
+    @Environment(AppModel.self) private var model
+    let manageData: () -> Void
+    @State private var agree = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(tr("We updated our terms")).font(Typo.title).foregroundStyle(Brand.ink)
+            Text(tr("Please read the new Terms of Use and Privacy Policy. Your workouts and settings stay as they are."))
+                .font(Typo.small).foregroundStyle(Brand.muted)
+            LegalScrollBox(showSafety: false).frame(maxHeight: 320)
+            CheckRow(text: tr("I agree to the updated Terms of Use and Privacy Policy."), checked: $agree)
+            PrimaryButton(title: tr("Accept"), enabled: agree) { if agree { model.acceptTerms() } }
+            Button(tr("Export or delete my data"), action: manageData)
+                .font(Typo.label).frame(maxWidth: .infinity, minHeight: 44).tint(Brand.muted)
+        }
+        .padding(20)
+        .presentationDetents([.large])
+        .interactiveDismissDisabled()
     }
 }
 

@@ -410,6 +410,7 @@ final class AppModel {
                     if !self.legal.termsAccepted { self.acceptTerms() }
                 } else {
                     UserDefaults.standard.removeObject(forKey: "termsSyncedVersion")
+                    if s.termsVersion != nil { self.store.markAcceptedBefore(); self.refresh() }
                     self.syncTerms()
                 }
                 self.backup.reset()

@@ -107,9 +107,13 @@ final class TimeBudgetTests: EngineTestCase {
 
 final class AppFlowTests: XCTestCase {
     func stage(loading: Bool = false, signedIn: Bool = false, skipped: Bool = false,
-               terms: Bool = false, health: Bool = false, profile: Bool = false) -> AppStage {
-        stageOf(loading: loading, signedIn: signedIn, skippedSignIn: skipped, termsAccepted: terms, healthDone: health, hasProfile: profile)
+               terms: Bool = false, health: Bool = false, profile: Bool = false, before: Bool = false) -> AppStage {
+        stageOf(loading: loading, signedIn: signedIn, skippedSignIn: skipped, termsAccepted: terms, healthDone: health, hasProfile: profile, acceptedBefore: before)
     }
+    func testNewTermsAfterAcceptingBeforeGoesToMainWithPrompt() {
+        XCTAssertEqual(.main, stage(signedIn: true, terms: false, health: true, profile: true, before: true))
+    }
+    func testNeverAcceptedSeesSafety() { XCTAssertEqual(.safety, stage(signedIn: true, before: false)) }
     func testFreshInstallStartsAtSignIn() { XCTAssertEqual(.signIn, stage()) }
     func testWhileLoadingShowsLoading() { XCTAssertEqual(.loading, stage(loading: true, signedIn: true)) }
     func testAfterSignInShowsSafety() { XCTAssertEqual(.safety, stage(signedIn: true)) }
