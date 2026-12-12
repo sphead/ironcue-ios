@@ -1,0 +1,12 @@
+{
+  "images": [
+    {
+      "filename": "body_posture_back.png",
+      "idiom": "universal"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}

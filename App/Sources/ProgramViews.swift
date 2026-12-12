@@ -372,8 +372,21 @@ struct ProgramsView: View {
     @State private var quiz = false
     @State private var confirmStop = false
     @State private var showPro = false
+    @State private var filter: ProgramFilter = .all
+    @State private var now = Int64(Date().timeIntervalSince1970 * 1000)
 
     private let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+
+    private func filterLabel(_ f: ProgramFilter) -> String {
+        switch f {
+        case .all: return tr("All {0}", ProgramShelf.total)
+        case .free: return tr("Free")
+        case .gym: return tr("Gym")
+        case .home: return tr("At home")
+        case .short: return tr("2–3 days")
+        case .new: return tr("New")
+        }
+    }
 
     var body: some View {
         ScrollView {
@@ -383,18 +396,35 @@ struct ProgramsView: View {
                     Button(tr("Stop program, let the coach pick each day")) { confirmStop = true }
                         .font(Typo.label).foregroundStyle(Brand.link)
                 }
-                Text(tr("What do you want from your training?")).font(Typo.title).foregroundStyle(Brand.ink).padding(.top, 4)
-                LazyVGrid(columns: columns, spacing: 10) {
-                    // Your program shows on one tile only: the first goal that includes it. Other goals show their own program.
-                    let activeId = model.programView?.program.id
-                    let activeGoal = BodyMap.goals.first { g in activeId.map { g.programIds.contains($0) } ?? false }?.id
-                    ForEach(BodyMap.goals) { g in
-                        let shownId = g.id == activeGoal ? (activeId ?? "") : (g.programIds.first { $0 != activeId } ?? g.programIds.first ?? "")
-                        if let first = ProgramCatalog.byId(shownId) {
-                            GoalTile(goal: g, program: first, active: first.id == activeId, pro: model.pro) {
-                                openGoal = g
+                Text(tr("{0} plans · tap one to see the full plan", ProgramShelf.total)).font(Typo.body).foregroundStyle(Brand.muted).padding(.top, 4)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(ProgramFilter.allCases, id: \.self) { f in
+                            PillChip(label: filterLabel(f), selected: filter == f) { filter = f }
+                        }
+                    }
+                }
+                let activeId = model.programView?.program.id
+                let sections = ProgramShelf.sections(filter, now: now)
+                if sections.isEmpty {
+                    Text(tr("Nothing matches.")).font(Typo.body).foregroundStyle(Brand.muted).padding(.vertical, 12)
+                }
+                ForEach(sections) { sec in
+                    HStack(spacing: 8) {
+                        Circle().fill(goalColor(sec.goal.id)).frame(width: 8, height: 8)
+                        Text(sec.goal.title).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                        Text("\(sec.programs.count)").font(Typo.small).foregroundStyle(Brand.muted)
+                    }
+                    .padding(.top, 10)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
+                    LazyVGrid(columns: columns, spacing: 10) {
+                        ForEach(sec.programs) { p in
+                            ProgramCube(program: p, tint: goalColor(sec.goal.id), active: p.id == activeId, pro: model.pro,
+                                        isNew: ProgramShelf.isNew(p.id, now: now)) {
+                                openGoal = sec.goal
                                 let v = model.programView
-                                open = ProgramPick(first, v?.program.id == first.id ? v!.active.daysPerWeek : first.dayOptions[0])
+                                open = ProgramPick(p, v?.program.id == p.id ? v!.active.daysPerWeek : p.dayOptions[0])
                             }
                         }
                     }
@@ -731,20 +761,36 @@ struct QuizSheet: View {
 
 
 /// One goal as a tile: a man and a woman with the worked muscles coloured, the goal, and the program behind it.
-struct GoalTile: View {
-    let goal: ProgramGoal
+/// Each goal's colour: the dot by its heading and the tint behind its programs' pictures.
+func goalColor(_ id: String) -> Color {
+    switch id {
+    case "strong": return Color(hex: 0x3B82F6)
+    case "muscle": return Color(hex: 0x6366F1)
+    case "glutes": return Color(hex: 0xEC4899)
+    case "arms": return Color(hex: 0x14B8A6)
+    case "lean": return Color(hex: 0xF59E0B)
+    case "home": return Color(hex: 0x22C55E)
+    case "start": return Color(hex: 0x38BDF8)
+    default: return Color(hex: 0xA78BFA)
+    }
+}
+
+/// One program as a card: the body with the worked muscles coloured, its name, what it's for, days and gear.
+struct ProgramCube: View {
     let program: TrainingProgram
+    let tint: Color
     let active: Bool
     let pro: Bool
+    let isNew: Bool
     let action: () -> Void
 
     var body: some View {
         let levels = BodyMap.levels(program.id)
         let badge: String? = active ? tr("Active") : (program.free ? tr("Free") : (pro ? nil : tr("Pro")))
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 3) {
                 BodyPicture(programId: program.id, back: BodyMap.backFirst(levels))
-                    .frame(maxWidth: .infinity).frame(height: 150)
+                    .frame(maxWidth: .infinity).frame(height: 118)
                     .padding(.top, 4)
                     .overlay(alignment: .topTrailing) {
                         if let badge {
@@ -753,18 +799,20 @@ struct GoalTile: View {
                                 .background(Brand.blueSoft, in: RoundedRectangle(cornerRadius: 8))
                         }
                     }
-                Text(goal.title).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                if isNew { Text(tr("NEW")).font(Typo.caps).foregroundStyle(Color(hex: 0xF5B83D)) }
+                Text(program.name).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                    .multilineTextAlignment(.leading).lineLimit(2)
+                Text(program.line).font(Typo.small).foregroundStyle(Brand.muted)
                     .multilineTextAlignment(.leading).lineLimit(2, reservesSpace: true)
-                Text(BodyMap.mainText(levels).map { tr("Works {0}", $0.lowercased()) } ?? tr("Works your whole body"))
-                    .font(Typo.label).foregroundStyle(Brand.blue)
-                    .multilineTextAlignment(.leading).lineLimit(2, reservesSpace: true)
-                Text(program.name).font(Typo.label).foregroundStyle(Brand.ink).lineLimit(1)
-                Text(program.line).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(2)
+                Text(ProgramShelf.daysText(program) + " · " + ProgramShelf.gearText(program))
+                    .font(Typo.caps).foregroundStyle(Brand.muted).lineLimit(1)
             }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-            .overlay(RoundedRectangle(cornerRadius: 20).stroke(active ? Brand.blue : Brand.line, lineWidth: active ? 2 : 1))
+            .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(LinearGradient(colors: [tint.opacity(0.22), .clear], startPoint: .top, endPoint: .bottom))
+            .background(Brand.card)
+            .clipShape(RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(active ? Brand.blue : Brand.line, lineWidth: active ? 2 : 1))
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
