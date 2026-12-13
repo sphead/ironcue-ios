@@ -189,7 +189,7 @@ struct ExercisePage: View {
     @State private var metric: ProgressMetric?
     @State private var next: PlannedExercise?
 
-    private enum Jump: String, CaseIterable { case next, progress, records, history, howto
+    private enum Jump: String, CaseIterable { case howto, next, progress, records, history
         var label: String {
             switch self { case .next: return tr("Next"); case .progress: return tr("Progress"); case .records: return tr("Records"); case .history: return tr("History"); case .howto: return tr("How to") }
         }
@@ -241,11 +241,12 @@ struct ExercisePage: View {
                 Divider()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
+                        // How to comes first: it's what people open this page for.
+                        howTo.id(Jump.howto.rawValue)
                         if let n = next { nextCard(n).id(Jump.next.rawValue) }
                         progress(st, weighted: weighted, metric: m).id(Jump.progress.rawValue)
                         records(st, weighted: weighted).id(Jump.records.rawValue)
                         history(st).id(Jump.history.rawValue)
-                        howTo.id(Jump.howto.rawValue)
                     }
                     .padding(16)
                 }
