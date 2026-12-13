@@ -244,7 +244,8 @@ struct ExercisePage: View {
                         // How to comes first: it's what people open this page for.
                         howTo.id(Jump.howto.rawValue)
                         if let n = next { nextCard(n).id(Jump.next.rawValue) }
-                        progress(st, weighted: weighted, metric: m).id(Jump.progress.rawValue)
+                        // Free: one line (estimated max, or reps) over 3 months. Other measures and ranges are Pro.
+                        progress(st, weighted: weighted, metric: model.pro ? m : (weighted ? .estMax : .reps)).id(Jump.progress.rawValue)
                         records(st, weighted: weighted).id(Jump.records.rawValue)
                         history(st).id(Jump.history.rawValue)
                     }
@@ -307,7 +308,7 @@ struct ExercisePage: View {
 
     @ViewBuilder
     private func progress(_ st: ExerciseStats, weighted: Bool, metric m: ProgressMetric) -> some View {
-        let days: Int? = ([30, 90, 365, nil] as [Int?])[range]
+        let days: Int? = ([30, 90, 365, nil] as [Int?])[model.pro ? range : 1]
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         let pts = ExerciseProgress.series(st.sessions, m).filter { p in days.map { p.timestamp >= now - Int64($0) * 86_400_000 } ?? true }
         VStack(alignment: .leading, spacing: 8) {
@@ -359,6 +360,10 @@ struct ExercisePage: View {
                      : tr("Not enough workouts in this period."))
                     .font(Typo.body).foregroundStyle(Brand.muted)
             }
+            if !model.pro && st.totalSets > 0 {
+                Label(weighted ? tr("Heaviest, volume and longer time ranges are part of Pro.") : tr("Longer time ranges are part of Pro."), systemImage: "lock.fill")
+                    .font(Typo.small).foregroundStyle(Brand.muted)
+            } else if model.pro {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     if weighted {
@@ -370,6 +375,7 @@ struct ExercisePage: View {
                         PickerChip(label: [tr("1M"), tr("3M"), tr("1Y"), tr("All")][i], on: range == i) { range = i }
                     }
                 }
+            }
             }
         }
     }
