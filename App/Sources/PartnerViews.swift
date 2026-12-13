@@ -873,3 +873,44 @@ struct CardioToggle: View {
         d.set(Array(sent.filter { (Int64($0) ?? 0) > cutoff }), forKey: "cardioSent")
     }
 }
+
+/// Home: one row for your crew ("Priya trained yesterday · You and Priya · 3 of 6 this week"). Nothing without a crew.
+struct CrewHomeRow: View {
+    @Environment(PartnerModel.self) private var pm
+    let onOpen: () -> Void
+
+    var body: some View {
+        if let crew = pm.crew {
+            let order = crewOrder(crew, pm.myId)
+            let others = order.dropFirst()
+            let now = Int64(Date().timeIntervalSince1970 * 1000)
+            let p = CrewGoals.compute(pm.feed.map { PairSession(userId: $0.userId, startedAt: $0.startedAt) },
+                                      members: crew.members.map(\.id), weeklyGoal: crew.weeklyGoal, now: now, since: crew.createdAt)
+            let latest = pm.feed.filter { $0.userId != pm.myId && now - $0.startedAt < 7 * 86_400_000 }.max { $0.startedAt < $1.startedAt }
+            let who = latest.flatMap { l in crew.members.first { $0.id == l.userId } }.map { firstName($0.name) }
+            Button(action: onOpen) {
+                HStack(spacing: 12) {
+                    HStack(spacing: -8) {
+                        ForEach(Array(others.prefix(3).enumerated()), id: \.element.id) { i, m in CrewAvatar(name: m.name, color: crewColor(i + 1), size: 34) }
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(latest.map { l in
+                            let day = Calendar.current.isDateInToday(Date(timeIntervalSince1970: Double(l.startedAt) / 1000)) ? tr("today")
+                                : Calendar.current.isDateInYesterday(Date(timeIntervalSince1970: Double(l.startedAt) / 1000)) ? tr("yesterday")
+                                : Date(timeIntervalSince1970: Double(l.startedAt) / 1000).formatted(.dateTime.weekday(.wide))
+                            return tr("{0} trained {1}", who ?? "", day)
+                        } ?? (others.count == 1 ? tr("You and {0}", firstName(others.first!.name)) : tr("Your crew")))
+                            .font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                        Text(tr("{0} of {1} together this week", p.total, p.weeklyGoal)).font(Typo.small).foregroundStyle(Brand.muted)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Brand.muted)
+                }
+                .padding(14)
+                .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
+                .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
+            }
+            .buttonStyle(.plain)
+        }
+    }
+}
