@@ -74,9 +74,9 @@ enum Brand {
     static var blueBorder: Color { Color(light: a.values.border.0, dark: a.values.border.1) }
     static var blueInk: Color { Color(light: a.values.ink.0, dark: a.values.ink.1) }
     static var link: Color { Color(light: a.values.link.0, dark: a.values.link.1) }
-    static let page = Color(light: 0xF4F6FA, dark: 0x101216)
+    static let page = Color(light: 0xF2F3F7, dark: 0x101216)
     static let card = Color(light: 0xFFFFFF, dark: 0x1A1D23)
-    static let line = Color(light: 0xE5E8EF, dark: 0x2D3139)
+    static let line = Color(light: 0xE9EBF0, dark: 0x2D3139)
     static let divider = Color(light: 0xEEF0F4, dark: 0x252830)
     static let ink = Color(light: 0x111827, dark: 0xF2F3F5)
     static let muted = Color(light: 0x4B5563, dark: 0xA3A7AF)
@@ -88,7 +88,7 @@ enum Brand {
     static let warnInk = Color(light: 0x7F1D1D, dark: 0xFCA5A5)
 }
 
-/// The appearance setting in Account. The live workout is always dark.
+/// The appearance setting in Look and units.
 enum AppTheme: String, CaseIterable, Identifiable {
     case system, light, dark
     static let key = "appTheme"

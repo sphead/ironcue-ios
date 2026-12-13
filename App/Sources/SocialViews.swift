@@ -247,7 +247,7 @@ private struct CommunityHome: View {
         .refreshable { reload += 1 }
         .task(id: reload) {
             loading = true
-            if case .ok(let list) = await SocialAPI.feed(discover: false) { posts = list } else { posts = [] }
+            if case .ok(let list) = await SocialAPI.feed(discover: false) { posts = list; TipCache.save(list) } else { posts = [] }
             loading = false
             _ = await model.loadInvite()
             if case .ok(let b) = await SocialAPI.board(improvers: false, scope: "everyone") { myRank = b.youRank }
