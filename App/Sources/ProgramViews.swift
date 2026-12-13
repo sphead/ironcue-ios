@@ -266,21 +266,27 @@ struct ProgramsTab: View {
     @State private var showPro = false
     private let showsDone: Bool
 
-    init(onStarted: @escaping () -> Void, startOnRoutines: Bool = false, showsDone: Bool = false) {
+    /// Opened from Train's Programs or My routines tile: that page only, no switcher.
+    private let single: Bool
+
+    init(onStarted: @escaping () -> Void, startOnRoutines: Bool = false, showsDone: Bool = false, single: Bool = false) {
         self.onStarted = onStarted
         self._mine = State(initialValue: startOnRoutines)
         self.showsDone = showsDone
+        self.single = single
     }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Picker("", selection: $mine) {
-                    Text(tr("Ironcue programs")).tag(false)
-                    Text(tr("My routines")).tag(true)
+                if !single {
+                    Picker("", selection: $mine) {
+                        Text(tr("Ironcue programs")).tag(false)
+                        Text(tr("My routines")).tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal, 16).padding(.vertical, 8)
                 }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 16).padding(.vertical, 8)
                 if mine {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 10) {

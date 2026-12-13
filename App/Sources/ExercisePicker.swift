@@ -231,7 +231,8 @@ struct ExercisePicker: View {
         let selected = n != nil
         let trend = trends[e.id]
         return HStack(spacing: 12) {
-            Capsule().fill(tabColor(t)).frame(width: 4, height: 40)
+            ExerciseThumb(name: e.name, size: 48)
+                .overlay(alignment: .leading) { Capsule().fill(tabColor(t)).frame(width: 4, height: 28).offset(x: -8) }
             VStack(alignment: .leading, spacing: 3) {
                 Text(e.name + (e.id >= 100_000 ? " " + tr("(yours)") : "")).font(Typo.label).foregroundStyle(Brand.ink).lineLimit(2)
                 HStack(spacing: 4) {

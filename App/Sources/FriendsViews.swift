@@ -108,6 +108,7 @@ struct FriendRequestBanner: View {
                     if dark {
                         Button(tr("Accept")) { model.answerFriend(r.userId, accept: true) }
                             .buttonStyle(.borderedProminent).tint(Focus.accent).foregroundStyle(Focus.onAccent)
+                        NoMenu(name: r.name, dark: true) { never in model.answerFriend(r.userId, accept: false, never: never) }
                         Button { friends.hideRequest(r.userId) } label: {
                             Image(systemName: "xmark").foregroundStyle(Focus.muted).frame(width: 36, height: 36)
                         }
@@ -133,15 +134,56 @@ struct UndoNoBar: View {
     var dark = false
 
     var body: some View {
-        if let no = friends.lastNo {
-            HStack {
-                Text(tr("You said no to {0}", no.name)).font(Typo.body).foregroundStyle(dark ? Focus.text : Brand.card)
+        if let no = friends.lastNo, let at = friends.lastNoAt {
+            let ink = dark ? Focus.text : Brand.card
+            HStack(spacing: 12) {
+                // Seconds left to undo.
+                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                    let left = max(0, FriendsModel.undoSeconds - Int(ctx.date.timeIntervalSince(at)))
+                    ZStack {
+                        Circle().stroke(ink.opacity(0.25), lineWidth: 2.5)
+                        Circle().trim(from: 0, to: CGFloat(left) / CGFloat(FriendsModel.undoSeconds))
+                            .stroke(dark ? Focus.accent : Brand.blueSoft, style: StrokeStyle(lineWidth: 2.5, lineCap: .round)).rotationEffect(.degrees(-90))
+                        Text("\(left)").font(Typo.caps).foregroundStyle(ink)
+                    }
+                    .frame(width: 28, height: 28)
+                    .accessibilityLabel(tr("{0} seconds to undo", left))
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(tr("You said no to {0}", no.name)).font(Typo.label).foregroundStyle(ink)
+                    Text(tr("Mistake? You can still let them in later.")).font(Typo.small).foregroundStyle(ink.opacity(0.8))
+                }
                 Spacer()
                 Button(tr("Undo")) { friends.undoNo(no.userId) }.font(Typo.bodyBold).foregroundStyle(dark ? Focus.accent : Brand.blueSoft)
+                    .frame(minHeight: 44)
             }
-            .padding(.horizontal, 14).padding(.vertical, 10)
+            .padding(.horizontal, 14).padding(.vertical, 8)
             .background(dark ? Focus.control : Brand.ink, in: RoundedRectangle(cornerRadius: 14))
         }
+    }
+}
+
+/// "No ▾": "No, not now" or "No, and don't ask me again" (stops their requests until you turn them back on in Privacy).
+struct NoMenu: View {
+    let name: String
+    var dark = false
+    let onNo: (_ never: Bool) -> Void
+
+    var body: some View {
+        Menu {
+            Button(tr("No, not now")) { onNo(false) }
+            Button(tr("No, and don't ask me again"), role: .destructive) { onNo(true) }
+        } label: {
+            HStack(spacing: 3) {
+                Text(tr("No"))
+                Image(systemName: "chevron.down").font(.caption2.weight(.bold))
+            }
+            .font(Typo.label).foregroundStyle(dark ? Focus.text : Brand.ink)
+            .padding(.horizontal, 10).frame(minHeight: 36)
+            .background(dark ? Focus.control : Brand.card, in: RoundedRectangle(cornerRadius: 10))
+        }
+        .accessibilityLabel(tr("Say no to {0}", name))
+        .accessibilityHint(tr("Choose not now, or don't ask me again. Don't ask again stops their requests until you turn them back on in Privacy."))
     }
 }
 
@@ -190,13 +232,17 @@ struct RequestsView: View {
                                     Avatar(name: r.name, size: 40)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(r.name).font(Typo.label).lineLimit(1)
-                                        TimelineView(.periodic(from: .now, by: 30)) { _ in
-                                            Text(askedAgo(r.at)).font(Typo.small).foregroundStyle(Brand.muted)
+                                        if r.quiet {
+                                            Text(tr("Arrived quietly: you said no to them a few times lately")).font(Typo.small).foregroundStyle(Brand.muted)
+                                        } else {
+                                            TimelineView(.periodic(from: .now, by: 30)) { _ in
+                                                Text(askedAgo(r.at)).font(Typo.small).foregroundStyle(Brand.muted)
+                                            }
                                         }
                                     }
                                     Spacer(minLength: 4)
                                     Button(tr("Accept")) { model.answerFriend(r.userId, accept: true) }.buttonStyle(.borderedProminent)
-                                    Button(tr("No")) { model.answerFriend(r.userId, accept: false) }.buttonStyle(.borderless)
+                                    NoMenu(name: r.name) { never in model.answerFriend(r.userId, accept: false, never: never) }
                                 }
                             }
                         }
@@ -218,7 +264,7 @@ struct RequestsView: View {
                             }
                         }
                     }
-                    Text(tr("Closing a request only hides it. It waits here until you answer or your workout ends. Open this from the bell on your workout screen or Community."))
+                    Text(tr("\"Let in\" works until this workout ends. Closing a request only hides it: it waits here until you answer."))
                         .font(Typo.small).foregroundStyle(Brand.muted)
                     UndoNoBar()
                 }
@@ -340,7 +386,7 @@ struct FriendsView: View {
                 .padding(16)
             }
             .background(Brand.page)
-            .navigationTitle(tr("Friends"))
+            .navigationTitle(tr("Training with friends"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Done")) { dismiss() } } }
             .task { await friends.refresh() }
@@ -366,7 +412,8 @@ struct FriendsView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(f.name).font(Typo.label).lineLimit(1)
                 Group {
-                    if let live, asked == "pending" { Text(tr("Waiting for {0} to accept…", f.name)) }
+                    if live != nil, asked == "quiet" { Text(tr("{0} isn't taking anyone right now. They can still let you in.", f.name)) }
+                    else if let live, asked == "pending" { Text(tr("Waiting for {0} to accept…", f.name)) }
                     else if let live { Text([tr("Training now"), live.session.title.isEmpty ? nil : live.session.title].compactMap { $0 }.joined(separator: " · ")) }
                     else if let u = f.username { Text("@\(u)") }
                     else if f.crew { Text(tr("Crew")) }
@@ -374,7 +421,7 @@ struct FriendsView: View {
                 .font(Typo.small).foregroundStyle(live != nil ? Brand.up : Brand.muted)
             }
             Spacer(minLength: 4)
-            if let live, asked == "pending" {
+            if let live, asked == "pending" || asked == "quiet" {
                 Button(tr("Cancel")) { friends.cancelAsk(live.session.id) }.buttonStyle(.borderless)
             } else if let live, asked == nil {
                 Button(tr("Join")) { joining = live.session }.buttonStyle(.borderless)
@@ -427,9 +474,12 @@ struct TrainingNowStrip: View {
                         if let live = f.live {
                             Button { joining = live.session } label: {
                                 VStack(alignment: .leading, spacing: 6) {
-                                    Avatar(name: f.name, size: 36)
+                                    // Live dot: pulses next to friends training right now.
+                                    Avatar(name: f.name, size: 36).overlay(alignment: .bottomTrailing) { LiveDot(size: 11).offset(x: 3, y: 3) }
                                     Text(f.name).font(Typo.label).foregroundStyle(Brand.ink).lineLimit(1)
-                                    Text(liveLine(live.session)).font(Typo.small).foregroundStyle(Brand.up).lineLimit(1)
+                                    let st = friends.asked[live.session.id] ?? live.status
+                                    Text(st == "quiet" ? tr("Not taking anyone right now") : live.invited ? tr("Invited you") : liveLine(live.session))
+                                        .font(Typo.small).foregroundStyle(st == "quiet" ? Brand.muted : Brand.up).lineLimit(2)
                                 }
                                 .padding(12).frame(width: 150, alignment: .leading)
                                 .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
@@ -455,107 +505,174 @@ struct TrainingNowStrip: View {
     }
 }
 
-/// Join a friend: their workout (their exercises, your own weights) or side by side (your plan); where you start, a
-/// recovery check, and whether it counts as your program day. They get a request and say yes or no.
+/// Join someone training now: which workout you do. Their workout (from where they are, or the beginning), your plan
+/// for today, a routine or an empty workout. With a workout open: replace it (nothing logged yet), keep it, or add
+/// their exercises after yours. Friends get a request and say yes or no; your crew (or an invite) lets you straight in.
 struct JoinFriendSheet: View {
     let session: IroncueAPI.LiveSession
+    var crew = false
     var onJoined: () -> Void
     @Environment(AppModel.self) private var model
+    @Environment(FriendsModel.self) private var friends
     @Environment(\.dismiss) private var dismiss
-    @State private var theirs = true
+    private enum Pick: Hashable { case theirs, plan, routine, empty, keep, append }
+    @State private var pick: Pick?
     @State private var fromStart = false
     @State private var count = true
+    @State private var routineId: Int64?
+
+    private var name: String { session.hostName.isEmpty ? tr("your friend") : session.hostName }
+    private var logged: Int { model.active?.blocks.reduce(0) { $0 + $1.sets.filter(\.completed).count } ?? 0 }
 
     var body: some View {
         let check = model.joinCheck(session)
-        let name = session.hostName.isEmpty ? tr("your friend") : session.hostName
-        let canTheirs = model.active == nil && !session.plan.isEmpty
         let at = session.plan.isEmpty ? 0 : min(max(check.hostIndex, 0), session.plan.count - 1)
+        let open = model.active
+        let picks: [Pick] = open == nil ? (session.plan.isEmpty ? [.plan, .routine, .empty] : [.theirs, .plan, .routine, .empty])
+            : logged == 0 ? (session.plan.isEmpty ? [.keep] : [.theirs, .keep]) : (session.plan.isEmpty ? [.keep] : [.append, .keep])
+        let chosen = pick.flatMap { picks.contains($0) ? $0 : nil } ?? picks[0]
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 12) {
-                        Avatar(name: name, size: 52)
+                        Avatar(name: name, size: 48)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(name).font(Typo.title)
-                            Text([session.title.isEmpty ? nil : session.title,
-                                  at > 0 ? tr("on exercise {0} of {1}", at + 1, session.plan.count) : nil,
-                                  tr("{0} min", minutesSince(session.createdAt))].compactMap { $0 }.joined(separator: " · "))
-                                .font(Typo.body).foregroundStyle(Brand.muted)
-                        }
-                    }
-                    if !session.plan.isEmpty {
-                        session.plan.enumerated().reduce(Text("")) { acc, e in
-                            let sep = e.offset > 0 ? Text(" · ") : Text("")
-                            let t = Text(tr(e.element.exercise))
-                            return acc + sep + (e.offset == at && at > 0 ? t.bold().foregroundColor(Brand.ink) : t)
-                        }
-                        .font(Typo.body).foregroundStyle(Brand.muted)
-                    }
-
-                    option(selected: theirs && canTheirs, enabled: canTheirs, title: tr("Join their workout"),
-                           sub: canTheirs ? tr("Their exercises, your own weights") : tr("Finish or discard your workout first.")) { theirs = true }
-                    option(selected: !theirs || !canTheirs, enabled: true, title: tr("Train side by side"), sub: tr("Your plan, see each other's sets")) { theirs = false }
-
-                    if theirs && canTheirs {
-                        CardBox(padding: 14) {
-                            if let day = check.programDay {
-                                HStack {
-                                    Text(count ? tr("Counts as your {0} day", day) : tr("Doesn't count as a program day"))
-                                    Spacer()
-                                    Button(tr("Change")) { count.toggle() }.buttonStyle(.borderless)
-                                }
-                                .font(Typo.body)
-                            }
-                            if !check.recovery.isEmpty {
-                                Text(tr("You trained {0} yesterday. Go lighter.", check.recovery.map { $0.label.lowercased() }.joined(separator: tr(" and "))))
-                                    .font(Typo.body).foregroundStyle(Brand.behind)
-                            }
-                            if at > 0 {
-                                HStack {
-                                    Text(fromStart ? tr("You'll start from the beginning") : tr("You'll start at {0}, after a warm-up", tr(session.plan[at].exercise)))
-                                    Spacer()
-                                    Button(fromStart ? tr("Where they are") : tr("From the start")) { fromStart.toggle() }.buttonStyle(.borderless)
-                                }
-                                .font(Typo.body)
+                            Text(tr("Join {0}", name)).font(Typo.title).foregroundStyle(Brand.ink)
+                            HStack(spacing: 6) {
+                                Circle().fill(Brand.up).frame(width: 8, height: 8)
+                                Text([tr("Training now"), session.title.isEmpty ? nil : session.title,
+                                      at > 0 ? tr("exercise {0} of {1}", at + 1, session.plan.count) : nil].compactMap { $0 }.joined(separator: " · "))
+                                    .font(Typo.small).foregroundStyle(Brand.up)
                             }
                         }
                     }
-                    Text(tr("{0} gets a request and says yes or no.", name)).font(Typo.small).foregroundStyle(Brand.muted)
+                    if open != nil && logged > 0 {
+                        Text(tr("You've already started {0}: {1} sets logged. They're never deleted.", open?.title ?? "", logged))
+                            .font(Typo.small).foregroundStyle(Brand.muted)
+                    }
+                    Text(tr("WHICH WORKOUT?")).font(Typo.caps).foregroundStyle(Brand.muted).padding(.top, 4)
+                    ForEach(picks, id: \.self) { p in option(p, selected: chosen == p, at: at) }
+                    if chosen == .theirs {
+                        if let day = check.programDay {
+                            HStack {
+                                Text(count ? tr("Counts as your {0} day", day) : tr("Doesn't count as a program day")).font(Typo.small)
+                                Spacer()
+                                Button(tr("Change")) { count.toggle() }.font(Typo.label)
+                            }
+                        }
+                        if !check.recovery.isEmpty {
+                            Text(tr("You trained {0} yesterday. Go lighter.", check.recovery.map { $0.label.lowercased() }.joined(separator: tr(" and "))))
+                                .font(Typo.small).foregroundStyle(Brand.behind)
+                        }
+                    }
+                    if !crew && friends.friends.first(where: { $0.id == session.hostId })?.live?.invited != true {
+                        Text(tr("{0} gets a request and says yes or no.", name)).font(Typo.small).foregroundStyle(Brand.muted)
+                    }
                 }
                 .padding(16)
             }
             .background(Brand.page)
             .safeAreaInset(edge: .bottom) {
-                Button {
-                    let t = theirs && canTheirs
-                    model.askToJoinFriend(session, theirs: t, fromStart: fromStart, countAsProgram: t && count && check.programDay != nil, then: onJoined)
-                    dismiss()
-                } label: { Text(tr("Ask to join")).font(Typo.bodyBold).frame(maxWidth: .infinity, minHeight: 44) }
-                .buttonStyle(.borderedProminent)
-                .padding(16)
-                .background(Brand.page)
+                PrimaryButton(title: buttonTitle(chosen), enabled: chosen != .routine || routineId != nil) { join(chosen, check: check) }
+                    .padding(16).background(Brand.page)
             }
-            .navigationTitle(tr("Join a friend"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } } }
-            .onAppear { if !canTheirs { theirs = false } }
+        }
+        .presentationDetents([.large])
+    }
+
+    private func choice(_ p: Pick) -> AppModel.JoinChoice {
+        switch p {
+        case .theirs: return .theirs(fromStart: fromStart)
+        case .plan: return .plan
+        case .routine: return routineId.map { .routine($0) } ?? .plan
+        case .empty: return .empty
+        case .keep: return .keep
+        case .append: return .append
         }
     }
 
-    private func option(selected: Bool, enabled: Bool, title: String, sub: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(Typo.label).foregroundStyle(enabled ? (selected ? Brand.blueInk : Brand.ink) : Brand.muted)
-                Text(sub).font(Typo.small).foregroundStyle(selected ? Brand.blueInk : Brand.muted)
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(selected ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(selected ? Brand.blue : Brand.line, lineWidth: selected ? 2 : 1))
+    private func join(_ p: Pick, check: AppModel.JoinCheck) {
+        let c = choice(p)
+        if crew { model.joinTrainTogether(session, choice: c, then: onJoined) }
+        else { model.askToJoinFriend(session, choice: c, countAsProgram: p == .theirs && count && check.programDay != nil, then: onJoined) }
+        dismiss()
+    }
+
+    private func buttonTitle(_ p: Pick) -> String {
+        switch p {
+        case .theirs: return tr("Join with {0}'s workout", name)
+        case .plan: return tr("Join with your plan")
+        case .routine: return tr("Join with this routine")
+        case .empty: return tr("Join with an empty workout")
+        case .keep: return tr("Join with {0}", model.active?.title ?? tr("your workout"))
+        case .append: return tr("Join and add their exercises")
         }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
+    }
+
+    @ViewBuilder private func option(_ p: Pick, selected: Bool, at: Int) -> some View {
+        let open = model.active
+        let (title, sub, thumbs): (String, String, [String]) = {
+            switch p {
+            case .theirs:
+                return (tr("{0}'s workout", name) + (session.title.isEmpty ? "" : " · " + session.title),
+                        open != nil ? tr("Replaces {0}. You haven't logged anything yet.", open?.title ?? "")
+                                    : tr("Their exercises, your own weights. An extra session: your program waits."),
+                        session.plan.prefix(3).map(\.exercise))
+            case .plan:
+                let p = model.plan
+                return (tr("Your plan for today") + (p.map { " · " + $0.title } ?? ""),
+                        [model.programView.flatMap { $0.locked ? nil : $0.program.name }, tr("you'll see each other's sets")].compactMap { $0 }.joined(separator: " · "),
+                        (p?.items ?? []).prefix(3).map(\.exercise.name))
+            case .routine:
+                return (tr("One of your routines"), model.routines.isEmpty ? tr("You don't have any routines yet") : model.routines.prefix(3).map(\.name).joined(separator: ", "), [])
+            case .empty:
+                return (tr("Empty workout"), tr("Add exercises as you go"), [])
+            case .keep:
+                return (tr("Keep {0}", open?.title ?? tr("your workout")), tr("The workout you have open. You'll see each other's sets."), [])
+            case .append:
+                return (tr("Add their exercises after yours"), tr("Your sets stay. Their exercises come next."), session.plan.prefix(3).map(\.exercise))
+            }
+        }()
+        VStack(alignment: .leading, spacing: 10) {
+            Button { pick = p } label: {
+                HStack(spacing: 12) {
+                    if thumbs.isEmpty {
+                        Image(systemName: p == .routine ? "list.bullet.rectangle" : p == .empty ? "plus" : "figure.strengthtraining.traditional")
+                            .font(.title3).foregroundStyle(Brand.blue).frame(width: 44, height: 44)
+                    } else {
+                        HStack(spacing: 3) { ForEach(Array(thumbs.enumerated()), id: \.offset) { _, n in ExerciseThumb(name: n, size: 26) } }
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(2)
+                        Text(sub).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(3)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: selected ? "largecircle.fill.circle" : "circle").foregroundStyle(selected ? Brand.blue : Brand.muted)
+                }
+            }
+            .buttonStyle(.plain)
+            .disabled(p == .routine && model.routines.isEmpty)
+            if selected && p == .theirs && at > 0 {
+                Picker(tr("Start"), selection: $fromStart) {
+                    Text(tr("Start where they are")).tag(false)
+                    Text(tr("From the beginning")).tag(true)
+                }
+                .pickerStyle(.segmented)
+            }
+            if selected && p == .routine && !model.routines.isEmpty {
+                Picker(tr("Routine"), selection: Binding(get: { routineId ?? model.routines[0].id }, set: { routineId = $0 })) {
+                    ForEach(model.routines) { r in Text(r.name).tag(r.id) }
+                }
+                .pickerStyle(.menu)
+                .onAppear { if routineId == nil { routineId = model.routines.first?.id } }
+            }
+        }
+        .padding(14)
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(selected ? Brand.blue : Brand.line, lineWidth: selected ? 2 : 1))
+        .accessibilityElement(children: .contain)
         .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 }
@@ -600,5 +717,139 @@ struct FirstWeekCard: View {
             .background(done ? Brand.card : Brand.blueSoft, in: RoundedRectangle(cornerRadius: 18))
             .overlay(RoundedRectangle(cornerRadius: 18).stroke(done ? Brand.line : Brand.blueBorder))
         }
+    }
+}
+
+/// Train together: what you're training (when nothing is open yet), then who's invited: your crew and people you
+/// both follow. Invited people join without asking and can do your workout or their own.
+struct TrainTogetherSheet: View {
+    var preselect: Set<String> = []
+    var onStarted: () -> Void
+    @Environment(AppModel.self) private var model
+    @Environment(FriendsModel.self) private var friends
+    @Environment(\.dismiss) private var dismiss
+    private enum Pick: Hashable { case plan, routine, empty }
+    @State private var pick: Pick = .plan
+    @State private var routineId: Int64?
+    @State private var chosen: Set<String> = []
+
+    var body: some View {
+        let open = model.active
+        let crew = friends.friends.filter(\.crew)
+        let mutual = friends.friends.filter { !$0.crew }
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(tr("Train together")).font(Typo.title).foregroundStyle(Brand.ink)
+                    Text(open == nil ? tr("Each of you uses your own weights and sees the other's sets live.")
+                         : tr("Invite people to join this workout live. Each of you uses your own weights."))
+                        .font(Typo.small).foregroundStyle(Brand.muted)
+                    if open == nil {
+                        Text(tr("1 · WHAT ARE YOU TRAINING?")).font(Typo.caps).foregroundStyle(Brand.muted).padding(.top, 4)
+                        workoutOption(.plan)
+                        workoutOption(.routine)
+                        workoutOption(.empty)
+                    }
+                    Text(open == nil ? tr("2 · WHO'S INVITED?") : tr("WHO'S INVITED?")).font(Typo.caps).foregroundStyle(Brand.muted).padding(.top, 6)
+                    if friends.loaded && friends.friends.isEmpty {
+                        Text(tr("Nobody to invite yet. Your crew and people you both follow show up here.")).font(Typo.small).foregroundStyle(Brand.muted)
+                    }
+                    if !crew.isEmpty {
+                        Text(tr("YOUR CREW")).font(Typo.caps).foregroundStyle(Brand.muted)
+                        ForEach(crew) { f in person(f, sub: tr("Your crew")) }
+                    }
+                    if !mutual.isEmpty {
+                        Text(tr("PEOPLE YOU BOTH FOLLOW")).font(Typo.caps).foregroundStyle(Brand.muted)
+                        ForEach(mutual) { f in person(f, sub: tr("You both follow each other")) }
+                    }
+                    Text(tr("They can do your workout or their own. Up to 5 people.")).font(Typo.small).foregroundStyle(Brand.muted)
+                    if let m = friends.message { Text(m).font(Typo.small).foregroundStyle(Brand.down) }
+                }
+                .padding(16)
+            }
+            .background(Brand.page)
+            .safeAreaInset(edge: .bottom) {
+                PrimaryButton(title: buttonTitle, enabled: open == nil || !chosen.isEmpty) {
+                    let start: AppModel.StartChoice = pick == .plan ? .plan : pick == .empty ? .empty : (routineId ?? model.routines.first?.id).map { .routine($0) } ?? .plan
+                    model.inviteToTrain(Array(chosen), start: start, then: onStarted)
+                    dismiss()
+                }
+                .padding(16).background(Brand.page)
+            }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } } }
+            .task { await friends.refresh() }
+            .onAppear { chosen = preselect }
+        }
+    }
+
+    private var buttonTitle: String {
+        let names = friends.friends.filter { chosen.contains($0.id) }.map(\.name)
+        if model.active != nil { return names.count == 1 ? tr("Invite 1 person") : tr("Invite {0} people", names.count) }
+        let what = pick == .plan ? (model.plan?.title ?? tr("your workout")) : pick == .empty ? tr("an empty workout") : (model.routines.first { $0.id == (routineId ?? model.routines.first?.id) }?.name ?? tr("your routine"))
+        if names.isEmpty { return tr("Start {0}", what) }
+        return names.count == 1 ? tr("Start {0} and invite {1}", what, names[0]) : tr("Start {0} and invite {1} people", what, names.count)
+    }
+
+    private func workoutOption(_ p: Pick) -> some View {
+        let selected = pick == p
+        let plan = model.plan
+        let (title, sub): (String, String) = {
+            switch p {
+            case .plan: return (tr("Today's plan") + (plan.map { " · " + $0.title } ?? ""),
+                                [model.programView.flatMap { $0.locked ? nil : $0.program.name }, plan.map { tr("{0} exercises", $0.items.count) }].compactMap { $0 }.joined(separator: " · "))
+            case .routine: return (tr("A routine"), model.routines.isEmpty ? tr("You don't have any routines yet") : tr("Pick one of your {0} routines", model.routines.count))
+            case .empty: return (tr("Empty workout"), tr("Add exercises as you go"))
+            }
+        }()
+        return VStack(alignment: .leading, spacing: 8) {
+            Button { pick = p } label: {
+                HStack(spacing: 12) {
+                    if p == .plan, let plan, !plan.items.isEmpty {
+                        HStack(spacing: 3) { ForEach(Array(plan.items.prefix(3).enumerated()), id: \.offset) { _, i in ExerciseThumb(name: i.exercise.name, size: 26) } }
+                    } else {
+                        Image(systemName: p == .routine ? "list.bullet.rectangle" : "plus").font(.title3).foregroundStyle(Brand.blue).frame(width: 44, height: 44)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1)
+                        Text(sub).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(2)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: selected ? "largecircle.fill.circle" : "circle").foregroundStyle(selected ? Brand.blue : Brand.muted)
+                }
+            }
+            .buttonStyle(.plain)
+            .disabled(p == .routine && model.routines.isEmpty)
+            if selected && p == .routine && !model.routines.isEmpty {
+                Picker(tr("Routine"), selection: Binding(get: { routineId ?? model.routines[0].id }, set: { routineId = $0 })) {
+                    ForEach(model.routines) { r in Text(r.name).tag(r.id) }
+                }
+                .pickerStyle(.menu)
+            }
+        }
+        .padding(14)
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(selected ? Brand.blue : Brand.line, lineWidth: selected ? 2 : 1))
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+
+    private func person(_ f: IroncueAPI.Friend, sub: String) -> some View {
+        let on = chosen.contains(f.id)
+        return Button {
+            if on { chosen.remove(f.id) } else if chosen.count < 5 { chosen.insert(f.id) }
+        } label: {
+            HStack(spacing: 12) {
+                Avatar(name: f.name, size: 40)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(f.name).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                    Text(sub).font(Typo.small).foregroundStyle(Brand.muted)
+                }
+                Spacer()
+                Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(on ? Brand.blue : Brand.muted)
+            }
+            .frame(minHeight: 52)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? [.isSelected] : [])
     }
 }

@@ -23,9 +23,11 @@ public enum PostRestore {
         let t = s.replacingOccurrences(of: "×", with: "x").replacingOccurrences(of: ",", with: ".").lowercased()
             .trimmingCharacters(in: .whitespaces)
         let parts = t.split(separator: " ").map(String.init)
-        if parts.count == 4, parts[1] == "kg", parts[2] == "x", let kg = Double(parts[0]), let r = Int(parts[3]),
-           kg > 0, kg < 1000, r > 0, r <= 100 {
-            return Best(kg: kg, reps: r)
+        // Newer posts are written in the poster's unit ("115 lb × 10").
+        if parts.count == 4, parts[1] == "kg" || parts[1] == "lb", parts[2] == "x", let v = Double(parts[0]), let r = Int(parts[3]),
+           v.isFinite, r > 0, r <= 100 {
+            let kg = parts[1] == "lb" ? v * Units.kgPerLb : v
+            if kg > 0, kg < 1000 { return Best(kg: kg, reps: r) }
         }
         if parts.count == 2, (parts[1] == "reps" || parts[1] == "s"), let r = Int(parts[0]), r > 0, r <= 3600 {
             return Best(kg: 0, reps: r)

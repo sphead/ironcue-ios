@@ -198,16 +198,36 @@ struct CelebrationSheet: View {
         return tr("Workout done")
     }
 
+    private func summaryStat(_ v: Double, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            CountUpText(target: v) { Fmt.number(($0).rounded()) }.font(Typo.number(28)).foregroundStyle(Brand.ink)
+            Text(label).font(Typo.small).foregroundStyle(Brand.muted)
+        }
+        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Brand.blueSoft.opacity(0.5), in: RoundedRectangle(cornerRadius: 14))
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("\(celebration.share.title) · \(celebration.share.subtitle)").font(Typo.bodyBold)
+                    // Summary count-up: the totals count up from zero.
+                    if let f = celebration.facts, f.sets > 0 {
+                        HStack(spacing: 10) {
+                            if f.volumeKg > 0 { summaryStat(Units.toDisplay(f.volumeKg), tr("{0} lifted", Units.label)) }
+                            summaryStat(Double(f.sets), tr("sets"))
+                        }
+                    }
+                    // Muscle reveal: what you just trained colours in from the bottom up.
+                    if let f = celebration.facts, !f.muscleSets.isEmpty {
+                        WorkoutReveal(muscleSets: f.muscleSets)
+                    }
                     ForEach(model.celebrationStory, id: \.self) { Text($0).font(Typo.body) }
                     if let f = celebration.facts { LevelCard(level: f.levelAfter, gained: f.xpGained) }
                     ForEach(celebration.badges, id: \.def.id) { b in
                         HStack(spacing: 12) {
-                            HexMedal(text: b.def.medal(), tier: b.def.tier, size: 52)
+                            HexMedal(text: b.def.medal(), tier: b.def.tier, size: 52).modifier(DropIn())
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(b.def.title()).font(Typo.bodyBold).foregroundStyle(Brand.ink)
                                 Text(b.def.description()).font(Typo.small).foregroundStyle(Brand.muted)
@@ -218,6 +238,9 @@ struct CelebrationSheet: View {
                     }
                     ForEach(celebration.records, id: \.self) { r in
                         Text("★ \(r.text)").font(Typo.bodyBold)
+                            .padding(.horizontal, 12).padding(.vertical, 8)
+                            .background(Brand.blueSoft, in: RoundedRectangle(cornerRadius: 12))
+                            .modifier(DropIn())
                     }
                     Text(tr("Your coach has updated the next session.")).font(Typo.small).foregroundStyle(Brand.muted)
                     ShareCardButton(summary: storyShare)
@@ -238,6 +261,8 @@ struct CelebrationSheet: View {
                 .padding(20)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            // New record or badge: confetti in your colour.
+            .overlay { ConfettiBurst(trigger: celebration.records.isEmpty && celebration.badges.isEmpty ? 0 : 1) }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("Done")) { dismiss() } } }

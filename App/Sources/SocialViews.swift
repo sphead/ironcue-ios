@@ -28,10 +28,11 @@ private func postDate(_ ms: Int64) -> String {
 // MARK: - The Community tab (Feed · Boards · Challenges · Crew)
 
 enum CommunitySection: String, CaseIterable, Identifiable {
-    case feed, boards, challenges, crew
+    case feed, boards, challenges, crew, compete
     var id: String { rawValue }
     var label: String {
         switch self {
+        case .compete: return tr("Compete")
         case .feed: return tr("All posts")
         case .boards: return tr("Boards")
         case .challenges: return tr("Challenges")
@@ -114,8 +115,10 @@ struct CommunityTab: View {
         NavigationStack(path: $path) {
             Group {
                 if model.account != nil {
-                    CommunityHub(openUser: { openUser = $0 }, search: { search = true }, invite: { invite = true },
-                                 open: { path.append($0) }, goToWorkout: goToWorkout)
+                    // One page: who's training now, your crew in one row, Compete and Boards, then the feed.
+                    FeedSection(openUser: { openUser = $0 }, setUp: { editProfile = true }, openSearch: { search = true }, goToWorkout: goToWorkout,
+                                header: AnyView(CommunityTop(openUser: { openUser = $0 }, search: { search = true }, invite: { invite = true },
+                                                             open: { path.append($0) }, goToWorkout: goToWorkout)))
                 } else {
                     SignedOutCard()
                 }
@@ -131,6 +134,7 @@ struct CommunityTab: View {
                     case .feed: FeedSection(openUser: { openUser = $0 }, setUp: { editProfile = true }, openSearch: { search = true }, goToWorkout: goToWorkout)
                     case .boards: BoardsSection(openUser: { openUser = $0 }, openSettings: { editProfile = true })
                     case .challenges: ChallengesSection()
+                    case .compete: CompetePage(openUser: { openUser = $0 }, openMonthly: { path.append(.challenges) })
                     }
                 }
                 .background(Brand.page)
@@ -166,9 +170,6 @@ struct CommunityTab: View {
     @ToolbarContentBuilder
     private var toolbarItems: some ToolbarContent {
         if model.account != nil {
-            ToolbarItem(placement: .topBarLeading) {
-                Button { friends.showFriends = true } label: { Label(tr("Friends"), systemImage: "person.2").labelStyle(.titleAndIcon) }
-            }
             ToolbarItem(placement: .primaryAction) {
                 Button { search = true } label: { Image(systemName: "magnifyingglass").frame(width: 44, height: 44) }
                     .accessibilityLabel(tr("Search people and routines"))
@@ -247,7 +248,7 @@ private struct CommunityHome: View {
         .refreshable { reload += 1 }
         .task(id: reload) {
             loading = true
-            if case .ok(let list) = await SocialAPI.feed(discover: false) { posts = list } else { posts = [] }
+            if case .ok(let list) = await SocialAPI.feed(discover: false) { posts = list; TipCache.save(list) } else { posts = [] }
             loading = false
             _ = await model.loadInvite()
             if case .ok(let b) = await SocialAPI.board(improvers: false, scope: "everyone") { myRank = b.youRank }
@@ -378,6 +379,8 @@ private struct FeedSection: View {
     var setUp: () -> Void
     var openSearch: () -> Void
     var goToWorkout: () -> Void
+    /// Community's top part (training now, crew row, Compete and Boards) above the feed.
+    var header: AnyView? = nil
     @Environment(AppModel.self) private var model
     @State private var forYou = false
     @State private var posts: [SocialAPI.Post] = []
@@ -386,15 +389,18 @@ private struct FeedSection: View {
     @State private var error: String?
     @State private var reload = 0
     @State private var copying: SocialAPI.Post?
+    @State private var opened: SocialAPI.Post?
 
     var body: some View {
         List {
+            if let header { header.listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16)).listRowBackground(Color.clear) }
             Picker("", selection: $forYou) {
                 Text(tr("Following")).tag(false)
                 Text(tr("For you")).tag(true)
             }
             .pickerStyle(.segmented)
             .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
             if model.socialProfile?.official == true {
                 OfficialToolsCard(onPosted: { reload += 1 }).listRowSeparator(.hidden)
             }
@@ -448,20 +454,20 @@ private struct FeedSection: View {
                 }
             }
             ForEach(posts) { p in
-                StoryPostRow(post: p, onUser: { openUser(p.username) }, onChanged: { reload += 1 }, onCopy: { copying = p }, onLike: {
-                    guard let i = posts.firstIndex(where: { $0.id == p.id }) else { return }
-                    posts[i].liked.toggle()
-                    posts[i].likes = max(0, posts[i].likes + (posts[i].liked ? 1 : -1))
-                    let on = posts[i].liked
-                    Task { _ = await SocialAPI.like(p.id, on) }
-                })
+                StoryPostRow(post: p, onUser: { openUser(p.username) }, onChanged: { reload += 1 }, onCopy: { copying = p }, onOpen: { opened = p })
+                    .listRowBackground(Color.clear)
             }
         }
         .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(Brand.page)
         .task(id: "\(forYou)-\(reload)") { await load() }
         .task(id: reload) { if case .ok(let list) = await SocialAPI.suggestions() { suggested = Array(list.prefix(6)) } }
         .refreshable { reload += 1 }
         .sheet(item: $copying) { p in CopyWorkoutSheet(post: p, goToWorkout: goToWorkout) }
+        .sheet(item: $opened) { p in
+            PostDetailView(post: p, onUser: { opened = nil; openUser(p.username) }, onCopy: { opened = nil; copying = p }, onChanged: { reload += 1 })
+        }
     }
 
     private func load() async {
@@ -478,7 +484,7 @@ private func storyLine(_ p: SocialAPI.Post) -> String {
     let w = p.workout
     let title = w.title.isEmpty ? tr("their workout") : w.title
     if w.volumeKg <= 0 { return tr("{0} sets on {1}.", w.sets, title) }
-    let total = Units.whole(w.volumeKg)
+    let total = PostUnits.whole(w.volumeKg, postUnit: w.unit)
     guard let pct = p.extras.changePct, pct != 0 else { return tr("Lifted {0} on {1}.", total, title) }
     return pct > 0 ? tr("Lifted {0} on {1}, {2}% more than last time.", total, title, pct)
                    : tr("Lifted {0} on {1}, {2}% less than last time.", total, title, -pct)
@@ -486,14 +492,17 @@ private func storyLine(_ p: SocialAPI.Post) -> String {
 
 private let muscleShades: [Color] = [Color(hex: 0x2563EB), Color(hex: 0x60A5FA), Color(hex: 0xBFDBFE)]
 
-/// Story style: one plain sentence, a bar of sets per muscle, records, like and Copy workout.
+/// A post in the feed, kept short: who and when, "Lifted 6,506 lb on Legs", a bar of sets per muscle, the top 3
+/// exercises with their pictures, and reactions. Tap it for the post page (muscle chart, every exercise, records,
+/// Copy workout, comments). No likes: reactions say more.
 struct StoryPostRow: View {
     @Environment(AppModel.self) private var model
     let post: SocialAPI.Post
     var onUser: () -> Void
     var onChanged: () -> Void
     var onCopy: () -> Void
-    var onLike: () -> Void
+    /// Opens the post page. Nil = this is the post page (everything shown).
+    var onOpen: (() -> Void)? = nil
     var preview = false
     /// The official account's own posts: pin to / unpin from the top of its page.
     var onPin: (() -> Void)? = nil
@@ -502,18 +511,29 @@ struct StoryPostRow: View {
     @State private var confirmBlock = false
     @State private var showComments = false
 
+    /// "Dec 10 · Legs · 45 min"
+    private var headerLine: String {
+        var parts: [String] = [postDate(post.createdAt)]
+        if post.kind == "workout" {
+            if !post.workout.title.isEmpty { parts.append(post.workout.title) }
+            parts.append(tr("{0} min", post.workout.minutes))
+        }
+        return parts.joined(separator: " · ")
+    }
+
     var body: some View {
         let w = post.workout
         let muscles = Array(post.extras.muscles.prefix(3))
         let total = max(1, muscles.reduce(0) { $0 + $1.sets })
-        VStack(alignment: .leading, spacing: 8) {
+        let compact = onOpen != nil
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Button(action: onUser) {
                     HStack(spacing: 10) {
                         Avatar(name: post.displayName, size: 36)
                         VStack(alignment: .leading, spacing: 1) {
                             NameLine(name: post.displayName, official: post.official)
-                            Text("@\(post.username) · \(postDate(post.createdAt))").font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
+                            Text(headerLine).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
                         }
                     }
                 }
@@ -531,7 +551,7 @@ struct StoryPostRow: View {
                         Button(tr("Block @{0}", post.username), role: .destructive) { confirmBlock = true }
                     }
                 } label: {
-                    Image(systemName: "ellipsis").frame(width: 44, height: 44)
+                    Image(systemName: "ellipsis").foregroundStyle(Brand.muted).frame(width: 44, height: 44)
                 }
                 .accessibilityLabel(tr("More")) }
             }
@@ -544,46 +564,42 @@ struct StoryPostRow: View {
                 Text(OfficialTips.disclaimer).font(Typo.small).foregroundStyle(Brand.muted)
             }
             if post.kind == "workout" {
-            if !post.caption.isEmpty { Text(post.caption).font(Typo.body) }
-            Text(storyLine(post)).font(Typo.bodyBold)
-            if !muscles.isEmpty {
-                GeometryReader { g in
-                    HStack(spacing: 2) {
-                        ForEach(Array(muscles.enumerated()), id: \.offset) { i, m in
-                            Rectangle().fill(muscleShades[i]).frame(width: max(4, (g.size.width - 4) * CGFloat(m.sets) / CGFloat(total)))
+                Group {
+                    if !post.caption.isEmpty { Text(post.caption).font(Typo.body).lineLimit(compact ? 3 : nil) }
+                    Text(storyLine(post)).font(Typo.headline).foregroundStyle(Brand.ink)
+                    if !muscles.isEmpty {
+                        GeometryReader { g in
+                            HStack(spacing: 3) {
+                                ForEach(Array(muscles.enumerated()), id: \.offset) { i, m in
+                                    Capsule().fill(Brand.blue.opacity([1, 0.6, 0.3][i])).frame(width: max(4, (g.size.width - 6) * CGFloat(m.sets) / CGFloat(total)))
+                                }
+                            }
+                        }
+                        .frame(height: 8)
+                        .accessibilityLabel(muscles.map { "\(muscleLabel($0.key)) \($0.sets)" }.joined(separator: ", ") + " " + tr("sets"))
+                    }
+                    if compact {
+                        ForEach(Array(w.exercises.filter { !$0.best.isEmpty }.prefix(3).enumerated()), id: \.offset) { _, e in
+                            HStack(spacing: 10) {
+                                ExerciseThumb(name: tr(e.name), size: 34)
+                                Text(tr(e.name)).font(Typo.body).foregroundStyle(Brand.ink).lineLimit(1)
+                                Spacer(minLength: 6)
+                                Text(PostUnits.best(e.best, postUnit: w.unit)).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1)
+                            }
+                            .accessibilityElement(children: .combine)
                         }
                     }
                 }
-                .frame(height: 10).clipShape(Capsule())
-                .accessibilityHidden(true)
-                Text(muscles.map { "\(muscleLabel($0.key)) \($0.sets)" }.joined(separator: " · ") + " " + tr("sets"))
-                    .font(Typo.small).foregroundStyle(Brand.muted)
+                .contentShape(Rectangle())
+                .onTapGesture { onOpen?() }
             }
-            Text(tr("{0} min · {1} sets", w.minutes, w.sets) + (post.extras.live ? "" : " · " + tr("Added later"))
-                 + (post.extras.watch ? " · ✓ " + tr("Tracked with watch") : ""))
-                .font(Typo.small).foregroundStyle(Brand.muted)
-            PostRadarAndLifts(post: post)
-            if !w.records.isEmpty {
-                FlowTags(items: Array(w.records.prefix(3)))
+            if !preview && post.kind == "workout" {
+                ReactionRow(post: post, onComments: { if let onOpen { onOpen() } else { showComments = true } })
             }
-            PostBadgesRow(keys: post.extras.badges)
+            if compact && !preview && post.kind == "workout" {
+                Button { onOpen?() } label: { Text(tr("See the whole workout")).font(Typo.label).foregroundStyle(Brand.blue) }
+                    .buttonStyle(.plain).frame(minHeight: 32)
             }
-            if !preview && post.kind == "workout" { ReactionRow(post: post, onComments: { showComments = true }) }
-            if !preview { HStack(spacing: 4) {
-                Button(action: onLike) {
-                    Image(systemName: post.liked ? "heart.fill" : "heart").foregroundStyle(post.liked ? Brand.down : Brand.muted)
-                        .frame(width: 44, height: 44)
-                }
-                .buttonStyle(.plain)
-                .disabled(post.mine)
-                .accessibilityLabel(post.liked ? tr("Unlike") : tr("Like"))
-                Text(post.likes == 1 ? tr("1 like") : tr("{0} likes", post.likes)).font(Typo.small).foregroundStyle(Brand.muted)
-                Spacer()
-                if post.copyable && !w.exercises.isEmpty {
-                    Button(action: onCopy) { Label(tr("Copy workout"), systemImage: "doc.on.doc").font(Typo.label) }
-                        .buttonStyle(.bordered)
-                }
-            } }
         }
         .padding(.vertical, 6)
         .sheet(isPresented: $reporting) {
@@ -597,6 +613,74 @@ struct StoryPostRow: View {
             Button(tr("Cancel"), role: .cancel) {}
         } message: {
             Text(tr("You won't see each other's posts or profiles, and any follows between you are removed. You can unblock in your profile."))
+        }
+    }
+}
+
+/// The post page: the whole workout. Muscle chart, every exercise with its picture, records, badges, Copy this
+/// workout and comments. Everything the feed card leaves out lives here.
+struct PostDetailView: View {
+    @Environment(\.dismiss) private var dismiss
+    let post: SocialAPI.Post
+    var onUser: () -> Void = {}
+    var onCopy: () -> Void = {}
+    var onChanged: () -> Void = {}
+    @State private var showComments = false
+
+    /// "37 min · 15 sets · Back 7 · Biceps 5" (and "Added later" / watch).
+    private var summaryLine: String {
+        let w = post.workout
+        var parts: [String] = [tr("{0} min · {1} sets", w.minutes, w.sets)]
+        for m in post.extras.muscles.prefix(3) { parts.append(muscleLabel(m.key) + " \(m.sets)") }
+        if !post.extras.live { parts.append(tr("Added later")) }
+        if post.extras.watch { parts.append("✓ " + tr("Tracked with watch")) }
+        return parts.joined(separator: " · ")
+    }
+
+    private func exerciseLine(_ e: IroncueAPI.FeedExercise) -> String {
+        var parts: [String] = [e.sets == 1 ? tr("1 set") : tr("{0} sets", e.sets)]
+        if !e.best.isEmpty { parts.append(tr("best {0}", PostUnits.best(e.best, postUnit: post.workout.unit))) }
+        return parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        let w = post.workout
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    StoryPostRow(post: post, onUser: onUser, onChanged: { onChanged(); dismiss() }, onCopy: onCopy)
+                    Text(summaryLine).font(Typo.small).foregroundStyle(Brand.muted)
+                    PostRadarAndLifts(post: post, liftsToo: false)
+                    if !w.exercises.isEmpty {
+                        Text(tr("ALL EXERCISES")).font(Typo.caps).foregroundStyle(Brand.muted)
+                        ForEach(Array(w.exercises.enumerated()), id: \.offset) { _, e in
+                            HStack(spacing: 12) {
+                                ExerciseThumb(name: tr(e.name), size: 40)
+                                Text(tr(e.name)).font(Typo.body).foregroundStyle(Brand.ink).lineLimit(2)
+                                Spacer(minLength: 6)
+                                Text(exerciseLine(e)).font(Typo.small).foregroundStyle(Brand.muted)
+                            }
+                            .accessibilityElement(children: .combine)
+                        }
+                    }
+                    if !w.records.isEmpty { FlowTags(items: Array(w.records.prefix(6))) }
+                    PostBadgesRow(keys: post.extras.badges)
+                    if post.copyable && !w.exercises.isEmpty && !post.mine {
+                        PrimaryButton(title: tr("Copy this workout"), action: onCopy)
+                    }
+                    if post.canComment || post.comments > 0 {
+                        Button { showComments = true } label: {
+                            Text(post.comments > 0 ? tr("Comments · {0}", post.comments) : tr("Add a comment")).font(Typo.label)
+                        }
+                        .frame(minHeight: 44)
+                    }
+                }
+                .padding(16)
+            }
+            .background(Brand.page)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Done")) { dismiss() } } }
+            .sheet(isPresented: $showComments, onDismiss: onChanged) { CommentsSheet(post: post) }
         }
     }
 }
@@ -634,13 +718,14 @@ struct FlowTags: View {
 /// Muscle spider chart beside the top 3 lifts.
 struct PostRadarAndLifts: View {
     let post: SocialAPI.Post
+    var liftsToo = true
     var body: some View {
         let by = Dictionary(post.extras.muscles.map { ($0.key, $0.sets) }, uniquingKeysWith: +)
         let g: ([String]) -> Int = { $0.reduce(0) { $0 + (by[$1] ?? 0) } }
         let raw = [g(["chest"]), g(["back"]), g(["shoulders"]), g(["biceps", "triceps", "arms"]), g(["quads", "hamstrings", "glutes", "calves", "legs"]), g(["core"])]
         let top = max(raw.max() ?? 0, 1)
         let values = raw.map { min(max(Double($0) / Double(top), 0.06), 1) }
-        let lifts = post.workout.exercises.filter { !$0.best.isEmpty }.prefix(3)
+        let lifts = liftsToo ? Array(post.workout.exercises.filter { !$0.best.isEmpty }.prefix(3)) : []
         // A focused day (legs only) makes a thin line, not a shape: the muscle bar above already says it.
         let showRadar = Radar.worthShowing(raw)
         if showRadar || !lifts.isEmpty {
@@ -656,7 +741,7 @@ struct PostRadarAndLifts: View {
                             HStack {
                                 Text(tr(e.name)).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
                                 Spacer(minLength: 4)
-                                Text(e.best).font(Typo.small.weight(.bold)).lineLimit(1)
+                                Text(PostUnits.best(e.best, postUnit: post.workout.unit)).font(Typo.small.weight(.bold)).lineLimit(1)
                             }
                         }
                     }
@@ -705,12 +790,17 @@ struct ReactionRow: View {
     var onComments: () -> Void
     @State private var mine: Set<String> = []
     @State private var counts: [String: Int] = [:]
+    /// Bumped on each tap: the reaction pops and a copy floats up (not when un-reacting).
+    @State private var bumps: [String: Int] = [:]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private struct FloatUp: Equatable { var y = 0.0, o = 0.0 }
     var body: some View {
         HStack(spacing: 6) {
             ForEach(SocialAPI.reactionKinds, id: \.0) { k, emoji in
                 let on = mine.contains(k)
                 Button {
                     guard !post.mine else { return }
+                    if !on && !reduceMotion { bumps[k, default: 0] += 1 }
                     if on { mine.remove(k) } else { mine.insert(k) }
                     counts[k] = max((counts[k] ?? 0) + (on ? -1 : 1), 0)
                     Task { _ = await SocialAPI.react(post.id, k, !on) }
@@ -719,6 +809,17 @@ struct ReactionRow: View {
                         .padding(.horizontal, 12).padding(.vertical, 7)
                         .background(on ? Brand.blueSoft : Color.clear, in: Capsule())
                         .overlay(Capsule().stroke(on ? Brand.blueBorder : Brand.line))
+                        .keyframeAnimator(initialValue: 1.0, trigger: bumps[k] ?? 0) { v, s in v.scaleEffect(s) } keyframes: { _ in
+                            SpringKeyframe(1.3, duration: 0.12); SpringKeyframe(1.0, duration: 0.3)
+                        }
+                        .overlay(alignment: .top) {
+                            Text(emoji).font(.title3)
+                                .keyframeAnimator(initialValue: FloatUp(), trigger: bumps[k] ?? 0) { v, f in v.offset(y: f.y).opacity(f.o) } keyframes: { _ in
+                                    KeyframeTrack(\.o) { LinearKeyframe(1, duration: 0.01); LinearKeyframe(0, duration: 0.9) }
+                                    KeyframeTrack(\.y) { LinearKeyframe(0, duration: 0.01); CubicKeyframe(-48, duration: 0.9) }
+                                }
+                                .allowsHitTesting(false)
+                        }
                 }
                 .buttonStyle(.plain)
                 .disabled(post.mine)
@@ -1402,6 +1503,7 @@ struct UserPageView: View {
     @State private var reload = 0
     @State private var reporting = false
     @State private var copying: SocialAPI.Post?
+    @State private var opened: SocialAPI.Post?
     @State private var duelWith = false
     @State private var comparing = false
 
@@ -1475,14 +1577,12 @@ struct UserPageView: View {
                         }
                     }
                     if let pinnedPost = p.pinned {
-                        StoryPostRow(post: pinnedPost, onUser: {}, onChanged: { reload += 1 }, onCopy: { copying = pinnedPost }, onLike: {
-                            Task { _ = await SocialAPI.like(pinnedPost.id, !pinnedPost.liked); reload += 1 }
-                        }, onPin: pinAction(p, pinnedPost), pinned: true)
+                        StoryPostRow(post: pinnedPost, onUser: {}, onChanged: { reload += 1 }, onCopy: { copying = pinnedPost },
+                                     onOpen: { opened = pinnedPost }, onPin: pinAction(p, pinnedPost), pinned: true)
                     }
                     ForEach(p.posts.filter { $0.id != p.pinned?.id }) { post in
-                        StoryPostRow(post: post, onUser: {}, onChanged: { reload += 1 }, onCopy: { copying = post }, onLike: {
-                            Task { _ = await SocialAPI.like(post.id, !post.liked); reload += 1 }
-                        }, onPin: pinAction(p, post))
+                        StoryPostRow(post: post, onUser: {}, onChanged: { reload += 1 }, onCopy: { copying = post },
+                                     onOpen: { opened = post }, onPin: pinAction(p, post))
                     }
                 } else {
                     Text(error ?? tr("Loading…")).foregroundStyle(Brand.muted)
@@ -1507,6 +1607,7 @@ struct UserPageView: View {
                 ReportSheet { reason in Task { _ = await SocialAPI.report(postId: nil, username: username, reason: reason) } }
             }
             .sheet(item: $copying) { p in CopyWorkoutSheet(post: p, goToWorkout: { dismiss(); goToWorkout() }) }
+            .sheet(item: $opened) { p in PostDetailView(post: p, onCopy: { opened = nil; copying = p }, onChanged: { reload += 1 }) }
         }
     }
 
@@ -1628,7 +1729,7 @@ struct PostComposer: View {
                         if let p = SocialAPI.previewPost(shown, username: model.socialProfile?.username ?? "you",
                                                          displayName: model.socialProfile?.displayName ?? tr("You"),
                                                          caption: caption.trimmingCharacters(in: .whitespacesAndNewlines)) {
-                            StoryPostRow(post: p, onUser: {}, onChanged: {}, onCopy: {}, onLike: {}, preview: true)
+                            StoryPostRow(post: p, onUser: {}, onChanged: {}, onCopy: {}, preview: true)
                                 .padding(14)
                                 .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
                                 .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))

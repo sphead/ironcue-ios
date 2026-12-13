@@ -501,7 +501,8 @@ enum SocialAPI {
             exercises: (w["exercises"] as? [[String: Any]] ?? []).map {
                 IroncueAPI.FeedExercise(name: $0["name"] as? String ?? "", sets: int($0["sets"]), best: $0["best"] as? String ?? "")
             },
-            records: w["records"] as? [String] ?? []
+            records: w["records"] as? [String] ?? [],
+            unit: (w["unit"] as? String).flatMap { $0 == "kg" || $0 == "lb" ? $0 : nil }
         )
         let muscles = (w["muscles"] as? [[String: Any]] ?? []).compactMap { m -> MuscleSets? in
             guard let k = m["key"] as? String, int(m["sets"]) > 0 else { return nil }

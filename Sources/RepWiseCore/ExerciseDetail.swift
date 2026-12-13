@@ -87,10 +87,25 @@ public enum InSession {
         // "3+ left" on a find-your-weight set: clearly light, but we don't know how light. Go up 20%.
         if finding && rir >= 3 && loggedReps >= targetReps { next = max(next, plannedKg * 1.2) }
         let up = finding ? maxUpFinding : maxUp
-        next = min(max(next, plannedKg * (1 - maxDown)), plannedKg * (1 + up))
+        // Limits are from what you actually lifted, not from the coach's number: if you went heavier than suggested,
+        // that's the weight you proved.
+        next = min(max(next, loggedKg * (1 - maxDown)), loggedKg * (1 + up))
+        // You chose more than suggested and it went at least as planned: the next sets never drop below it.
+        if loggedKg > plannedKg && loggedReps >= targetReps && rir >= targetRir { next = max(next, loggedKg) }
         next = roundDown(next, step)
+        // The remaining sets are still at the coach's weight: change them only for at least one full step.
         if abs(next - plannedKg) < step - 1e-6 { return nil }
         return next
+    }
+
+    public enum Why: Sendable { case lower, sameAsYours, higher, found }
+
+    /// What to tell you about the new weight, measured against what you just lifted. Same as Android.
+    public static func why(nextKg: Double, loggedKg: Double, finding: Bool) -> Why {
+        if finding { return .found }
+        if nextKg < loggedKg - 1e-6 { return .lower }
+        if nextKg > loggedKg + 1e-6 { return .higher }
+        return .sameAsYours
     }
 
     private static func roundDown(_ kg: Double, _ step: Double) -> Double {

@@ -243,7 +243,7 @@ struct StatsView: View {
                         case .muscles:
                             muscles(s)
                             if let r = s.review { review(r) }
-                            MuscleBalanceCard { showPro = true }
+                            BodyBalanceCard(onOpenPro: { showPro = true })
                         case .body:
                             BodyCard()
                         case .goals:
@@ -566,6 +566,8 @@ struct AccountView: View {
     @State private var showHealthCheck = false
     @AppStorage(AppTheme.key) private var theme = AppTheme.system.rawValue
     @State private var appIcon = AppIconChoice.current
+    @AppStorage(WorkoutLook.key) private var workoutDark = false
+    @AppStorage(HowToCardPref.key) private var howToCards = true
     @State private var sampleMessage: String?
     @AppStorage(AppLanguage.key) private var language = AppLanguage.system.rawValue
 
@@ -624,7 +626,15 @@ struct AccountView: View {
                         ForEach(AppTheme.allCases) { Text($0.label).tag($0.rawValue) }
                     }
                     .pickerStyle(.segmented)
-                    Text(tr("The live workout screen is always dark.")).font(Typo.small).foregroundStyle(Brand.muted)
+                    // Workout screen: follow the appearance above, or always dark (easier under bright gym lights).
+                    Text(tr("Workout screen")).font(Typo.label).padding(.top, 6)
+                    Picker(tr("Workout screen"), selection: $workoutDark) {
+                        Text(tr("Match phone")).tag(false)
+                        Text(tr("Always dark")).tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    Text(tr("Dark can be easier to read under bright gym lights.")).font(Typo.small).foregroundStyle(Brand.muted)
+                    Toggle(tr("How-to pictures for new exercises"), isOn: $howToCards).padding(.top, 4)
                     // Colour
                     Text(tr("Colour")).font(Typo.label).padding(.top, 6)
                     HStack(spacing: 10) {
@@ -760,6 +770,13 @@ struct AccountView: View {
                 Link(tr("Exercise data by RepDB (repdb.co)"), destination: URL(string: "https://repdb.co")!)
                     .font(Typo.small).tint(Brand.link)
                     .frame(maxWidth: .infinity)
+                // Required by the BodyParts3D licence (CC BY 4.0): the 3D muscle outlines come from it.
+                Link(destination: URL(string: "https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html")!) {
+                    Text(verbatim: "3D muscles: BodyParts3D, © The Database Center for Life Science, licensed under CC Attribution 4.0 International")
+                        .multilineTextAlignment(.center)
+                }
+                .font(Typo.small).tint(Brand.link)
+                .frame(maxWidth: .infinity)
             }
             .listRowBackground(Color.clear) }
         }

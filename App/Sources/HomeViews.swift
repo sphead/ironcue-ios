@@ -4,15 +4,16 @@ import RepWiseCore
 // The simplified app: Home (one main action), Train (three ways to start), You (settings in groups)
 // and Privacy and safety in one place. Same screens as Android HomeUi.kt; deeper pages reuse what exists.
 
-private let todayGradient = LinearGradient(colors: [Color(hex: 0x2563EB), Color(hex: 0x1E3A8A)], startPoint: .topLeading, endPoint: .bottomTrailing)
 
 struct HomeView: View {
     @Environment(AppModel.self) private var model
+    @Environment(FriendsModel.self) private var friends
     let goToWorkout: () -> Void
     let openYou: () -> Void
     let openCommunity: () -> Void
     @State private var showPlan = false
     @State private var askReminders = !Notifier.settings.asked
+    @State private var tip = TipCache.current
 
     var body: some View {
         NavigationStack {
@@ -26,30 +27,64 @@ struct HomeView: View {
                             .background(Brand.warnBg, in: RoundedRectangle(cornerRadius: 14))
                     }
                     todayCard
-                    WeekStripRow(days: WeekStrip.compute(trainedAt: model.history.map(\.workout.startedAt), now: Date()), goal: nil)
-                        .padding(14)
-                        .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
-                        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
-                    Text(tr("FOR YOU")).font(Typo.caps).foregroundStyle(Brand.muted)
-                    TrainingNowStrip(onAdd: openCommunity, goToWorkout: goToWorkout)
-                    FirstWeekCard()
-                    if let g = model.weekGoal, !g.done, g.workouts > 0 {
-                        let left = g.target - g.workouts
-                        nudge(left == 1 ? tr("1 workout to finish the week") : tr("{0} workouts to finish the week", left),
-                              model.streak.flatMap { $0.weeks > 0 ? tr("Keeps your {0}-week streak", $0.weeks) : nil } ?? tr("Hit your weekly goal"))
-                    }
-                    if askReminders && model.active == nil {
-                        ReminderInviteCard(daysPerWeek: model.profile?.daysPerWeek) { askReminders = false }
+                    if brandNew {
+                        // A brand-new user sees only their first workout; the rest fills in as they train.
+                        Text(tr("Log your sets. After each workout the coach picks your next weights. Progress and Community fill in as you train."))
+                            .font(Typo.small).foregroundStyle(Brand.muted).multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity).padding(.horizontal, 12)
+                    } else {
+                        weekCard
+                        // Friends or crew training right now: only when someone is.
+                        if !friends.trainingNow.isEmpty { TrainingNowStrip(onAdd: openCommunity, goToWorkout: goToWorkout) }
+                        FirstWeekCard()
+                        CrewHomeRow(onOpen: openCommunity)
+                        if let t = tip { TipRow(tip: t) }
+                        if askReminders && model.active == nil {
+                            ReminderInviteCard(daysPerWeek: model.profile?.daysPerWeek) { askReminders = false }
+                        }
                     }
                 }
                 .padding(.horizontal, 16).padding(.bottom, 24)
             }
             .background(Brand.page)
             .toolbar(.hidden, for: .navigationBar)
+            .task {
+                // This week's tip: from the Following feed, checked at most once a day.
+                if model.account != nil && TipCache.dueForCheck, case .ok(let list) = await SocialAPI.feed(discover: false) { TipCache.save(list) }
+                tip = TipCache.current
+            }
             .navigationDestination(isPresented: $showPlan) {
                 CoachView(goToWorkout: { showPlan = false; goToWorkout() }, openPrograms: {}, embedded: true)
             }
         }
+    }
+
+    /// No workout logged yet and none running.
+    private var brandNew: Bool { model.history.isEmpty && model.active == nil }
+
+    /// This week: a tick for each day you trained, and how many of your goal are done.
+    private var weekCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(tr("This week")).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                Spacer()
+                if let g = model.weekGoal {
+                    Text(g.target == 1 ? tr("{0} of 1 workout", g.workouts) : tr("{0} of {1} workouts", g.workouts, g.target))
+                        .font(Typo.small).foregroundStyle(g.done ? Brand.up : Brand.muted)
+                }
+            }
+            WeekStripRow(days: WeekStrip.compute(trainedAt: model.history.map(\.workout.startedAt), now: Date()), goal: nil)
+        }
+        .padding(14)
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
+    }
+
+    /// "4 × 7 · 110 lb" for a planned exercise.
+    private func setsLine(_ item: PlannedExercise) -> String {
+        guard let s = item.sets.first else { return "" }
+        let w = (s.weightKg ?? 0) > 0 ? " · " + Units.w(s.weightKg ?? 0) : ""
+        return item.exercise.timed ? tr("{0} × {1} s", item.sets.count, s.reps) + w : "\(item.sets.count) × \(s.reps)" + w
     }
 
     private var first: String? {
@@ -77,64 +112,75 @@ struct HomeView: View {
         .padding(.top, 14).padding(.leading, 4)
     }
 
+    /// Today's workout, with the plan right in the card: the first 3 exercises, then "Full plan".
     private var todayCard: some View {
         VStack(alignment: .leading, spacing: 4) {
             let pv = model.programView
             let label: String = {
                 if model.active != nil { return tr("IN PROGRESS") }
-                if let pv, !pv.locked, let weeks = pv.progress.weeks { return tr("{0} · WEEK {1} OF {2}", pv.program.name.uppercased(), pv.progress.week, weeks) }
+                if brandNew { return tr("YOUR FIRST WORKOUT") }
+                if let pv, !pv.locked, let weeks = pv.progress.weeks { return tr("TODAY · {0} · WEEK {1} OF {2}", pv.program.name.uppercased(), pv.progress.week, weeks) }
                 return tr("TODAY")
             }()
-            Text(label).font(Typo.caps).foregroundStyle(Color(hex: 0xC3D4FF))
+            Text(label).font(Typo.caps).foregroundStyle(Brand.blue)
             if let p = model.plan {
-                Text(p.items.isEmpty ? tr("Rest day") : p.title).font(Typo.jakarta(26, .heavy, relativeTo: .title)).foregroundStyle(.white)
-                if let lead = p.items.first {
-                    let next: String? = lead.sets.first.flatMap { s in s.weightKg.flatMap { $0 > 0 ? tr("{0} {1} × {2} next", lead.exercise.name, Units.w($0), s.reps) : nil } }
-                    Text([p.items.count == 1 ? tr("1 exercise") : tr("{0} exercises", p.items.count), tr("about {0} min", p.estimatedMinutes), next].compactMap { $0 }.joined(separator: " · "))
-                        .font(Typo.body).foregroundStyle(Color(hex: 0xDCE6FF))
+                Text(p.items.isEmpty ? tr("Rest day") : p.title).font(Typo.jakarta(26, .heavy, relativeTo: .title)).foregroundStyle(Brand.ink)
+                if !p.items.isEmpty {
+                    Text([p.items.count == 1 ? tr("1 exercise") : tr("{0} exercises", p.items.count), tr("about {0} min", p.estimatedMinutes)].joined(separator: " · "))
+                        .font(Typo.small).foregroundStyle(Brand.muted)
+                    VStack(spacing: 0) {
+                        ForEach(Array(p.items.prefix(3).enumerated()), id: \.offset) { i, item in
+                            HStack(spacing: 10) {
+                                ExerciseThumb(name: item.exercise.name, size: 38)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(item.exercise.name).font(Typo.label).foregroundStyle(Brand.ink).lineLimit(1)
+                                    Text(setsLine(item)).font(Typo.small).foregroundStyle(Brand.muted)
+                                }
+                                Spacer()
+                            }
+                            .padding(.vertical, 7)
+                            .overlay(alignment: .top) { if i > 0 { Rectangle().fill(Brand.line).frame(height: 1) } }
+                            .accessibilityElement(children: .combine)
+                        }
+                    }
+                    .padding(.top, 8)
+                    Button { showPlan = true } label: {
+                        HStack {
+                            Text(p.items.count > 3 ? (p.items.count == 4 ? tr("+ 1 more exercise") : tr("+ {0} more exercises", p.items.count - 3)) : tr("Change or swap"))
+                                .font(Typo.small).foregroundStyle(Brand.ink)
+                            Spacer()
+                            Text(tr("Full plan ›")).font(Typo.label).foregroundStyle(Brand.blue)
+                        }
+                        .padding(.horizontal, 12).frame(minHeight: 44)
+                        .background(Brand.page, in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 4)
+                    .accessibilityLabel(tr("See the full plan, change or swap"))
                 }
             } else {
                 HStack(spacing: 8) {
-                    ProgressView().tint(.white).controlSize(.small)
-                    Text(tr("Updating today's plan…")).font(Typo.small).foregroundStyle(Color(hex: 0xDCE6FF))
+                    ProgressView().controlSize(.small)
+                    Text(tr("Updating today's plan…")).font(Typo.small).foregroundStyle(Brand.muted)
                 }
             }
             let canStart = model.active != nil || !(model.plan?.items.isEmpty ?? true)
-            Button {
+            PrimaryButton(title: model.active != nil ? tr("Resume workout") : tr("Start workout"), enabled: canStart) {
                 if model.active == nil { model.startPlannedWorkout() }
                 goToWorkout()
-            } label: {
-                Text(model.active != nil ? tr("Resume workout") : tr("Start workout"))
-                    .font(Typo.headline).foregroundStyle(Color(hex: 0x1E3A8A))
-                    .frame(maxWidth: .infinity, minHeight: 54)
-                    .background(.white.opacity(canStart ? 1 : 0.35), in: RoundedRectangle(cornerRadius: 16))
             }
-            .buttonStyle(.plain).disabled(!canStart).padding(.top, 12)
-            Button { showPlan = true } label: {
-                Text(tr("See the plan · change or swap")).font(Typo.label).foregroundStyle(Color(hex: 0xDCE6FF)).frame(maxWidth: .infinity, minHeight: 44)
+            .padding(.top, 12)
+            if brandNew {
+                Button(tr("Or log your own")) { model.startEmptyWorkout(); goToWorkout() }
+                    .font(Typo.label).foregroundStyle(Brand.ink).frame(maxWidth: .infinity, minHeight: 44)
             }
-            .buttonStyle(.plain)
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(todayGradient, in: RoundedRectangle(cornerRadius: 22))
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 22))
+        .overlay(RoundedRectangle(cornerRadius: 22).stroke(Brand.line))
     }
 
-    private func nudge(_ title: String, _ sub: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: "star.fill").foregroundStyle(Color(hex: 0xF5B83D))
-                .frame(width: 36, height: 36).background(Color(hex: 0x2A2312), in: RoundedRectangle(cornerRadius: 10))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(Typo.bodyBold).foregroundStyle(Brand.ink)
-                Text(sub).font(Typo.small).foregroundStyle(Brand.muted)
-            }
-            Spacer()
-        }
-        .padding(.horizontal, 14).padding(.vertical, 12)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
-        .accessibilityElement(children: .combine)
-    }
 }
 
 // MARK: - Train
@@ -144,114 +190,116 @@ struct TrainView: View {
     let goToWorkout: () -> Void
     @State private var programs = false
     @State private var routines = false
+    @State private var browse = false
+    @State private var picked: ExerciseInfo?
+    @State private var page: ExerciseInfo?
+    @State private var recent: Int64?
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(tr("Train")).font(Typo.jakarta(28, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink).padding(.top, 14)
-                    if model.active != nil {
-                        PrimaryButton(title: tr("Resume workout"), action: goToWorkout)
-                    }
-                    todayRow
-                    row("plus", tr("Start empty"), tr("Add exercises as you go"), enabled: model.active == nil) {
-                        model.startEmptyWorkout(); goToWorkout()
-                    }
-                    row("list.bullet", tr("Pick a routine"), model.routines.isEmpty ? tr("Make your own list of exercises") : tr("{0} saved routines", model.routines.count)) { routines = true }
-                    if !model.routines.isEmpty {
-                        HStack {
-                            Text(tr("MY ROUTINES")).font(Typo.caps).foregroundStyle(Brand.muted)
-                            Spacer()
-                            Button(tr("See all")) { routines = true }.font(Typo.label)
-                        }
-                        ForEach(model.routines.prefix(3)) { r in routineRow(r) }
-                    }
-                    HStack {
-                        Text(tr("PROGRAMS")).font(Typo.caps).foregroundStyle(Brand.muted)
-                        Spacer()
-                        Button(tr("Browse")) { programs = true }.font(Typo.label)
-                    }
+                    todayTile
                     let pv = model.programView
-                    row("slider.horizontal.3", pv?.program.name ?? tr("No program yet"), {
-                        guard let pv else { return tr("Pick one, or let the coach choose each day") }
-                        if pv.locked { return tr("Part of Pro") }
-                        if let w = pv.progress.weeks { return tr("Active · week {0} of {1}", pv.progress.week, w) }
-                        return tr("Active")
-                    }()) { programs = true }
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                        tile("list.bullet.rectangle", tr("My routines"),
+                             model.routines.isEmpty ? tr("Make your own") : model.routines.count == 1 ? tr("1 saved") : tr("{0} saved", model.routines.count)) { routines = true }
+                        tile("book", tr("Programs"), pv.map { $0.locked ? tr("Part of Pro") : $0.program.name } ?? tr("{0} to choose from", ProgramCatalog.all.count)) { programs = true }
+                        tile("plus", tr("Empty workout"), tr("Add as you go"), enabled: model.active == nil) { model.startEmptyWorkout(); goToWorkout() }
+                        tile("magnifyingglass", tr("Exercises"), tr("Pictures and how-to")) { browse = true }
+                    }
+                    if !model.history.isEmpty {
+                        Text(tr("RECENT")).font(Typo.caps).foregroundStyle(Brand.muted).padding(.top, 6)
+                        ForEach(model.history.prefix(2)) { h in recentRow(h) }
+                    }
                 }
                 .padding(.horizontal, 16).padding(.bottom, 24)
             }
             .background(Brand.page)
             .toolbar(.hidden, for: .navigationBar)
-            .sheet(isPresented: $programs) { ProgramsTab(onStarted: { programs = false }, startOnRoutines: false, showsDone: true) }
-            .sheet(isPresented: $routines) { ProgramsTab(onStarted: { routines = false; goToWorkout() }, startOnRoutines: true, showsDone: true) }
+            .navigationDestination(item: $recent) { id in WorkoutDetailView(workoutId: id) }
+            .sheet(isPresented: $programs) { ProgramsTab(onStarted: { programs = false }, startOnRoutines: false, showsDone: true, single: true) }
+            .sheet(isPresented: $routines) { ProgramsTab(onStarted: { routines = false; goToWorkout() }, startOnRoutines: true, showsDone: true, single: true) }
+            // Exercises: browse the library; picking one opens its page (pictures, how-to, your progress).
+            .sheet(isPresented: $browse, onDismiss: { if let p = picked { picked = nil; page = p } }) {
+                ExercisePicker(exercises: model.exercises, onPick: { picked = $0 }, equipment: model.profile?.equipment, title: tr("Exercises"))
+            }
+            .sheet(item: $page) { ExercisePage(exercise: $0) }
         }
     }
 
-    private var todayRow: some View {
-        let pv = model.programView
+    /// The big tile: today's workout in the accent colour. Tap to start (or go back to the one running).
+    private var todayTile: some View {
         let p = model.plan
-        return HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(pv.flatMap { $0.locked ? nil : tr("FROM YOUR PROGRAM · {0}", $0.program.name.uppercased()) } ?? tr("PICKED BY THE COACH"))
-                    .font(Typo.caps).foregroundStyle(Brand.blueInk)
-                Text(tr("Start today's workout")).font(Typo.headline).foregroundStyle(Brand.ink)
-                Text([p?.title, pv.flatMap { v in v.locked ? nil : v.progress.weeks.map { tr("week {0} of {1}", v.progress.week, $0) } }].compactMap { $0 }.joined(separator: " · "))
-                    .font(Typo.small).foregroundStyle(Brand.blueInk)
+        let pv = model.programView
+        let running = model.active != nil
+        let rest = !(running) && (p?.items.isEmpty ?? true)
+        let title = running ? tr("Resume workout") : rest ? (p == nil ? tr("Updating today's plan…") : tr("Rest day")) : tr("Today: {0}", p?.title ?? "")
+        let sub: String = running ? tr("Your workout is still going") : [
+            pv.flatMap { $0.locked ? nil : $0.program.name } ?? tr("Picked by the coach"),
+            p.map { $0.items.count == 1 ? tr("1 exercise") : tr("{0} exercises", $0.items.count) },
+            p.map { tr("{0} min", $0.estimatedMinutes) },
+        ].compactMap { $0 }.joined(separator: " · ")
+        return Button {
+            if !running { model.startPlannedWorkout() }
+            goToWorkout()
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                Image(systemName: "play.fill").font(.title2).foregroundStyle(Color.white)
+                Spacer(minLength: 12)
+                Text(title).font(Typo.jakarta(22, .heavy, relativeTo: .title2)).foregroundStyle(Color.white).lineLimit(2)
+                if !rest || running { Text(sub).font(Typo.small).foregroundStyle(Color.white.opacity(0.85)).lineLimit(1) }
             }
-            Spacer()
-            Button(tr("Start")) { model.startPlannedWorkout(); goToWorkout() }
-                .buttonStyle(.borderedProminent)
-                .disabled(model.active != nil || (p?.items.isEmpty ?? true))
+            .padding(18)
+            .frame(maxWidth: .infinity, minHeight: 130, alignment: .leading)
+            .background(Brand.blue, in: RoundedRectangle(cornerRadius: 22))
+            .opacity(rest ? 0.55 : 1)
         }
-        .padding(16)
-        .background(Brand.blueSoft, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.blueBorder))
+        .buttonStyle(.plain)
+        .disabled(rest)
+        .accessibilityLabel(title + ". " + sub)
+        .accessibilityHint(running ? "" : tr("Starts the workout"))
     }
 
-    private func routineRow(_ r: Routine) -> some View {
-        let names = Dictionary(model.exercises.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
-        let list = r.items.compactMap { names[$0.exerciseId] }
-        return HStack(spacing: 12) {
-            Text(String(r.name.prefix(1)).uppercased()).font(Typo.headline).foregroundStyle(Brand.blueInk)
-                .frame(width: 36, height: 36).background(Brand.blueSoft, in: RoundedRectangle(cornerRadius: 10))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(r.name).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1)
-                Text(list.prefix(3).joined(separator: " · ") + (r.items.count > 3 ? " · " + tr("{0} more", r.items.count - 3) : ""))
-                    .font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
+    private func tile(_ icon: String, _ title: String, _ sub: String, enabled: Bool = true, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 4) {
+                // Tile icons, option C: large, in your accent colour, no chip.
+                Image(systemName: icon).font(.system(size: 30, weight: .semibold)).foregroundStyle(Brand.blue)
+                    .frame(height: 40, alignment: .leading)
+                Spacer(minLength: 10)
+                Text(title).font(Typo.bodyBold).foregroundStyle(enabled ? Brand.ink : Brand.muted).lineLimit(1)
+                Text(sub).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
             }
-            Spacer()
-            Button(tr("Start")) { model.startRoutine(r); goToWorkout() }.disabled(model.active != nil)
+            .padding(14)
+            .frame(maxWidth: .infinity, minHeight: 120, alignment: .leading)
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+        .buttonStyle(SquishStyle()).disabled(!enabled)
+        .accessibilityElement(children: .combine)
     }
-}
 
-/// A row with an icon, title, line and chevron (Train and You).
-func settingsRow(_ icon: String, _ title: String, _ sub: String, enabled: Bool = true, _ action: @escaping () -> Void) -> some View {
-    Button(action: action) {
-        HStack(spacing: 12) {
-            Image(systemName: icon).foregroundStyle(Brand.blueInk)
-                .frame(width: 36, height: 36).background(Brand.blueSoft, in: RoundedRectangle(cornerRadius: 10))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(Typo.bodyBold).foregroundStyle(enabled ? Brand.ink : Brand.muted)
-                Text(sub).font(Typo.small).foregroundStyle(Brand.muted)
+    private func recentRow(_ h: HistoryItem) -> some View {
+        let date = Date(timeIntervalSince1970: Double(h.workout.startedAt) / 1000)
+        return Button { recent = h.workout.id } label: {
+            HStack(spacing: 12) {
+                ExerciseThumb(name: h.exercises.first ?? h.workout.title, size: 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(h.workout.title).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1)
+                    Text(date.formatted(Date.FormatStyle(locale: Locale(identifier: I18n.lang)).weekday(.abbreviated)) + " · " + tr("{0} min", h.durationMin))
+                        .font(Typo.small).foregroundStyle(Brand.muted)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Brand.muted)
             }
-            Spacer()
-            Image(systemName: "chevron.right").foregroundStyle(Brand.muted)
+            .padding(12)
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
         }
-        .padding(.horizontal, 14).frame(minHeight: 60)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
-    }
-    .buttonStyle(.plain).disabled(!enabled)
-}
-
-private extension TrainView {
-    func row(_ icon: String, _ title: String, _ sub: String, enabled: Bool = true, _ action: @escaping () -> Void) -> some View {
-        settingsRow(icon, title, sub, enabled: enabled, action)
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -261,30 +309,33 @@ private enum YouPage: Hashable { case training, notifications, privacy, invite, 
 
 struct YouView: View {
     @Environment(AppModel.self) private var model
-    @State private var query = ""
     @State private var path: [YouPage] = []
-    @State private var editProfile = false
-
-    private struct Row: Identifiable { let id: String; let icon: String; let title: String; let sub: String; let keys: String; let action: () -> Void }
+    @AppStorage(AppTheme.key) private var theme = AppTheme.system.rawValue
 
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(tr("You")).font(Typo.jakarta(28, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink).padding(.top, 14)
-                    HStack {
-                        Image(systemName: "magnifyingglass").foregroundStyle(Brand.muted)
-                        TextField(tr("Search settings"), text: Binding(get: { query }, set: { query = String($0.prefix(40)) }))
-                    }
-                    .padding(12).background(Brand.card, in: RoundedRectangle(cornerRadius: 12))
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.line))
                     meCard
-                    let shown = rows.filter { r in
-                        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-                        return q.isEmpty || "\(r.title) \(r.sub) \(r.keys)".lowercased().contains(q)
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                        tile("target", tr("Training"), model.profile.map { [$0.goal.label, tr("{0} days", $0.daysPerWeek)].joined(separator: " · ") } ?? tr("Goal, days, equipment")) { path.append(.training) }
+                        tile("paintpalette", tr("Look and units"), [(AppTheme(rawValue: theme) ?? .system).label, Units.label].joined(separator: " · ")) { path.append(.section(.look)) }
+                        tile("star", tr("Pro and backup"), model.pro ? tr("Pro is on") : tr("Free · see what Pro adds")) { path.append(.section(.pro)) }
+                        tile("lock", tr("Privacy"), model.socialProfile.map { $0.isPublic ? tr("Public profile") : tr("Private profile") } ?? tr("Nothing shared")) { path.append(.privacy) }
+                        tile("bell", tr("Notifications"), tr("Reminders and recap")) { path.append(.notifications) }
+                        tile("circle.grid.2x1", tr("Plates"), tr("Your bar and plates")) { path.append(.plates) }
                     }
-                    if shown.isEmpty { Text(tr("Nothing matches.")).foregroundStyle(Brand.muted) }
-                    ForEach(shown) { r in settingsRow(r.icon, r.title, r.sub, r.action) }
+                    HStack {
+                        link(tr("Invite friends")) { path.append(.invite) }
+                        Spacer()
+                        link(tr("Your data")) { path.append(.section(.data)) }
+                        Spacer()
+                        link(tr("Help")) { path.append(.section(.help)) }
+                        Spacer()
+                        link(tr("Account")) { path.append(.section(.account)) }
+                    }
+                    .padding(.horizontal, 4)
                 }
                 .padding(.horizontal, 16).padding(.bottom, 24)
             }
@@ -301,49 +352,52 @@ struct YouView: View {
                 case .section(let s): AccountView(section: s)
                 }
             }
-            .sheet(isPresented: $editProfile) { ProfileEditor() }
         }
     }
 
-    private var rows: [Row] {
-        let s = model.socialProfile
-        let privacy = s.map { s in
-            [s.isPublic ? tr("Public") : tr("Private"), s.onBoards ? tr("on boards") : tr("not on boards"), s.discoverable ? tr("findable") : tr("not findable")].joined(separator: " · ")
-        } ?? tr("No public profile")
-        return [
-            Row(id: "profile", icon: "person", title: tr("Profile"), sub: tr("Name, username, gym"), keys: "name username gym photo profile") {
-                if model.account != nil { path.append(.profile) } else { path.append(.training) }
-            },
-            Row(id: "training", icon: "slider.horizontal.3", title: tr("Training"), sub: tr("Goal, days, experience, equipment"), keys: "goal days experience equipment training rest") { path.append(.training) },
-            Row(id: "plates", icon: "circle.grid.2x1", title: tr("Plate calculator"), sub: tr("Your bar and plates"), keys: "plates plate calculator bar barbell") { path.append(.plates) },
-            Row(id: "notif", icon: "bell", title: tr("Notifications"), sub: tr("Reminders, Sunday recap, friends"), keys: "notifications reminders recap push") { path.append(.notifications) },
-            Row(id: "privacy", icon: "lock", title: tr("Privacy and safety"), sub: privacy, keys: "privacy safety public boards block mute duel comment") { path.append(.privacy) },
-            Row(id: "pro", icon: "star", title: tr("Pro and backup"), sub: model.pro ? tr("Pro is on") : tr("Free · see what Pro adds"), keys: "pro subscription backup restore purchases") { path.append(.section(.pro)) },
-            Row(id: "look", icon: "paintbrush", title: tr("Look and units"), sub: tr("Light or dark, colour, app icon, kg or lb"), keys: "theme dark light colour color icon units kg lb language") { path.append(.section(.look)) },
-            Row(id: "invite", icon: "person.badge.plus", title: tr("Invite friends"), sub: tr("Get Pro days for each friend"), keys: "invite friends referral") { path.append(.invite) },
-            Row(id: "data", icon: "square.and.arrow.down", title: tr("Your data"), sub: tr("Export, import, Health app, health check"), keys: "export import csv health apple data health check share usage") { path.append(.section(.data)) },
-            Row(id: "help", icon: "info.circle", title: tr("Help and legal"), sub: tr("Help, contact, terms, privacy"), keys: "help support faq contact email legal terms privacy safety licence version") { path.append(.section(.help)) },
-            Row(id: "account", icon: "gearshape", title: tr("Account"), sub: model.account?.email.map(maskEmail) ?? tr("Not signed in"), keys: "account email sign in sign out delete account") { path.append(.section(.account)) },
-        ]
+    private func tile(_ icon: String, _ title: String, _ sub: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 4) {
+                Image(systemName: icon).font(.system(size: 30, weight: .semibold)).foregroundStyle(Brand.blue).frame(height: 36, alignment: .leading)
+                Spacer(minLength: 8)
+                Text(title).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1).minimumScaleFactor(0.85)
+                Text(sub).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, minHeight: 104, alignment: .leading)
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
+        }
+        .buttonStyle(SquishStyle())
+        .accessibilityElement(children: .combine)
+    }
+
+    private func link(_ title: String, _ action: @escaping () -> Void) -> some View {
+        Button(title, action: action).font(Typo.label).foregroundStyle(Brand.muted).frame(minHeight: 44)
     }
 
     private var meCard: some View {
         let name = model.socialProfile?.displayName ?? model.profile?.displayName ?? tr("You")
-        return HStack(spacing: 12) {
-            Avatar(name: name, size: 52)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(Typo.headline).foregroundStyle(Brand.ink)
-                Text([model.socialProfile.map { "@\($0.username)" }, tr("Level {0}", model.xpLevel.level)].compactMap { $0 }.joined(separator: " · "))
-                    .font(Typo.small).foregroundStyle(Brand.muted)
+        let sub = [model.socialProfile.map { "@\($0.username)" }, model.socialProfile.map { $0.isPublic ? tr("Public") : tr("Private") },
+                   model.pro ? tr("Pro") : nil, tr("Level {0}", model.xpLevel.level)].compactMap { $0 }.joined(separator: " · ")
+        return Button { if model.account != nil { path.append(.profile) } else { path.append(.training) } } label: {
+            HStack(spacing: 14) {
+                Text(String(name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased()).font(Typo.jakarta(24, .heavy, relativeTo: .title2)).foregroundStyle(.white)
+                    .frame(width: 56, height: 56).background(Brand.blue, in: Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).font(Typo.headline).foregroundStyle(Brand.ink).lineLimit(1)
+                    Text(sub).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
+                }
+                Spacer()
+                Text(tr("Edit")).font(Typo.label).foregroundStyle(Brand.blue)
             }
-            Spacer()
-            if model.pro {
-                Text(tr("PRO")).font(Typo.caps).foregroundStyle(.white).padding(.horizontal, 8).padding(.vertical, 3).background(Brand.blue, in: RoundedRectangle(cornerRadius: 8))
-            }
+            .padding(16)
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
         }
-        .padding(14)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
+        .buttonStyle(.plain)
+        .accessibilityLabel(name + ", " + sub)
+        .accessibilityHint(tr("Edit your profile"))
     }
 }
 
@@ -351,6 +405,7 @@ struct YouView: View {
 
 struct PrivacyView: View {
     @Environment(AppModel.self) private var model
+    @Environment(FriendsModel.self) private var friends
     let editProfile: () -> Void
     @State private var busy = false
     @State private var error: String?
@@ -383,6 +438,35 @@ struct PrivacyView: View {
                         Text(tr("You choose who can comment each time you post. You can change it later from the post's menu.")).font(Typo.small).foregroundStyle(Brand.muted)
                     }
                 }
+                // Who sees you training (your crew and people you both follow), alerts and close friends.
+                Section {
+                    Button { friends.showFriends = true } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(tr("Show when I'm training")).foregroundStyle(Brand.ink)
+                            Text(friends.settings.visibility == "nobody" ? tr("Nobody · only people you invite") : friends.settings.visibility == "close" ? tr("Close friends") : tr("My crew + people I follow back"))
+                                .font(Typo.small).foregroundStyle(Brand.muted)
+                        }
+                    }
+                }
+                // People you said "No, and don't ask me again" to. They can still follow you and see your posts.
+                Section {
+                    if friends.notAsking.isEmpty {
+                        Text(tr("Nobody. When you say \"No, and don't ask me again\" to a request, they show up here.")).font(Typo.small).foregroundStyle(Brand.muted)
+                    }
+                    ForEach(friends.notAsking) { n in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(n.name)
+                                Text(tr("Since {0}", Date(timeIntervalSince1970: Double(n.since) / 1000).formatted(.dateTime.month(.abbreviated).day())))
+                                    .font(Typo.small).foregroundStyle(Brand.muted)
+                            }
+                            Spacer()
+                            Button(tr("Turn back on")) { friends.askAgain(n.userId) }.buttonStyle(.bordered)
+                        }
+                    }
+                } header: { Text(tr("NOT ASKING ME TO TRAIN")) } footer: {
+                    Text(tr("They can still follow you and see your posts. To stop everything, block them instead."))
+                }
                 Section(tr("BLOCKED AND MUTED")) {
                     if model.blockedUsers.isEmpty && muted.isEmpty { Text(tr("Nobody blocked or muted.")).foregroundStyle(Brand.muted) }
                     ForEach(model.blockedUsers, id: \.self) { u in
@@ -408,6 +492,7 @@ struct PrivacyView: View {
     }
 
     private func reload() async {
+        await friends.refresh()
         await model.loadSocial()
         if case .ok(let m) = await SocialAPI.mutedList() { muted = m }
     }
@@ -440,4 +525,62 @@ struct PrivacyView: View {
 func maskEmail(_ email: String) -> String {
     guard let at = email.firstIndex(of: "@"), at != email.startIndex else { return "•••" }
     return String(email.first!) + "•••••" + String(email[at...])
+}
+
+// MARK: - Tip of the week (one row on Home)
+
+/// The official weekly tip, remembered from the Following feed so Home can show it without its own feed.
+/// Only the tip's number and time are kept; the text is in the app.
+enum TipCache {
+    private static let idKey = "tipOfWeekId", atKey = "tipOfWeekAt", checkedKey = "tipOfWeekChecked"
+    static let week: Int64 = 7 * 86_400_000
+
+    static func save(_ posts: [SocialAPI.Post]) {
+        let d = UserDefaults.standard
+        d.set(Date().timeIntervalSince1970, forKey: checkedKey)
+        guard let t = posts.first(where: { $0.kind == "tip" && $0.official }), let id = t.tip,
+              id >= 1, id <= OfficialTips.count else { return }
+        d.set(id, forKey: idKey); d.set(Double(t.createdAt), forKey: atKey)
+    }
+
+    /// This week's tip number, or nil when there's none from the last 7 days.
+    static var current: Int? {
+        let d = UserDefaults.standard
+        guard d.object(forKey: idKey) != nil else { return nil }
+        let at = Int64(d.double(forKey: atKey)), id = d.integer(forKey: idKey)
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        return now - at <= week && id >= 1 && id <= OfficialTips.count ? id : nil
+    }
+
+    /// At most once a day from Home (signed in only).
+    static var dueForCheck: Bool { Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: checkedKey) > 86_400 }
+}
+
+/// "💡 Tip of the week" as one row. Tap to read the whole tip (with the short safety note).
+struct TipRow: View {
+    let tip: Int
+    @State private var open = false
+
+    var body: some View {
+        Button { withAnimation(.easeInOut(duration: 0.2)) { open.toggle() } } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .top, spacing: 10) {
+                    Text("💡").accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(tr("TIP OF THE WEEK")).font(Typo.caps).foregroundStyle(Brand.blue)
+                        Text(OfficialTips.text(tip) ?? "").font(Typo.small).foregroundStyle(Brand.ink).lineLimit(open ? nil : 1).multilineTextAlignment(.leading)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: open ? "chevron.up" : "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(Brand.muted)
+                }
+                if open { Text(OfficialTips.disclaimer).font(Typo.caps).foregroundStyle(Brand.muted).multilineTextAlignment(.leading) }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(open ? tr("Shows less") : tr("Shows the whole tip"))
+    }
 }
