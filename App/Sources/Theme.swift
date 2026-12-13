@@ -120,14 +120,30 @@ enum AppTheme: String, CaseIterable, Identifiable {
 
 /// Dark "instrument panel" palette for the live workout.
 enum Focus {
-    static let bg = Color(hex: 0x0E0F11)
-    static let card = Color(hex: 0x17191C)
-    static let control = Color(hex: 0x24272C)
-    static let track = Color(hex: 0x2A2D33)
-    static let border = Color(hex: 0x33363D)
-    static let text = Color(hex: 0xF2F3F5)
-    static let muted = Color(hex: 0xA3A7AF)
-    static var accent: Color { Color(hex: AccentStore.shared.current.values.focus) }
+    // Follows the phone's light or dark mode (or stays dark: Look and units → Workout screen → Always dark).
+    static let bg = Color(light: 0xF6F7F9, dark: 0x0E0F11)
+    static let card = Color(light: 0xFFFFFF, dark: 0x17191C)
+    static let control = Color(light: 0xEEF0F3, dark: 0x24272C)
+    static let track = Color(light: 0xE2E5EA, dark: 0x2A2D33)
+    static let border = Color(light: 0xD7DAE0, dark: 0x33363D)
+    static let text = Color(light: 0x111318, dark: 0xF2F3F5)
+    static let muted = Color(light: 0x5B616B, dark: 0xA3A7AF)
+    /// Light: the accent's main colour (white text on it). Dark: its brighter workout shade (dark text on it).
+    static var accent: Color { let v = AccentStore.shared.current.values; return Color(light: v.main, dark: v.focus) }
+    static let onAccent = Color(light: 0xFFFFFF, dark: 0x0E0F11)
+    static let done = Color(light: 0x16A34A, dark: 0x4ADE80)
+    static let warn = Color(light: 0xB45309, dark: 0xFDE68A)
+}
+
+/// Look and units → Workout screen: follow the phone, or always dark (easier to read under bright gym lights).
+enum WorkoutLook {
+    static let key = "workoutAlwaysDark"
+}
+
+/// "Hide" on the how-to pictures in a workout (Look and units can turn them back on).
+enum HowToCardPref {
+    static let key = "howToCards"
+}
     static let onAccent = Color(hex: 0x0E0F11)
     static let done = Color(hex: 0x4ADE80)
 }

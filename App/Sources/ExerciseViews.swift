@@ -41,6 +41,54 @@ struct ExerciseThumb: View {
     }
 }
 
+/// The how-to on the workout card, for beginners and first-timers (see HowToCard): start and end pictures, the key
+/// tip, "Full steps" and "Hide". Colours follow the workout screen (light or dark).
+struct HowToStrip: View {
+    let name: String
+    let onFull: () -> Void
+    let onHide: () -> Void
+
+    var body: some View {
+        let start = PoseCache.image(name, "start", small: false)
+        let end = PoseCache.image(name, "peak", small: false)
+        let tip = ExerciseHowTo.forName(name).map { $0.cues.first ?? $0.setup }
+        if start != nil || end != nil || tip != nil {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text(tr("FIRST TIME? HERE'S HOW")).font(Typo.caps).foregroundStyle(Focus.muted)
+                    Spacer()
+                    Button(tr("Full steps ›"), action: onFull).font(Typo.caps).foregroundStyle(Focus.accent)
+                }
+                if start != nil || end != nil {
+                    HStack(spacing: 8) {
+                        ForEach(Array([(tr("Start"), start), (tr("End"), end)].enumerated()), id: \.offset) { _, pair in
+                            if let img = pair.1 {
+                                VStack(spacing: 2) {
+                                    Image(uiImage: img).resizable().scaledToFit()
+                                        .frame(maxHeight: 130)
+                                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                                        .accessibilityLabel(tr("{0}: {1} position", name, pair.0))
+                                    Text(pair.0).font(Typo.caps).foregroundStyle(Focus.muted)
+                                }
+                                .frame(maxWidth: .infinity)
+                            }
+                        }
+                    }
+                }
+                HStack(alignment: .top) {
+                    if let tip { Text(tip).font(Typo.small).foregroundStyle(Focus.text) }
+                    Spacer()
+                    Button(tr("Hide"), action: onHide).font(Typo.small).foregroundStyle(Focus.muted)
+                        .accessibilityLabel(tr("Hide how-to pictures"))
+                }
+                Text(tr("Illustration: RepDB (repdb.co)")).font(.caption2).foregroundStyle(Focus.muted)
+            }
+            .padding(10)
+            .background(Focus.control, in: RoundedRectangle(cornerRadius: 14))
+        }
+    }
+}
+
 /// Start and end position side by side.
 struct ExercisePoses: View {
     let name: String

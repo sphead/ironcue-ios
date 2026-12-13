@@ -70,6 +70,9 @@ struct ChecklistBody: View {
     /// A finished exercise reopened with "Edit".
     @State private var editOrder: Int?
     @State private var whyFor: Int?
+    @State private var warmupsFor: Int?
+    /// "Hide" on a how-to strip turns them off in both workout views.
+    @AppStorage(HowToCardPref.key) private var howToCards = true
 
     /// The exercise you're on: your pick while it has sets left, otherwise the first with sets left.
     private var currentOrder: Int? {
@@ -131,7 +134,13 @@ struct ChecklistBody: View {
         let name = model.exercise(first.exerciseId)?.name ?? tr("Exercise")
         let allDone = sets.allSatisfy(\.completed)
         return HStack(spacing: 10) {
-            if allDone { Image(systemName: "checkmark").foregroundStyle(Focus.done) }
+            ZStack(alignment: .bottomTrailing) {
+                ExerciseThumb(name: name, size: 44).opacity(allDone ? 0.6 : 1)
+                if allDone {
+                    Image(systemName: "checkmark.circle.fill").font(.system(size: 16)).foregroundStyle(Focus.done)
+                        .background(Circle().fill(Focus.card)).offset(x: 4, y: 4)
+                }
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).font(Typo.label).foregroundStyle(allDone ? Focus.muted : Focus.text)
                 Text(allDone ? sets.map { $0.weightKg > 0 ? "\(Units.num($0.weightKg))×\($0.reps)" : "\($0.reps)" }.joined(separator: "  ")
@@ -142,11 +151,13 @@ struct ChecklistBody: View {
             if allDone {
                 Button(tr("Edit")) { editOrder = first.order }.font(Typo.label).foregroundStyle(Focus.muted)
             } else {
-                Button(tr("Do this next")) { chosenOrder = first.order; editOrder = nil }.font(Typo.label).foregroundStyle(Focus.accent)
+                Button(tr("Next")) { chosenOrder = first.order; editOrder = nil }.font(Typo.label).foregroundStyle(Focus.accent)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .accessibilityLabel(tr("Do {0} next", name))
             }
         }
-        .frame(minHeight: 60)
-        .padding(.horizontal, 14)
+        .frame(minHeight: 64)
+        .padding(.horizontal, 12)
         .background(Focus.card.opacity(allDone ? 0.6 : 1), in: RoundedRectangle(cornerRadius: 18))
     }
 
@@ -163,10 +174,19 @@ struct ChecklistBody: View {
         let warmups = (ex != nil && done == 0) ? Warmups.forExercise(ex!, target) : []
 
         VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .top) {
+            HStack(alignment: .top, spacing: 12) {
+                Button { onHowTo(name) } label: { ExerciseThumb(name: name, size: 52) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(tr("How to do {0}", name))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(current ? tr("NOW") : tr("EDITING")).font(Typo.caps).foregroundStyle(current ? Focus.accent : Focus.muted)
-                    Text(name).font(Typo.headline).foregroundStyle(Focus.text)
+                    HStack(spacing: 6) {
+                        Text(name).font(Typo.headline).foregroundStyle(Focus.text)
+                        if let ex, needsSpotter(ex) {
+                            Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 13)).foregroundStyle(Focus.warn)
+                                .accessibilityLabel(LegalText.spotter)
+                        }
+                    }
                     Text([tr("{0} of {1} sets", done, sets.count),
                           partner.map { tr("Superset with {0}", $0) },
                           ex?.equipType == .dumbbell ? tr("{0} per hand", Units.label) : nil].compactMap { $0 }.joined(separator: " · "))
@@ -177,32 +197,47 @@ struct ChecklistBody: View {
                     Button(tr("How to do it")) { onHowTo(name) }
                     Button(tr("Swap exercise")) { onSwap(sets.first { !$0.completed } ?? first) }
                     if ex?.equipType == .barbell, let t = target, t > 0 { Button(tr("Plates")) { onPlates(t) } }
+                    if ex?.timed != true && sets.contains(where: { !$0.completed && (($0.targetWeightKg ?? 0) > 0 || $0.weightKg > 0) }) {
+                        Button(tr("Too heavy today")) { onBar(tooHeavyBar(model, order: first.order, name: name)) }
+                    }
                     Button(tr("Remove exercise"), role: .destructive) { model.removeExercise(order: first.order) }
                 } label: {
                     Image(systemName: "ellipsis").foregroundStyle(Focus.muted).frame(width: 44, height: 44)
                 }
                 .accessibilityLabel(tr("More for {0}", name))
             }
-            let canLighten = ex?.timed != true && sets.contains { !$0.completed && (($0.targetWeightKg ?? 0) > 0 || $0.weightKg > 0) }
-            if let note = workout.notes[first.exerciseId] {
-                if whyFor == first.order {
-                    Text(plainLanguage(note)).font(Typo.small).foregroundStyle(Focus.muted)
-                }
+            if current && done == 0 && howToCards,
+               HowToCard.show(experience: model.profile?.experience,
+                              timesDone: HowToCard.counts(model.completedSets, excludingWorkout: workout.id)[first.exerciseId] ?? 0) {
+                HowToStrip(name: name, onFull: { onHowTo(name) }, onHide: { howToCards = false }).padding(.trailing, 8).padding(.top, 6)
             }
-            HStack(spacing: 18) {
-                if workout.notes[first.exerciseId] != nil {
-                    Button(whyFor == first.order ? tr("Hide why") : tr("Why this weight?")) {
-                        whyFor = whyFor == first.order ? nil : first.order
+            // One line: warm-ups (tap to see them) and why this weight.
+            if !warmups.isEmpty || workout.notes[first.exerciseId] != nil {
+                HStack {
+                    if !warmups.isEmpty {
+                        Button { warmupsFor = warmupsFor == first.order ? nil : first.order } label: {
+                            (Text(tr("Warm-up")).bold() + Text(" · " + tr("{0} sets", warmups.count))).font(Typo.small).foregroundStyle(Focus.text)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Spacer()
+                    if workout.notes[first.exerciseId] != nil {
+                        Button(whyFor == first.order ? tr("Hide why") : tr("Why this weight?")) {
+                            whyFor = whyFor == first.order ? nil : first.order
+                        }
+                        .font(Typo.small.weight(.semibold)).foregroundStyle(Focus.accent)
                     }
                 }
-                if canLighten {
-                    Button(tr("Too heavy today")) { onBar(tooHeavyBar(model, order: first.order, name: name)) }
+                .padding(.horizontal, 10).frame(minHeight: 40)
+                .background(Focus.control, in: RoundedRectangle(cornerRadius: 10))
+                .padding(.trailing, 8).padding(.top, 6)
+                if warmupsFor == first.order {
+                    Text(warmups.map { "\(Units.num($0.weightKg))×\($0.reps)" }.joined(separator: " · "))
+                        .font(Typo.small).foregroundStyle(Focus.muted)
                 }
-            }
-            .font(Typo.small).foregroundStyle(Focus.accent)
-            if !warmups.isEmpty {
-                Text(tr("Warm-up: {0}", warmups.map { "\(Units.num($0.weightKg))×\($0.reps)" }.joined(separator: ", ")))
-                    .font(Typo.small).foregroundStyle(Focus.muted)
+                if whyFor == first.order, let note = workout.notes[first.exerciseId] {
+                    Text(plainLanguage(note)).font(Typo.small).foregroundStyle(Focus.muted)
+                }
             }
             HStack {
                 Text(tr("SET")).frame(width: 36, alignment: .leading)
@@ -324,7 +359,7 @@ private struct SetRow: View {
                     .padding(.horizontal, 8).padding(.bottom, 8)
                 }
             }
-            .background(set.completed ? Color(hex: 0x14261A) : Focus.card, in: RoundedRectangle(cornerRadius: 10))
+            .background(set.completed ? Color(light: 0xDCFCE7, dark: 0x14261A) : Focus.card, in: RoundedRectangle(cornerRadius: 10))
             .offset(x: dragX)
         }
         .contextMenu {

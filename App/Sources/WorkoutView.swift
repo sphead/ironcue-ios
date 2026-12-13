@@ -3,6 +3,7 @@ import RepWiseCore
 
 struct WorkoutView: View {
     @Environment(AppModel.self) private var model
+    @AppStorage(WorkoutLook.key) private var alwaysDark = false
     let goToCoach: () -> Void
     var onFinished: () -> Void = {}
     /// Set when the workout is shown full screen: hides it and keeps it running.
@@ -18,7 +19,15 @@ struct WorkoutView: View {
         }
         .toolbarBackground(model.active != nil ? Focus.bg : Brand.card, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
-        .toolbarColorScheme(model.active != nil ? .dark : nil, for: .tabBar)
+        .modifier(WorkoutScheme(alwaysDark: alwaysDark))
+    }
+}
+
+/// The workout screen follows the phone's light or dark mode, unless "Always dark" is chosen in Look and units.
+private struct WorkoutScheme: ViewModifier {
+    let alwaysDark: Bool
+    func body(content: Content) -> some View {
+        if alwaysDark { content.environment(\.colorScheme, .dark) } else { content }
     }
 }
 
@@ -50,12 +59,20 @@ private struct Block: Identifiable {
 }
 
 private struct FocusWorkout: View {
+    @Environment(\.colorScheme) private var scheme
     @Environment(AppModel.self) private var model
     @Environment(FriendsModel.self) private var friends
     @Environment(\.openAccount) private var openAccount
     let workout: Workout
     let onFinished: () -> Void
     var onMinimize: (() -> Void)? = nil
+
+    /// "Hide" on a how-to strip turns them off in both workout views.
+    @AppStorage(HowToCardPref.key) private var howToCards = true
+    private var howToCounts: [Int64: Int] { HowToCard.counts(model.completedSets, excludingWorkout: workout.id) }
+    private func showsHowTo(_ exerciseId: Int64) -> Bool {
+        howToCards && HowToCard.show(experience: model.profile?.experience, timesDone: howToCounts[exerciseId] ?? 0)
+    }
 
     /// Short how-to hints show only for the first few workouts.
     @AppStorage("workoutsSeen") private var workoutsSeen = 0
@@ -104,7 +121,7 @@ private struct FocusWorkout: View {
             TimelineView(.periodic(from: .now, by: 1)) { context in header(now: context.date) }
             ScrollViewReader { proxy in ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    FriendRequestBanner(dark: true)
+                    FriendRequestBanner(dark: scheme == .dark)
                     LivePromptBanner()
                     LiveStripView()
                     if focusMode {
@@ -346,7 +363,8 @@ private struct FocusWorkout: View {
                 onSuperset: f.supersetGroup == nil && sets.contains { $0.order > f.order } ? { model.supersetWithNext(order: f.order) } : nil,
                 onLeaveSuperset: f.supersetGroup != nil ? { model.leaveSuperset(order: f.order) } : nil,
                 onAddDrop: model.dropAllowed(f.exerciseId) ? { model.addDrop(after: f) } : nil,
-                lastSet: model.lastSet(of: f.exerciseId), bestKg: model.bestKg(of: f.exerciseId)
+                lastSet: model.lastSet(of: f.exerciseId), bestKg: model.bestKg(of: f.exerciseId),
+                showHowTo: showsHowTo(f.exerciseId), onHideHowTo: { howToCards = false }
             )
             // Weights are stored in kg; a new id redraws the card in kg or lb as soon as the switch changes,
             // and with the lighter weight right after "Too heavy today".
@@ -590,7 +608,12 @@ private struct FocusCard: View {
     /// Last time on this exercise (kg, reps) and the heaviest ever, for the typo check.
     var lastSet: (Double, Int)? = nil
     var bestKg: Double? = nil
+    /// Beginners and first-timers see the how-to pictures on the card (HowToCard).
+    var showHowTo = false
+    var onHideHowTo: () -> Void = {}
     @State private var keepOdd: Double?
+    @State private var showSpotter = false
+    @State private var showWarmups = false
 
     @State private var weight: Double
     @State private var reps: Int
@@ -604,7 +627,10 @@ private struct FocusCard: View {
          nextLabel: String?, onSwap: @escaping () -> Void, onLog: @escaping (WorkoutSet) -> Void, onUndo: @escaping () -> Void,
          warmups: [WarmupSet] = [], onHowTo: @escaping () -> Void = {}, onPlates: @escaping (Double) -> Void = { _ in },
          onTooHeavy: (() -> Void)? = nil, supersetLabel: String? = nil, onSuperset: (() -> Void)? = nil,
-         onLeaveSuperset: (() -> Void)? = nil, onAddDrop: (() -> Void)? = nil, lastSet: (Double, Int)? = nil, bestKg: Double? = nil) {
+         onLeaveSuperset: (() -> Void)? = nil, onAddDrop: (() -> Void)? = nil, lastSet: (Double, Int)? = nil, bestKg: Double? = nil,
+         showHowTo: Bool = false, onHideHowTo: @escaping () -> Void = {}) {
+        self.showHowTo = showHowTo
+        self.onHideHowTo = onHideHowTo
         self.lastSet = lastSet
         self.bestKg = bestKg
         self.onTooHeavy = onTooHeavy
@@ -644,7 +670,13 @@ private struct FocusCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top) {
+            HStack(alignment: .top, spacing: 12) {
+                // The exercise's picture: tap it for the full how-to.
+                if let ex = exercise {
+                    Button(action: onHowTo) { ExerciseThumb(name: ex.name, size: 60) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(tr("How to do {0}", ex.name))
+                }
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
                         Text(set.completed ? tr("EDITING SET {0} OF {1}", setNumber, setCount) : tr("SET {0} OF {1}", setNumber, setCount))
@@ -660,8 +692,19 @@ private struct FocusCard: View {
                         }
                         .accessibilityHidden(true)
                     }
-                    Text([supersetLabel, exercise?.name ?? tr("Exercise")].compactMap { $0 }.joined(separator: " · "))
-                        .font(Typo.jakarta(24, .heavy, relativeTo: .title)).foregroundStyle(Focus.text)
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text([supersetLabel, exercise?.name ?? tr("Exercise")].compactMap { $0 }.joined(separator: " · "))
+                            .font(Typo.jakarta(22, .heavy, relativeTo: .title)).foregroundStyle(Focus.text)
+                        // Heavy barbell lifts: a small warning; tap it for the safety note.
+                        if let ex = exercise, needsSpotter(ex) {
+                            Button { showSpotter.toggle() } label: {
+                                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 15)).foregroundStyle(Focus.warn)
+                            }
+                            .buttonStyle(.plain)
+                            .frame(minWidth: 28, minHeight: 28)
+                            .accessibilityLabel(tr("Safety note"))
+                        }
+                    }
                     if set.drop == true {
                         Text(tr("Drop set: lighter, no rest before it.")).font(Typo.small).foregroundStyle(Focus.accent)
                     }
@@ -672,11 +715,8 @@ private struct FocusCard: View {
                         Text(tr("First time: this set finds your weight. It's set light on purpose. Do the reps, tell me how many more you could have done, and I'll set the rest."))
                             .font(Typo.small).foregroundStyle(Focus.accent).padding(.top, 4)
                     }
-                    if let ex = exercise, needsSpotter(ex) {
-                        Label(LegalText.spotter, systemImage: "exclamationmark.triangle.fill")
-                            .font(Typo.small)
-                            .foregroundStyle(Color(hex: 0xFDE68A))
-                            .padding(.top, 4)
+                    if showSpotter {
+                        Text(LegalText.spotter).font(Typo.small).foregroundStyle(Focus.warn).padding(.top, 2)
                     }
                 }
                 Spacer()
@@ -692,6 +732,9 @@ private struct FocusCard: View {
                     if exercise?.equipType == .barbell && weight > 0 {
                         Button { onPlates(weight) } label: { Label(tr("Plate calculator"), systemImage: "circle.grid.2x1") }
                     }
+                    if let onTooHeavy, !timed, weight > 0, !set.completed {
+                        Button(action: onTooHeavy) { Label(tr("Too heavy today"), systemImage: "arrow.down") }
+                    }
                 } label: {
                     Image(systemName: "ellipsis").foregroundStyle(Focus.text)
                         .frame(width: 48, height: 48)
@@ -700,12 +743,25 @@ private struct FocusCard: View {
                 .accessibilityLabel(tr("Exercise options"))
             }
 
-            if let onTooHeavy, !timed, weight > 0, !set.completed {
-                ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) {
-                    DarkChip(label: tr("Too heavy today"), icon: "arrow.down", action: onTooHeavy)
-                } }
+            if showHowTo, let ex = exercise {
+                HowToStrip(name: ex.name, onFull: onHowTo, onHide: onHideHowTo)
             }
-            if !warmups.isEmpty { WarmupStrip(warmups: warmups).id(set.id) }
+            // Warm-ups: one line; open it to tick them off.
+            if !warmups.isEmpty {
+                Button { withAnimation(.easeOut(duration: 0.2)) { showWarmups.toggle() } } label: {
+                    HStack {
+                        (Text(tr("Warm-up")).bold() + Text(" · " + tr("{0} sets, not counted", warmups.count)))
+                            .font(Typo.small).foregroundStyle(Focus.text)
+                        Spacer()
+                        Image(systemName: showWarmups ? "chevron.up" : "chevron.down").font(.caption).foregroundStyle(Focus.muted)
+                    }
+                    .padding(.horizontal, 12).frame(minHeight: 44)
+                    .background(Focus.control, in: RoundedRectangle(cornerRadius: 12))
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(showWarmups ? tr("Hides the warm-up sets") : tr("Shows the warm-up sets"))
+                if showWarmups { WarmupStrip(warmups: warmups).id(set.id) }
+            }
 
             if timed {
                 NumberStepper(
@@ -742,7 +798,7 @@ private struct FocusCard: View {
             } }
 
             if !timed { VStack(alignment: .leading, spacing: 6) {
-                Text(tr("How many more reps could you have done?")).font(Typo.body).foregroundStyle(Focus.text)
+                Text(tr("Reps left in the tank?")).font(Typo.body).foregroundStyle(Focus.text)
                 HStack(spacing: 6) {
                     ForEach(0..<4, id: \.self) { v in
                         let label = v == 3 ? "3+" : "\(v)"
@@ -760,9 +816,6 @@ private struct FocusCard: View {
                         .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }
-                if let t = set.targetRir {
-                    Text(tr("Coach's target: stop with about {0} left.", t)).font(Typo.small).foregroundStyle(Focus.muted)
-                }
             } }
 
             // Typo check: an extra zero, a missing digit or kg/lb mixed up. Hard limits can't be saved.
@@ -772,7 +825,7 @@ private struct FocusCard: View {
             if odd != nil || blocked != nil {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(blocked?.0 ?? (Units.w(weight) + "? " + (lastSet.map { tr("Last time: {0} × {1}.", Units.w($0.0), $0.1) } ?? "")))
-                        .font(Typo.bodyBold).foregroundStyle(Color(red: 0.99, green: 0.9, blue: 0.54))
+                        .font(Typo.bodyBold).foregroundStyle(Focus.warn)
                     HStack(spacing: 8) {
                         if let fix = odd ?? blocked?.1 {
                             let rounded = (fix / step).rounded() * step
@@ -782,7 +835,7 @@ private struct FocusCard: View {
                     }
                 }
                 .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(red: 0.23, green: 0.16, blue: 0.07), in: RoundedRectangle(cornerRadius: 12))
+                .background(Color(light: 0xFEF3C7, dark: 0x3A2912), in: RoundedRectangle(cornerRadius: 12))
             }
             Button {
                 var s = set
@@ -805,12 +858,22 @@ private struct FocusCard: View {
                 Button(tr("Mark as not done"), action: onUndo)
                     .font(Typo.label).foregroundStyle(Focus.muted).frame(maxWidth: .infinity)
             }
-            if let nextLabel { Text(nextLabel).font(Typo.small).foregroundStyle(Focus.muted) }
-            if let note {
-                if showWhy { Text(plainLanguage(note)).font(Typo.small).foregroundStyle(Focus.muted) }
-                Button(showWhy ? tr("Hide why") : tr("Why this weight?")) { showWhy.toggle() }
-                    .font(Typo.small).foregroundStyle(Focus.accent)
+            // One line under the button: the coach's target, and why this weight.
+            if (!timed && set.targetRir != nil) || note != nil {
+                HStack(spacing: 4) {
+                    if !timed, let t = set.targetRir {
+                        Text(tr("Coach: stop with about {0} left", t)).font(Typo.small).foregroundStyle(Focus.muted)
+                    }
+                    if note != nil {
+                        if !timed && set.targetRir != nil { Text("·").font(Typo.small).foregroundStyle(Focus.muted) }
+                        Button(showWhy ? tr("Hide why") : tr("Why this weight?")) { showWhy.toggle() }
+                            .font(Typo.small.weight(.semibold)).foregroundStyle(Focus.accent)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                if showWhy, let note { Text(plainLanguage(note)).font(Typo.small).foregroundStyle(Focus.muted) }
             }
+            if let nextLabel { Text(nextLabel).font(Typo.small).foregroundStyle(Focus.muted) }
         }
         .padding(16)
         .background(Focus.card, in: RoundedRectangle(cornerRadius: 22))
@@ -913,14 +976,20 @@ private struct OverviewBlock: View {
     private var line: some View {
         let allDone = sets.allSatisfy(\.completed)
         return HStack(spacing: 10) {
-            if allDone { Image(systemName: "checkmark").foregroundStyle(Focus.done) }
+            ZStack(alignment: .bottomTrailing) {
+                ExerciseThumb(name: exercise?.name ?? "?", size: 40).opacity(allDone ? 0.6 : 1)
+                if allDone {
+                    Image(systemName: "checkmark.circle.fill").font(.system(size: 15)).foregroundStyle(Focus.done)
+                        .background(Circle().fill(Focus.card)).offset(x: 4, y: 4)
+                }
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(exercise?.name ?? tr("Exercise")).font(Typo.label).foregroundStyle(allDone ? Focus.muted : Focus.text)
                 Text(allDone ? sets.map(chip).joined(separator: "  ") : tr("{0} sets", sets.count))
                     .font(Typo.small).foregroundStyle(Focus.muted).lineLimit(1)
             }
             Spacer()
-            Button(allDone ? tr("Edit") : tr("Do this next")) { onTapSet(sets.first { !$0.completed } ?? sets[0]) }
+            Button(allDone ? tr("Edit") : tr("Next")) { onTapSet(sets.first { !$0.completed } ?? sets[0]) }
                 .font(Typo.label).foregroundStyle(allDone ? Focus.muted : Focus.accent)
         }
         .frame(minHeight: 56)
