@@ -141,7 +141,7 @@ struct Body3DView: UIViewRepresentable {
         var reduceMotion = false
         private var heat: [String: Double] = [:], pulse: Set<String> = [], replay = -1
         private var accent = UIColor.systemBlue, dark = false
-        private var revealed = Self.order.count, revealStart: CFTimeInterval = 0
+        private var revealed = Coordinator.order.count, revealStart: CFTimeInterval = 0
         private var link: CADisplayLink?
         private let motion = CMMotionManager()
         private var tilt: Float = 0
