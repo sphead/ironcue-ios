@@ -92,8 +92,17 @@ final class PartnerModel {
         lastLoad = Date()
         signedIn = true
         if myId == nil, case .ok(let id) = await IroncueAPI.me(t) { myId = id; SessionKeychain.userId = id }
-        switch await IroncueAPI.crew(t) {
+        var crewResult = await IroncueAPI.crew(t)
+        // One quick retry: a request often drops when the phone switches networks or the app wakes up.
+        if case .offline = crewResult {
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            crewResult = await IroncueAPI.crew(t)
+        }
+        let connectionMessages = [tr("No connection. Partner updates will show when you're back online."), tr("Sign in again to use partner mode.")]
+        switch crewResult {
         case .ok(let c):
+            // Back online: drop the old connection message (it stayed up before even after a good load).
+            if let m = message, connectionMessages.contains(m) { message = nil }
             crew = c
             if let c, c.members.count >= c.maxMembers { invite = nil }
         case .rejected(401):
