@@ -1429,6 +1429,8 @@ final class AppModel {
             for (g, n) in Radar.counts(completedSets.filter { counted.contains($0.workoutId) }, muscleOf: muscleOf, from: monday, to: monday + 7 * day) {
                 mw[g.rawValue] = min(max(n, 0), 80)
             }
+            // Which body friends see you on (crew side by side).
+            if bodyFemale { mw["female"] = 1 }
             stats?["musclesWeek"] = mw
         }
         let (d, o) = scoreMaps()
@@ -1683,5 +1685,26 @@ final class AppModel {
 
     private func cancelRestNotification() {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [restNotificationId])
+    }
+}
+
+// MARK: - 3D body screens (approved Dec 13)
+
+extension AppModel {
+    /// Your body on the 3D screens: the woman when your profile says F, the man otherwise.
+    var bodyFemale: Bool { BodyMaps.female(profile?.sex) }
+    var muscleOf: [Int64: Muscle] { Dictionary(exercises.map { ($0.id, $0.muscle) }, uniquingKeysWith: { a, _ in a }) }
+    var nowMs: Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
+    /// Exercises picked for the next workout (+ on the muscle sheet, "Fix the gap").
+    var upNext: [Int64] { store.upNext }
+    /// Adds to the live workout, or queues it for the next one. False when it was already there (or the queue is full).
+    @discardableResult
+    func queueNext(_ id: Int64) -> Bool { let ok = store.queueNext(id); refresh(); return ok }
+    func unqueueNext(_ id: Int64) { store.unqueueNext(id); refresh() }
+    /// How often you've done each exercise (finished workouts), for "best first" lists.
+    var timesDone: [Int64: Int] {
+        var seen: [Int64: Set<Int64>] = [:]
+        for s in completedSets { seen[s.exerciseId, default: []].insert(s.workoutId) }
+        return seen.mapValues(\.count)
     }
 }

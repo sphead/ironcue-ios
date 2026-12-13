@@ -4,6 +4,8 @@ import RepWiseCore
 /// Screens behind the Progress home tiles.
 enum ProgressRoute: Hashable {
     case strength, muscles, records, goals, badges, history, body
+    // 3D body screens (approved Dec 13).
+    case explore(String?), recovery, month, shareWeek
     case workout(Int64)
     case lift(Int64)
 }
@@ -30,6 +32,10 @@ struct ProgressHub: View {
                     case .badges: BadgesView()
                     case .history: HistoryView().navigationTitle(tr("History")).navigationBarTitleDisplayMode(.inline)
                     case .body: BodyView()
+                    case .explore(let g): MusclesExplorerView(start: g)
+                    case .recovery: RecoveryView(openMuscle: { path.append(.explore($0)) })
+                    case .month: MonthHeatView()
+                    case .shareWeek: ShareWeekView()
                     case .workout(let id): WorkoutDetailView(workoutId: id)
                     case .lift(let id):
                         if let e = model.exercises.first(where: { $0.id == id }) { ExercisePage(exercise: e).toolbar(.hidden, for: .navigationBar) }
@@ -193,6 +199,7 @@ struct BadgesView: View {
             VStack(alignment: .leading, spacing: 14) {
                 if model.xpLevel.total > 0 { LevelCard(level: model.xpLevel) }
                 if let st = model.streak { StreakCard(s: st) }
+                FullBodyBadgeCard()
                 TrophiesContent()
             }
             .padding(16)

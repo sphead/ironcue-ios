@@ -127,11 +127,13 @@ public struct AppData: Codable, Sendable {
     public var deleted: Set<String> = []
     /// The one-time free trial (first 5 workouts) of a Pro program (kept after it ends, so it isn't offered again).
     public var trial: ProgramTrial?
+    /// Exercises picked to add to the next workout (tap a muscle → +, or "Fix the gap"). At most 6; used up when a workout starts.
+    public var upNext: [Int64] = []
     public init() {}
 
     enum CodingKeys: String, CodingKey {
         case profile, workouts, feedback, account, signInSkipped, legal, nextId, customExercises, block, goals, pro, routines, body
-        case program, programWorkoutId, deleted, trial
+        case program, programWorkoutId, deleted, trial, upNext
     }
 
     public init(from decoder: Decoder) throws {
@@ -153,6 +155,7 @@ public struct AppData: Codable, Sendable {
         programWorkoutId = try c.decodeIfPresent(Int64.self, forKey: .programWorkoutId)
         deleted = try c.decodeIfPresent(Set<String>.self, forKey: .deleted) ?? []
         trial = try c.decodeIfPresent(ProgramTrial.self, forKey: .trial)
+        upNext = Array((try c.decodeIfPresent([Int64].self, forKey: .upNext) ?? []).prefix(6))
     }
 }
 
@@ -430,6 +433,7 @@ public final class RepWiseStore {
             w.notes[item.exercise.id] = item.reason
         }
         data.workouts.append(w)
+        appendUpNext(w.id)
         // Only a workout from your own program moves it on ("Join their workout" is an extra session).
         data.programWorkoutId = plan.program.map { !$0.joined } == true ? w.id : nil
         save()
@@ -441,8 +445,38 @@ public final class RepWiseStore {
         if let active = activeWorkout { return active.id }
         let w = Workout(id: newId(), title: tr("Workout"), startedAt: clock())
         data.workouts.append(w)
+        appendUpNext(w.id)
         save()
         return w.id
+    }
+
+    // MARK: Up next (exercises queued for the next workout)
+
+    public var upNext: [Int64] { data.upNext }
+
+    /// Adds to the live workout if one is running, otherwise queues it for the next one. False if unknown or already queued/full.
+    @discardableResult
+    public func queueNext(_ exerciseId: Int64) -> Bool {
+        guard exercise(exerciseId) != nil else { return false }
+        if let a = activeWorkout {
+            if a.sets.contains(where: { $0.exerciseId == exerciseId }) { return false }
+            addExercise(exerciseId); return true
+        }
+        guard !data.upNext.contains(exerciseId), data.upNext.count < 6 else { return false }
+        data.upNext.append(exerciseId); save(); return true
+    }
+
+    public func unqueueNext(_ exerciseId: Int64) { data.upNext.removeAll { $0 == exerciseId }; save() }
+
+    /// The queued exercises go into the workout that just started (skipping ones already in it), then the queue is cleared.
+    private func appendUpNext(_ workoutId: Int64) {
+        let queued = data.upNext
+        guard !queued.isEmpty else { return }
+        data.upNext = []
+        for id in queued {
+            guard let a = activeWorkout, a.id == workoutId, !a.sets.contains(where: { $0.exerciseId == id }) else { continue }
+            addExercise(id)
+        }
     }
 
     /// Adds an exercise to the live workout, pre-filled with the coach's prescription.

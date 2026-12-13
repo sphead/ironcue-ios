@@ -486,6 +486,7 @@ struct ExercisePage: View {
     // MARK: how to
     private var howTo: some View {
         VStack(alignment: .leading, spacing: 12) {
+            ExerciseMusclesCard(exercise: exercise)
             caps(tr("How to"))
             ExercisePoses(name: exercise.name)
             if let h = ExerciseHowTo.forName(exercise.name) {

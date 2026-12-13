@@ -243,7 +243,7 @@ struct StatsView: View {
                         case .muscles:
                             muscles(s)
                             if let r = s.review { review(r) }
-                            MuscleBalanceCard { showPro = true }
+                            BodyBalanceCard(onOpenPro: { showPro = true })
                         case .body:
                             BodyCard()
                         case .goals:

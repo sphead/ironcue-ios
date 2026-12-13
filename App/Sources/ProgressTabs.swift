@@ -128,36 +128,40 @@ private struct ProgressWeekTab: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// Big: the 3D bodies across the card (turn them, or Front / Back), the line under it.
+    /// Big: your 3D body from the front and the back (turn it, tap a muscle), then shortcuts to the body screens.
     private func musclesCard(_ levels: [Muscle: MuscleWeek.Level]) -> some View {
         let line = MuscleWeek.line(levels)
         return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(tr("Muscles this week")).font(Typo.headline).foregroundStyle(Brand.ink)
-                Spacer()
-                Picker(tr("Side"), selection: $back) {
-                    Text(tr("Front")).tag(false)
-                    Text(tr("Back")).tag(true)
-                }
-                .pickerStyle(.segmented).frame(width: 150)
-            }
-            // 3D man and woman (approved Dec 13): drag sideways to turn; Front / Back turn them too.
+            Text(tr("Muscles this week")).font(Typo.headline).foregroundStyle(Brand.ink)
+            // Your body (Meshy man or woman, approved Dec 13): drag sideways to turn; tap a muscle for its sets.
             let s = model.stats
             let week = lastWeek ? lastWeekSets : s.weeklySets
             let heat = MuscleWeek.bodyHeat(week, target: s.weeklyTarget)
             ZStack(alignment: .top) {
-                Body3DView(heat: heat, pulse: lastWeek ? [] : MuscleWeek.behind(heat, workoutsThisWeek: s.workoutsThisWeek),
-                           replay: lastWeek ? 1 : 0, facing: back ? 1 : 0, accent: UIColor(Brand.blue), dark: colorScheme == .dark,
+                Body3DView(slots: [BodySlot(female: model.bodyFemale), BodySlot(female: model.bodyFemale, back: true)], heat: heat,
+                           pulse: lastWeek ? [] : MuscleWeek.behind(heat, workoutsThisWeek: s.workoutsThisWeek),
+                           replay: lastWeek ? 1 : 0, highlight: tapped, accent: UIColor(Brand.blue),
                            reduceMotion: reduceMotion, onTap: { g in withAnimation(.easeOut(duration: 0.2)) { tapped = g } })
                     .frame(maxWidth: .infinity).frame(height: 340)
-                // Tap a muscle: its name and sets.
+                // Tap a muscle: its name and sets; tap the label to find exercises for it.
                 if let g = tapped {
-                    Text(tr("{0} · {1} sets", groupName(g), groupSets(g, week)))
-                        .font(Typo.label).foregroundStyle(.white)
-                        .padding(.horizontal, 12).padding(.vertical, 8)
-                        .background(Brand.ink.opacity(0.85), in: Capsule())
-                        .transition(.opacity.combined(with: .move(edge: .top)))
-                        .task(id: g) { try? await Task.sleep(for: .seconds(2.5)); withAnimation { tapped = nil } }
+                    Button { open(.explore(g)) } label: {
+                        Text(tr("{0} · {1} sets", BodyMaps.label(g), groupSets(g, week)) + "  ›")
+                            .font(Typo.label).foregroundStyle(.white)
+                            .padding(.horizontal, 12).padding(.vertical, 8)
+                            .background(Brand.ink.opacity(0.85), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .task(id: g) { try? await Task.sleep(for: .seconds(3)); withAnimation { tapped = nil } }
+                }
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    shortcut(tr("Muscles"), "hand.tap") { open(.explore(nil)) }
+                    shortcut(tr("Recovery"), "bolt.heart", pro: true) { open(.recovery) }
+                    shortcut(tr("Month"), "calendar", pro: true) { open(.month) }
+                    shortcut(tr("Share"), "square.and.arrow.up") { open(.shareWeek) }
                 }
             }
             // Last week vs this week.
@@ -168,7 +172,7 @@ private struct ProgressWeekTab: View {
             Text(line ?? tr("Train and the muscles you work light up here.")).font(Typo.small).foregroundStyle(Brand.muted)
             HStack(spacing: 14) {
                 legend(1, tr("Done this week"))
-                legend(0.45, tr("Started"))
+                legend(0, tr("Started"))
             }
         }
         .padding(14)
@@ -178,9 +182,23 @@ private struct ProgressWeekTab: View {
         .accessibilityLabel(tr("Muscles this week") + ". " + (line ?? ""))
     }
 
+    private func shortcut(_ title: String, _ icon: String, pro: Bool = false, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                Text(title)
+                if pro && !model.pro { Image(systemName: "lock.fill").font(.caption2) }
+            }
+            .font(Typo.label).foregroundStyle(Brand.blueInk)
+            .padding(.horizontal, 12).frame(minHeight: 36)
+            .background(Brand.blueSoft, in: Capsule())
+        }
+        .buttonStyle(SquishStyle())
+    }
+
     private func legend(_ opacity: Double, _ label: String) -> some View {
         HStack(spacing: 6) {
-            Circle().fill(Brand.blue.opacity(opacity)).frame(width: 10, height: 10)
+            Circle().fill(Color(rgb: BodyMaps.shade(BodyScene.rgb(UIColor(Brand.blue)), opacity))).frame(width: 10, height: 10)
             Text(label).font(Typo.caps).foregroundStyle(Brand.muted)
         }
     }

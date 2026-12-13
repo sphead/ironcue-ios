@@ -221,8 +221,7 @@ struct CelebrationSheet: View {
                     }
                     // Muscle reveal: what you just trained colours in from the bottom up.
                     if let f = celebration.facts, !f.muscleSets.isEmpty {
-                        MuscleReveal(levels: Dictionary(f.muscleSets.map { ($0.0, MuscleWeek.Level.done) }, uniquingKeysWith: { a, _ in a }))
-                            .frame(height: 200).frame(maxWidth: .infinity)
+                        WorkoutReveal(muscleSets: f.muscleSets)
                     }
                     ForEach(model.celebrationStory, id: \.self) { Text($0).font(Typo.body) }
                     if let f = celebration.facts { LevelCard(level: f.levelAfter, gained: f.xpGained) }

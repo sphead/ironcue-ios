@@ -3,38 +3,53 @@ import SceneKit
 import CoreMotion
 import RepWiseCore
 
-/// The approved 3D muscle bodies (man and woman side by side). Drag left or right to turn them; up and down
-/// still scrolls the page. Each muscle group is coloured by this week: done = your colour, started = pale,
-/// not yet = grey. Bodies: MakeHuman (CC0). Muscle outlines: BodyParts3D (CC BY 4.0, credited in About).
+/// One body in a `Body3DView`: the man or the woman, from the front or the back, with its own colours if given.
+struct BodySlot: Hashable {
+    var female: Bool
+    var back = false
+    /// This body's own depths (e.g. a crew member's week). Nil = the view's `heat`.
+    var heat: [String: Double]? = nil
+}
+
+/// The 3D muscle bodies (Meshy man and woman, faces smoothed; approved Dec 13). Drag left or right to turn them; up
+/// and down still scrolls the page. Worked muscles take your colour in three shades by sets; `fixed` colours a group
+/// outright (recovery, "behind"). Each group has a thin outline. Muscle groups traced from BodyParts3D (CC BY 4.0,
+/// credited in About). Same as Android (Body3D.kt).
 ///
-/// Motions (approved Dec 13): the groups fill in one by one when shown (and on `replay`); colours deepen with
-/// more sets (`heat`); big groups with nothing yet pulse gently; a tap names the muscle; tilting the phone
-/// turns the bodies a little. Reduce Motion keeps it still.
+/// Motions: groups fill in one by one when shown (and on `replay`); big groups with nothing yet pulse gently; a tap
+/// names the muscle; tilting the phone turns the bodies a little. Reduce Motion keeps it still.
 struct Body3DView: UIViewRepresentable {
-    /// 3D group name ("chest", "back"...) → how deep its colour is (sets against the weekly target, 0...1).
-    var heat: [String: Double]
-    /// Groups that pulse as a nudge.
+    var slots: [BodySlot]
+    var heat: [String: Double] = [:]
+    var fixed: [String: UIColor] = [:]
     var pulse: Set<String> = []
-    /// Bumped to play the fill-in again (e.g. switching to last week).
     var replay: Int = 0
     /// Bumped to turn to the front (even) or back (odd).
-    var facing: Int
+    var facing: Int = 0
+    var highlight: String? = nil
     var accent: UIColor
-    var dark: Bool
     var reduceMotion = false
+    var label = tr("Muscles this week")
     /// The muscle group tapped (nil = tapped beside the bodies).
     var onTap: (String?) -> Void = { _ in }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
+    final class LaidOutView: SCNView {
+        var onLayout: (CGSize) -> Void = { _ in }
+        override func layoutSubviews() { super.layoutSubviews(); onLayout(bounds.size) }
+    }
+
     func makeUIView(context: Context) -> SCNView {
-        let v = SCNView()
+        let v = LaidOutView()
+        v.onLayout = { [weak c = context.coordinator] size in c?.body.fit(size) }
         v.backgroundColor = .clear
         v.antialiasingMode = .multisampling4X
         v.isPlaying = true
         v.preferredFramesPerSecond = 60
         v.allowsCameraControl = false
-        v.scene = context.coordinator.buildScene()
+        v.scene = context.coordinator.scene
+        v.pointOfView = context.coordinator.camera
         v.delegate = context.coordinator
         let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pan(_:)))
         pan.delegate = context.coordinator
@@ -52,107 +67,41 @@ struct Body3DView: UIViewRepresentable {
         let c = context.coordinator
         c.onTap = onTap
         c.reduceMotion = reduceMotion
-        c.update(heat: heat, pulse: pulse, replay: replay, accent: accent, dark: dark)
+        c.setSlots(slots)
+        c.update(heat: heat, fixed: fixed.mapValues(BodyScene.rgb), pulse: pulse, replay: replay, highlight: highlight, accent: BodyScene.rgb(accent))
         if c.facing != facing { c.facing = facing; c.turn(toBack: facing % 2 == 1) }
-        v.accessibilityLabel = tr("Muscles this week")
+        v.accessibilityLabel = label
     }
 
     final class Coordinator: NSObject, SCNSceneRendererDelegate, UIGestureRecognizerDelegate {
         weak var view: SCNView?
-        let pivot = SCNNode()
+        let body = BodyScene()
+        var scene: SCNScene { body.scene }
+        var camera: SCNNode { body.camera }
         var facing = 0
-        private var bodies: [(material: SCNMaterial, regions: [UInt8], lines: [UInt8], size: Int)] = []
-        // Turning: angle, velocity (radians per frame), and where to settle when turned with the buttons.
-        private var angle: Float = 0, velocity: Float = 0, target: Float? = nil, dragging = false
-
-        func buildScene() -> SCNScene {
-            let scene = SCNScene()
-            scene.rootNode.addChildNode(pivot)
-            for (name, x) in [("male", Float(-0.36)), ("female", Float(0.36))] {
-                guard let node = Self.body(name) else { continue }
-                node.mesh.position = SCNVector3(x, 0, 0)
-                pivot.addChildNode(node.mesh)
-                bodies.append((node.material, node.regions, node.lines, node.size))
-            }
-            let cam = SCNNode(); cam.camera = SCNCamera(); cam.camera?.fieldOfView = 24
-            cam.position = SCNVector3(0, 0.86, 4.4); cam.look(at: SCNVector3(0, 0.84, 0))
-            scene.rootNode.addChildNode(cam)
-            let amb = SCNNode(); amb.light = SCNLight(); amb.light?.type = .ambient; amb.light?.intensity = 650
-            let key = SCNNode(); key.light = SCNLight(); key.light?.type = .directional; key.light?.intensity = 750
-            key.eulerAngles = SCNVector3(-0.6, 0.35, 0)
-            let back = SCNNode(); back.light = SCNLight(); back.light?.type = .directional; back.light?.intensity = 350
-            back.eulerAngles = SCNVector3(-0.4, .pi - 0.5, 0)
-            [amb, key, back].forEach(scene.rootNode.addChildNode)
-            return scene
-        }
-
-        /// One body: mesh with the colour texture, plus a slightly larger dark shell drawn inside-out as the outline.
-        private static func body(_ name: String) -> (mesh: SCNNode, material: SCNMaterial, regions: [UInt8], lines: [UInt8], size: Int)? {
-            guard let url = Bundle.main.url(forResource: name, withExtension: "bin", subdirectory: "Body3D") ?? Bundle.main.url(forResource: name, withExtension: "bin"),
-                  let data = try? Data(contentsOf: url), data.count > 12, data.prefix(4) == Data("ICB1".utf8),
-                  let pngURL = Bundle.main.url(forResource: "\(name)_regions", withExtension: "png", subdirectory: "Body3D") ?? Bundle.main.url(forResource: "\(name)_regions", withExtension: "png"),
-                  let png = UIImage(contentsOfFile: pngURL.path)?.cgImage else { return nil }
-            let n = Int(data.withUnsafeBytes { $0.load(fromByteOffset: 4, as: UInt32.self) })
-            let m = Int(data.withUnsafeBytes { $0.load(fromByteOffset: 8, as: UInt32.self) })
-            let need = 12 + n * 32 + m * 2
-            guard n > 0, m > 0, m % 3 == 0, data.count >= need else { return nil }
-            let posD = data.subdata(in: 12..<(12 + n * 12))
-            let nrmD = data.subdata(in: (12 + n * 12)..<(12 + n * 24))
-            let uvD = data.subdata(in: (12 + n * 24)..<(12 + n * 32))
-            let idxD = data.subdata(in: (12 + n * 32)..<need)
-            func src(_ d: Data, _ sem: SCNGeometrySource.Semantic, _ comps: Int) -> SCNGeometrySource {
-                SCNGeometrySource(data: d, semantic: sem, vectorCount: n, usesFloatComponents: true, componentsPerVector: comps,
-                                  bytesPerComponent: 4, dataOffset: 0, dataStride: comps * 4)
-            }
-            let element = SCNGeometryElement(data: idxD, primitiveType: .triangles, primitiveCount: m / 3, bytesPerIndex: 2)
-            let geo = SCNGeometry(sources: [src(posD, .vertex, 3), src(nrmD, .normal, 3), src(uvD, .texcoord, 2)], elements: [element])
-            let mat = SCNMaterial(); mat.lightingModel = .lambert; mat.isDoubleSided = false
-            geo.materials = [mat]
-            // Outline: the same surface pushed out along the normals, black, back faces only.
-            var grown = [Float](repeating: 0, count: n * 3)
-            posD.withUnsafeBytes { p in nrmD.withUnsafeBytes { q in
-                let pp = p.bindMemory(to: Float.self), qq = q.bindMemory(to: Float.self)
-                for i in 0..<(n * 3) { grown[i] = pp[i] + qq[i] * 0.0055 }
-            } }
-            let shell = SCNGeometry(sources: [src(Data(bytes: grown, count: n * 12), .vertex, 3)], elements: [element])
-            let ink = SCNMaterial(); ink.lightingModel = .constant; ink.diffuse.contents = UIColor(white: 0.13, alpha: 1); ink.cullMode = .front
-            shell.materials = [ink]
-            let node = SCNNode(geometry: geo)
-            let outline = SCNNode(geometry: shell); outline.categoryBitMask = 2   // not hit by taps
-            node.addChildNode(outline)
-            // Region map: R = group index × 18, G = 255 on muscle outlines.
-            let w = png.width, h = png.height
-            guard w == h, w > 0 else { return nil }
-            var rgba = [UInt8](repeating: 0, count: w * h * 4)
-            guard let ctx = CGContext(data: &rgba, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
-                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-            ctx.draw(png, in: CGRect(x: 0, y: 0, width: w, height: h))
-            var regions = [UInt8](repeating: 1, count: w * h), lines = [UInt8](repeating: 0, count: w * h)
-            for i in 0..<(w * h) {
-                regions[i] = UInt8(min(13, (Int(rgba[i * 4]) + 9) / 18))
-                lines[i] = rgba[i * 4 + 1] > 127 ? 1 : 0
-            }
-            return (node, mat, regions, lines, w)
-        }
-
-        private static let names = ["empty", "skin", "other", "chest", "core", "shoulders", "upperback", "back", "arms", "armsback", "legs", "legsback", "glutes", "calves"]
-
         var onTap: (String?) -> Void = { _ in }
         var reduceMotion = false
-        private var heat: [String: Double] = [:], pulse: Set<String> = [], replay = -1
-        private var accent = UIColor.systemBlue, dark = false
-        private var revealed = Coordinator.order.count, revealStart: CFTimeInterval = 0
+        // Turning: angle, velocity (radians per frame), and where to settle when turned with the buttons.
+        private var angle: Float = 0, velocity: Float = 0, target: Float? = nil, dragging = false
+        private var slots: [BodySlot] = []
+        private var heat: [String: Double] = [:], fixed: [String: BodyMaps.RGB] = [:], pulse: Set<String> = [], replay = -1
+        private var highlight: String?, accent = BodyMaps.RGB(0.23, 0.51, 0.96)
+        private var revealed = BodyMaps.groups.count, revealStart: CFTimeInterval = 0
         private var link: CADisplayLink?
         private let motion = CMMotionManager()
         private var tilt: Float = 0
-        /// The order the groups fill in.
-        private static let order = ["chest", "shoulders", "arms", "core", "legs", "calves", "armsback", "upperback", "back", "glutes", "legsback"]
 
-        func update(heat: [String: Double], pulse: Set<String>, replay: Int, accent: UIColor, dark: Bool) {
-            let changed = heat != self.heat || pulse != self.pulse || accent != self.accent || dark != self.dark || replay != self.replay
-            guard changed else { return }
+        func setSlots(_ s: [BodySlot]) {
+            guard s.map({ [$0.female, $0.back] }) != slots.map({ [$0.female, $0.back] }) else { slots = s; return }
+            slots = s; body.build(s); body.fit(view?.bounds.size ?? CGSize(width: 1, height: 1))
+            paint(phase: 0)
+        }
+
+        func update(heat: [String: Double], fixed: [String: BodyMaps.RGB], pulse: Set<String>, replay: Int, highlight: String?, accent: BodyMaps.RGB) {
+            let changed = heat != self.heat || fixed != self.fixed || pulse != self.pulse || replay != self.replay || highlight != self.highlight || accent != self.accent
+            guard changed else { paint(phase: 0); return }
             let playFill = replay != self.replay
-            self.heat = heat; self.pulse = pulse; self.accent = accent; self.dark = dark; self.replay = replay
+            self.heat = heat; self.fixed = fixed; self.pulse = pulse; self.highlight = highlight; self.accent = accent; self.replay = replay
             if playFill && !reduceMotion { revealed = 0; revealStart = CACurrentMediaTime() }
             startLinkIfNeeded()
             paint(phase: 0)
@@ -162,20 +111,20 @@ struct Body3DView: UIViewRepresentable {
         func stop() { link?.invalidate(); link = nil; motion.stopDeviceMotionUpdates() }
 
         private func startLinkIfNeeded() {
-            guard link == nil, revealed < Self.order.count || (!pulse.isEmpty && !reduceMotion) else { return }
+            guard link == nil, revealed < BodyMaps.groups.count || (!pulse.isEmpty && !reduceMotion) else { return }
             let l = CADisplayLink(target: self, selector: #selector(tick(_:)))
-            l.preferredFrameRateRange = CAFrameRateRange(minimum: 8, maximum: 15, preferred: 12)
+            l.preferredFrameRateRange = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 30)
             l.add(to: .main, forMode: .common)
             link = l
         }
 
         @objc private func tick(_ l: CADisplayLink) {
-            if revealed < Self.order.count {
-                revealed = min(Self.order.count, Int((CACurrentMediaTime() - revealStart) / 0.11))
+            if revealed < BodyMaps.groups.count {
+                revealed = min(BodyMaps.groups.count, Int((CACurrentMediaTime() - revealStart) / 0.11))
             }
             let pulsing = !pulse.isEmpty && !reduceMotion
             paint(phase: pulsing ? (sin(CACurrentMediaTime() * 2 * .pi / 1.8) + 1) / 2 : 0)
-            if revealed >= Self.order.count && !pulsing { l.invalidate(); link = nil }
+            if revealed >= BodyMaps.groups.count && !pulsing { l.invalidate(); link = nil }
         }
 
         private func startTilt() {
@@ -190,70 +139,23 @@ struct Body3DView: UIViewRepresentable {
         }
 
         private func paint(phase: Double) {
-            func rgb(_ c: UIColor) -> (Double, Double, Double) {
-                var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-                c.getRed(&r, green: &g, blue: &b, alpha: &a)
-                return (Double(r), Double(g), Double(b))
-            }
-            func mix(_ a: (Double, Double, Double), _ b: (Double, Double, Double), _ t: Double) -> (Double, Double, Double) {
-                (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t, a.2 + (b.2 - a.2) * t)
-            }
-            func px(_ c: (Double, Double, Double)) -> (UInt8, UInt8, UInt8) {
-                (UInt8(max(0, min(255, c.0 * 255))), UInt8(max(0, min(255, c.1 * 255))), UInt8(max(0, min(255, c.2 * 255))))
-            }
-            let grey = dark ? (0.42, 0.42, 0.42) : (0.54, 0.56, 0.60)
-            let skin = dark ? (0.30, 0.30, 0.30) : (0.38, 0.40, 0.43)
-            let full = rgb(accent)
-            let pale = mix(grey, full, 0.45)
-            let shown = Set(Self.order.prefix(revealed))
-            var table = [(UInt8, UInt8, UInt8)](repeating: px(skin), count: Self.names.count)
-            for (i, n) in Self.names.enumerated() where i >= 3 {
-                let h = shown.contains(n) ? (heat[n] ?? 0) : 0
-                if h > 0 {
-                    // Heat build-up: pale for a set or two, full colour at the weekly target.
-                    table[i] = px(mix(pale, full, min(1, max(0, (h - 0.1) / 0.9))))
-                } else if pulse.contains(n) {
-                    table[i] = px(mix(grey, pale, phase * 0.7))
-                } else { table[i] = px(grey) }
-            }
-            let line: (UInt8, UInt8, UInt8) = (32, 34, 38)
-            for b in bodies {
-                let count = b.size * b.size
-                var out = [UInt8](repeating: 255, count: count * 4)
-                out.withUnsafeMutableBufferPointer { o in
-                    b.regions.withUnsafeBufferPointer { r in
-                        b.lines.withUnsafeBufferPointer { l in
-                            for i in 0..<count {
-                                let c = l[i] == 1 ? line : table[Int(r[i])]
-                                o[i * 4] = c.0; o[i * 4 + 1] = c.1; o[i * 4 + 2] = c.2
-                            }
-                        }
-                    }
-                }
-                guard let provider = CGDataProvider(data: Data(out) as CFData),
-                      let img = CGImage(width: b.size, height: b.size, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: b.size * 4,
-                                        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
-                                        provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { continue }
-                b.material.diffuse.contents = img
-                b.material.diffuse.mipFilter = .linear
+            let shown = revealed >= BodyMaps.groups.count ? nil : Set(BodyScene.order.prefix(revealed))
+            for (i, s) in slots.enumerated() where i < body.materials.count {
+                let p = BodyMaps.palette(heat: s.heat ?? heat, fixed: fixed, accent: accent, shown: shown, pulse: pulse, phase: phase, highlight: highlight)
+                body.materials[i].diffuse.contents = BodyScene.image(p)
             }
         }
 
-        /// Tap a muscle: find the group under the finger from the texture.
+        /// Tap a muscle: the group of the triangle under the finger.
         @objc func tap(_ g: UITapGestureRecognizer) {
             guard let v = view else { return }
             let hit = v.hitTest(g.location(in: v), options: [.searchMode: SCNHitTestSearchMode.closest.rawValue, .categoryBitMask: 1]).first
-            guard let hit, let b = bodies.first(where: { $0.material === hit.node.geometry?.firstMaterial }) else { onTap(nil); return }
-            let t = hit.textureCoordinates(withMappingChannel: 0)
-            let x = min(b.size - 1, max(0, Int(t.x * CGFloat(b.size)))), y = min(b.size - 1, max(0, Int(t.y * CGFloat(b.size))))
-            let n = Self.names[Int(b.regions[y * b.size + x])]
-            onTap(Self.names.firstIndex(of: n).map { $0 >= 3 } == true ? n : nil)
+            onTap(hit.flatMap { body.group(node: $0.node, face: $0.faceIndex) })
         }
 
         func turn(toBack: Bool) {
             let full = Float.pi * 2
-            let base = (angle / full).rounded() * full
-            target = toBack ? (((angle - .pi) / full).rounded() * full + .pi) : base
+            target = toBack ? (((angle - .pi) / full).rounded() * full + .pi) : (angle / full).rounded() * full
             velocity = 0
         }
 
@@ -272,7 +174,7 @@ struct Body3DView: UIViewRepresentable {
 
         /// Only horizontal drags turn the bodies; vertical ones scroll the page.
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
-            guard let p = g as? UIPanGestureRecognizer, let v = view else { return false }
+            guard let p = g as? UIPanGestureRecognizer, let v = view else { return true }
             let vel = p.velocity(in: v)
             return abs(vel.x) > abs(vel.y)
         }
@@ -286,7 +188,153 @@ struct Body3DView: UIViewRepresentable {
                     angle += velocity; velocity *= 0.94
                 }
             }
-            pivot.eulerAngles.y = angle + tilt
+            body.turn(angle + tilt)
+        }
+    }
+}
+
+/// The bodies' scene: shared by the live view and still pictures (share image).
+final class BodyScene {
+    let scene = SCNScene()
+    let camera = SCNNode()
+    private(set) var materials: [SCNMaterial] = []
+    private var nodes: [(node: SCNNode, model: Model, back: Bool)] = []
+    private var fitted = CGSize.zero, count = 0
+    /// The order the groups fill in.
+    static let order = ["chest", "shoulders", "arms", "core", "legs", "calves", "armsback", "upperback", "back", "glutes", "legsback"]
+
+    init() {
+        camera.camera = SCNCamera(); camera.camera?.fieldOfView = 22; camera.camera?.zNear = 0.1; camera.camera?.zFar = 50
+        scene.rootNode.addChildNode(camera)
+        let amb = SCNNode(); amb.light = SCNLight(); amb.light?.type = .ambient; amb.light?.intensity = 520
+        let key = SCNNode(); key.light = SCNLight(); key.light?.type = .directional; key.light?.intensity = 700
+        key.eulerAngles = SCNVector3(-0.55, 0.45, 0)
+        let fill = SCNNode(); fill.light = SCNLight(); fill.light?.type = .directional; fill.light?.intensity = 260
+        fill.eulerAngles = SCNVector3(-0.3, -0.7, 0)
+        let back = SCNNode(); back.light = SCNLight(); back.light?.type = .directional; back.light?.intensity = 380
+        back.light?.color = UIColor(red: 0.8, green: 0.86, blue: 1, alpha: 1)
+        back.eulerAngles = SCNVector3(-0.4, .pi - 0.5, 0)
+        [amb, key, fill, back].forEach(scene.rootNode.addChildNode)
+    }
+
+    func build(_ slots: [BodySlot]) {
+        nodes.forEach { $0.node.removeFromParentNode() }
+        nodes = []; materials = []
+        let gap: Float = 0.95
+        for (i, s) in slots.enumerated() {
+            guard let m = Model.load(female: s.female) else { continue }
+            let geo = m.geometry.copy() as! SCNGeometry
+            let mat = SCNMaterial()
+            mat.lightingModel = .lambert
+            mat.diffuse.magnificationFilter = .nearest; mat.diffuse.minificationFilter = .nearest; mat.diffuse.mipFilter = .none
+            mat.diffuse.wrapS = .clamp; mat.diffuse.wrapT = .clamp
+            geo.materials = [mat]
+            let n = SCNNode(geometry: geo)
+            n.categoryBitMask = 1
+            let x = (Float(i) - Float(slots.count - 1) / 2) * gap
+            n.position = SCNVector3(x, 0, 0)
+            scene.rootNode.addChildNode(n)
+            nodes.append((n, m, s.back)); materials.append(mat)
+        }
+        count = slots.count; fitted = .zero
+        turn(0)
+    }
+
+    /// Each body turns on its own spot (back views start half a turn round).
+    func turn(_ a: Float) { for n in nodes { n.node.eulerAngles.y = a + (n.back ? .pi : 0) } }
+
+    /// Frame all bodies for the view's shape.
+    func fit(_ size: CGSize) {
+        guard size != fitted, size.width > 0, size.height > 0 else { return }
+        fitted = size
+        let aspect = Float(size.width / size.height)
+        let t = tanf(11 * .pi / 180)
+        let width = Float(max(1, count)) * 0.95, height: Float = 1.9
+        let d = max(height / 2 / t, width / 2 / (t * aspect))
+        camera.position = SCNVector3(0, 0.9, d)
+        camera.look(at: SCNVector3(0, 0.88, 0))
+    }
+
+    func group(node: SCNNode, face: Int) -> String? {
+        guard let m = nodes.first(where: { $0.node === node })?.model, face >= 0, face * 3 + 2 < m.index.count else { return nil }
+        let r = Int(m.region[Int(m.index[face * 3])])
+        guard r >= 3, r < BodyMaps.slots.count else { return nil }
+        return BodyMaps.slots[r]
+    }
+
+    /// A still picture (share image): transparent background.
+    static func picture(slots: [BodySlot], heat: [String: Double], fixed: [String: UIColor] = [:], accent: UIColor, size: CGSize, angle: Float = 0.3) -> UIImage? {
+        let s = BodyScene()
+        s.build(slots); s.turn(angle); s.fit(size)
+        for (i, sl) in slots.enumerated() where i < s.materials.count {
+            s.materials[i].diffuse.contents = image(BodyMaps.palette(heat: sl.heat ?? heat, fixed: fixed.mapValues(rgb), accent: rgb(accent)))
+        }
+        let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+        r.scene = s.scene; r.pointOfView = s.camera
+        s.scene.background.contents = UIColor.clear
+        return r.snapshot(atTime: 0, with: size, antialiasingMode: .multisampling4X)
+    }
+
+    static func rgb(_ c: UIColor) -> BodyMaps.RGB {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        c.getRed(&r, green: &g, blue: &b, alpha: &a)
+        return BodyMaps.RGB(Double(r), Double(g), Double(b))
+    }
+
+    /// The 16 × 2 palette as a picture (row 0 = fill, row 1 = outline).
+    static func image(_ p: [[BodyMaps.RGB]]) -> CGImage? {
+        var px = [UInt8](repeating: 255, count: 16 * 2 * 4)
+        for (row, colours) in p.prefix(2).enumerated() {
+            for (i, c) in colours.prefix(16).enumerated() {
+                let o = (row * 16 + i) * 4
+                px[o] = UInt8(max(0, min(255, (c.r * 255).rounded())))
+                px[o + 1] = UInt8(max(0, min(255, (c.g * 255).rounded())))
+                px[o + 2] = UInt8(max(0, min(255, (c.b * 255).rounded())))
+            }
+        }
+        guard let provider = CGDataProvider(data: Data(px) as CFData) else { return nil }
+        return CGImage(width: 16, height: 2, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 64, space: CGColorSpaceCreateDeviceRGB(),
+                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue), provider: provider, decode: nil,
+                       shouldInterpolate: false, intent: .defaultIntent)
+    }
+
+    /// A body file (ICB2): vertex count, index count, positions, normals, palette coordinates (u = group slot,
+    /// v = fill or outline), 16-bit indices. Loaded once and shared.
+    final class Model {
+        let geometry: SCNGeometry
+        let region: [UInt8]
+        let index: [UInt16]
+        private init(geometry: SCNGeometry, region: [UInt8], index: [UInt16]) { self.geometry = geometry; self.region = region; self.index = index }
+        private static var cache: [Bool: Model] = [:]
+
+        static func load(female: Bool) -> Model? {
+            if let m = cache[female] { return m }
+            let name = female ? "female" : "male"
+            guard let url = Bundle.main.url(forResource: name, withExtension: "bin", subdirectory: "Body3D") ?? Bundle.main.url(forResource: name, withExtension: "bin"),
+                  let data = try? Data(contentsOf: url), data.count > 12, data.prefix(4) == Data("ICB2".utf8) else { return nil }
+            let n = Int(data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 4, as: UInt32.self) })
+            let m = Int(data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 8, as: UInt32.self) })
+            let need = 12 + n * 32 + m * 2
+            guard n > 0, n <= 65_536, m > 0, m % 3 == 0, data.count >= need else { return nil }
+            let posD = data.subdata(in: 12..<(12 + n * 12))
+            let nrmD = data.subdata(in: (12 + n * 12)..<(12 + n * 24))
+            let uvD = data.subdata(in: (12 + n * 24)..<(12 + n * 32))
+            let idxD = data.subdata(in: (12 + n * 32)..<need)
+            func src(_ d: Data, _ sem: SCNGeometrySource.Semantic, _ comps: Int) -> SCNGeometrySource {
+                SCNGeometrySource(data: d, semantic: sem, vectorCount: n, usesFloatComponents: true, componentsPerVector: comps,
+                                  bytesPerComponent: 4, dataOffset: 0, dataStride: comps * 4)
+            }
+            let element = SCNGeometryElement(data: idxD, primitiveType: .triangles, primitiveCount: m / 3, bytesPerIndex: 2)
+            let geo = SCNGeometry(sources: [src(posD, .vertex, 3), src(nrmD, .normal, 3), src(uvD, .texcoord, 2)], elements: [element])
+            var region = [UInt8](repeating: 1, count: n)
+            uvD.withUnsafeBytes { p in
+                let f = p.bindMemory(to: Float.self)
+                for i in 0..<n { region[i] = UInt8(max(0, min(15, Int(f[i * 2] * 16)))) }
+            }
+            let index: [UInt16] = idxD.withUnsafeBytes { Array($0.bindMemory(to: UInt16.self)) }
+            let model = Model(geometry: geo, region: region, index: index)
+            cache[female] = model
+            return model
         }
     }
 }

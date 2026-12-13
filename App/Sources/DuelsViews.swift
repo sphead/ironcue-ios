@@ -127,7 +127,7 @@ struct CompareSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 10) {
+            ScrollView { VStack(spacing: 10) {
                 if failed {
                     Text(tr("You can't compare with this person. They choose who can, in their profile.")).foregroundStyle(Brand.muted)
                 } else if let d = data {
@@ -135,6 +135,7 @@ struct CompareSheet: View {
                     if you.values.reduce(0, +) + them.values.reduce(0, +) == 0 {
                         Text(tr("No sets logged by either of you this week yet.")).foregroundStyle(Brand.muted)
                     } else {
+                        CrewBodies(compare: d)
                         let s = Radar.scaled([you, them])
                         RadarChart(series: [RadarSeries(values: s[1], color: pink, filled: false), RadarSeries(values: s[0], color: Brand.blue)], size: 240,
                                    description: Radar.axes.map { "\($0.label): \(you[$0] ?? 0) / \(them[$0] ?? 0)" }.joined(separator: ", "))
@@ -144,9 +145,8 @@ struct CompareSheet: View {
                 } else {
                     ProgressView()
                 }
-                Spacer()
             }
-            .padding()
+            .padding() }
             .navigationTitle(data.map { tr("You vs {0}", $0.displayName) } ?? tr("Compare"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Done")) { dismiss() } } }
@@ -157,7 +157,7 @@ struct CompareSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
     }
 
     private func groups(_ m: [String: Int]) -> [MuscleGroup: Int] {
