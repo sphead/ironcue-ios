@@ -3,20 +3,20 @@ import RepWiseCore
 
 /// Progress in three tabs: This week (two numbers and the muscles you trained), Lifts (each lift with its trend,
 /// then records and badges), and History (by month, with exercise pictures).
-enum ProgressTab: Hashable { case week, lifts, history }
+enum ProgressPane: Hashable { case week, lifts, history }
 
 struct ProgressTabsView: View {
     @Environment(AppModel.self) private var model
     let open: (ProgressRoute) -> Void
-    @Binding var tab: ProgressTab
+    @Binding var tab: ProgressPane
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 Picker(tr("Show"), selection: $tab) {
-                    Text(tr("This week")).tag(ProgressTab.week)
-                    Text(tr("Lifts")).tag(ProgressTab.lifts)
-                    Text(tr("History")).tag(ProgressTab.history)
+                    Text(tr("This week")).tag(ProgressPane.week)
+                    Text(tr("Lifts")).tag(ProgressPane.lifts)
+                    Text(tr("History")).tag(ProgressPane.history)
                 }
                 .pickerStyle(.segmented)
                 switch tab {

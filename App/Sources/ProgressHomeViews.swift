@@ -12,7 +12,7 @@ enum ProgressRoute: Hashable {
 struct ProgressHub: View {
     @Binding var showHistory: Bool
     @State private var path: [ProgressRoute] = []
-    @State private var tab: ProgressTab = .week
+    @State private var tab: ProgressPane = .week
     @Environment(AppModel.self) private var model
 
     var body: some View {
