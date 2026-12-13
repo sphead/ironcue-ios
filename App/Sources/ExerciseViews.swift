@@ -389,7 +389,20 @@ struct ExercisePage: View {
         let recs = st.repRecords.filter { $0.weightKg > 0 }
         let preferred = [1, 5, 8, 12].compactMap { r in recs.first { $0.reps == r } }
         let shown = Array((preferred.count >= 3 ? preferred : recs).prefix(4))
-        if !shown.isEmpty {
+        if !shown.isEmpty && !model.pro {
+            // Rep maxes are part of Pro: show that they exist, not the numbers.
+            HStack(spacing: 8) {
+                Image(systemName: "lock.fill").foregroundStyle(Brand.muted)
+                Text(tr("Your best for each number of reps")).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                Spacer()
+                Text(tr("Pro")).font(Typo.caps).foregroundStyle(Brand.blue)
+            }
+            .padding(12)
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line))
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(tr("Your best for each number of reps") + ", " + tr("Part of Pro"))
+        } else if !shown.isEmpty {
             Text(tr("Your best for each number of reps")).font(Typo.bodyBold).foregroundStyle(Brand.ink)
             HStack(spacing: 8) {
                 ForEach(shown, id: \.reps) { r in
