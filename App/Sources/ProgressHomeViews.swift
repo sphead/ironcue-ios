@@ -5,18 +5,22 @@ import RepWiseCore
 enum ProgressRoute: Hashable {
     case strength, muscles, records, goals, badges, history, body
     case workout(Int64)
+    case lift(Int64)
 }
 
-private func pct(_ now: Double, _ before: Double) -> Int? { before > 0 ? Int(((now - before) / before * 100).rounded()) : nil }
-
-/// Progress tab: a home with this week, four tiles, more, and your last workouts. Each tile opens its own screen.
+/// Progress tab: This week, Lifts and History (ProgressTabs.swift). Each row opens its own screen.
 struct ProgressHub: View {
     @Binding var showHistory: Bool
     @State private var path: [ProgressRoute] = []
+    @State private var tab: ProgressTab = .week
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         NavigationStack(path: $path) {
-            ProgressHomeView(open: { path.append($0) })
+            ProgressTabsView(open: { path.append($0) }, tab: $tab)
+                .navigationTitle(tr("Progress"))
+                .navigationBarTitleDisplayMode(.large)
+                .toolbar { ToolbarItem(placement: .primaryAction) { AccountButton() } }
                 .navigationDestination(for: ProgressRoute.self) { r in
                     switch r {
                     case .strength: StatsView(only: .strength).navigationTitle(tr("Strength")).navigationBarTitleDisplayMode(.inline)
@@ -27,229 +31,14 @@ struct ProgressHub: View {
                     case .history: HistoryView().navigationTitle(tr("History")).navigationBarTitleDisplayMode(.inline)
                     case .body: BodyView()
                     case .workout(let id): WorkoutDetailView(workoutId: id)
+                    case .lift(let id):
+                        if let e = model.exercises.first(where: { $0.id == id }) { ExercisePage(exercise: e).toolbar(.hidden, for: .navigationBar) }
                     }
                 }
         }
         .onChange(of: showHistory, initial: true) { _, on in
-            if on { path = [.history]; showHistory = false }
+            if on { tab = .history; path = []; showHistory = false }
         }
-    }
-}
-
-struct ProgressHomeView: View {
-    @Environment(AppModel.self) private var model
-    let open: (ProgressRoute) -> Void
-
-    var body: some View {
-        let s = model.stats
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                numbersCard
-                rows(s)
-                HStack {
-                    Text(tr("RECENT WORKOUTS")).font(Typo.caps).foregroundStyle(Brand.muted)
-                    Spacer()
-                    Button(tr("All history")) { open(.history) }.font(Typo.label).frame(minHeight: 44)
-                }
-                .padding(.top, 4)
-                if model.history.isEmpty {
-                    Text(tr("Finished workouts will show up here.")).font(Typo.small).foregroundStyle(Brand.muted)
-                }
-                ForEach(model.history.prefix(3)) { h in
-                    Button { open(.workout(h.workout.id)) } label: { HistoryRowView(item: h) }
-                        .buttonStyle(.plain)
-                    Divider().overlay(Brand.divider)
-                }
-            }
-            .padding(16)
-        }
-        .background(Brand.page)
-        .navigationTitle(tr("Progress"))
-        .navigationBarTitleDisplayMode(.large)
-        .toolbar { ToolbarItem(placement: .primaryAction) { AccountButton() } }
-    }
-
-    /// Three numbers first (workouts, weight lifted, new records this week) and 8 weeks of workouts.
-    private var numbersCard: some View {
-        var cal = Calendar(identifier: .iso8601); cal.timeZone = .current
-        let monday = Int64((cal.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()).timeIntervalSince1970 * 1000)
-        let week: Int64 = 7 * 86_400_000
-        let thisWeek = model.history.filter { $0.workout.startedAt >= monday }
-        let lifted = thisWeek.reduce(0) { $0 + $1.volumeKg }
-        let newRecords = model.recordHistory.filter { $0.at >= monday && $0.record.kind != .heaviest }.count
-        let perWeek: [Int] = (0...7).reversed().map { w in
-            let from = monday - Int64(w) * week
-            return model.history.filter { $0.workout.startedAt >= from && $0.workout.startedAt < from + week }.count
-        }
-        let top = max(perWeek.max() ?? 0, model.weekGoal?.target ?? 1, 1)
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text(tr("This week")).font(Typo.headline).foregroundStyle(Brand.ink)
-                Spacer()
-                if let g = model.weekGoal {
-                    Text(tr("{0} of {1}", g.workouts, g.target) + (model.streak.flatMap { $0.weeks > 0 ? " · " + tr("{0} wk streak", $0.weeks) : nil } ?? ""))
-                        .font(Typo.label).foregroundStyle(g.done ? Brand.up : Brand.muted)
-                }
-            }
-            HStack(alignment: .top) {
-                bigNumber("\(thisWeek.count)", tr("workouts"))
-                bigNumber(Units.short(lifted), tr("{0} lifted", Units.label))
-                bigNumber("\(newRecords)", tr("new records"))
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                Text(tr("WORKOUTS PER WEEK · 8 WEEKS")).font(Typo.caps).foregroundStyle(Brand.muted)
-                HStack(alignment: .bottom, spacing: 8) {
-                    ForEach(Array(perWeek.enumerated()), id: \.offset) { i, n in
-                        RoundedRectangle(cornerRadius: 5).fill(i == perWeek.count - 1 ? Brand.blue : Brand.blueBorder)
-                            .frame(maxWidth: .infinity).frame(height: 64 * max(0.06, Double(n) / Double(top)))
-                    }
-                }
-                .frame(height: 64, alignment: .bottom)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(tr("Workouts per week, last 8 weeks: {0}", perWeek.map(String.init).joined(separator: ", ")))
-            }
-        }
-        .padding(16)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
-    }
-
-    private func bigNumber(_ v: String, _ label: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(v).font(Typo.number(30)).foregroundStyle(Brand.ink).lineLimit(1).minimumScaleFactor(0.6)
-            Text(label).font(Typo.label).foregroundStyle(Brand.muted).lineLimit(1)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-    }
-
-    @ViewBuilder private func rows(_ s: StatsState) -> some View {
-        let target = max(s.weeklyTarget, 1)
-        let behind = s.weeklySets.filter { Double($0.1) < Double(target) * 0.5 }.min { $0.1 < $1.1 }?.0
-        let recs = model.recordHistory.filter { $0.record.kind != .heaviest }
-        navLine(tr("Records wall"), model.recordHistory.first.map { tr("{0} records · newest {1}", recs.count, $0.record.name) } ?? tr("Your records show up here.")) { open(.records) }
-        navLine(tr("Muscle balance"), s.weeklySets.allSatisfy { $0.1 == 0 } ? tr("No sets this week yet") : (behind.map { tr("{0} is behind this week", $0.label) } ?? tr("On target"))) { open(.muscles) }
-        navLine(tr("Strength"), s.tracked.first.map { tr("Estimated max for {0} and more", $0.name) } ?? tr("Log a weighted exercise to see your strength trend.")) { open(.strength) }
-        navLine(tr("History"), tr("{0} workouts", model.history.count)) { open(.history) }
-        navLine(tr("Body"), BodyLog.latest(model.bodyLog, .weight).map { BodyLog.format(.weight, $0.value) } ?? tr("Weight and measurements · only you see it")) { open(.body) }
-        navLine(tr("Goals and monthly recap"), model.pro ? tr("Your strength goals and your month in numbers") : tr("Part of Pro"), locked: !model.pro) { open(.goals) }
-        navLine(tr("Best lifts and badges"), model.xpLevel.total > 0 ? tr("Level {0}", model.xpLevel.level) : nil) { open(.badges) }
-    }
-
-    private var weekCard: some View {
-        let g = model.weekGoal
-        let left = g.map { max(0, $0.target - $0.workouts) }
-        let line = [
-            g == nil ? nil : (left == 0 ? tr("Weekly goal reached. Anything extra is a bonus.")
-                              : left == 1 ? tr("One more workout to hit your goal.") : tr("{0} more workouts to hit your goal.", left!)),
-            model.streak.flatMap { $0.weeks > 0 ? tr("{0} wk streak", $0.weeks) : nil },
-        ].compactMap { $0 }.joined(separator: " · ")
-        return HStack(spacing: 14) {
-            GoalRing(progress: g?.progress ?? 0, size: 64, thickness: 7, track: Brand.line, color: Brand.up) {
-                Text(g.map { "\($0.workouts)/\($0.target)" } ?? "–").font(Typo.number(18)).foregroundStyle(Brand.ink)
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(tr("This week")).font(Typo.headline).foregroundStyle(Brand.ink)
-                if !line.isEmpty { Text(line).font(Typo.small).foregroundStyle(Brand.muted) }
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(14)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
-        .accessibilityElement(children: .combine)
-    }
-
-    private func tile<C: View>(_ title: String, _ route: ProgressRoute, @ViewBuilder _ content: () -> C) -> some View {
-        Button { open(route) } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(title.uppercased()).font(Typo.caps).foregroundStyle(Brand.muted)
-                Spacer(minLength: 0)
-                content()
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, minHeight: 132, maxHeight: 132, alignment: .leading)
-            .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func strengthTile(_ s: StatsState) -> some View {
-        let first = s.tracked.first
-        let series = Array((first.flatMap { s.e1rmSeries[$0.id] } ?? []).suffix(12))
-        return tile(tr("Strength"), .strength) {
-            if series.count >= 2, let first {
-                Sparkline(values: series.map(\.value)).stroke(Brand.blue, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
-                    .frame(height: 34)
-                let ch = pct(series.last!.value, series.first!.value)
-                Text(first.name + (ch.map { " · " + ($0 >= 0 ? "+\($0)%" : "\($0)%") } ?? ""))
-                    .font(Typo.label).foregroundStyle((ch ?? 0) >= 0 ? Brand.up : Brand.muted).lineLimit(1)
-            } else {
-                Text(tr("Log a weighted exercise to see your strength trend.")).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(3)
-            }
-        }
-    }
-
-    private func musclesTile(_ s: StatsState) -> some View {
-        let target = max(s.weeklyTarget, 1)
-        let behind = s.weeklySets.filter { Double($0.1) < Double(target) * 0.5 }.min { $0.1 < $1.1 }?.0
-        return tile(tr("Muscle balance"), .muscles) {
-            HStack(alignment: .bottom, spacing: 5) {
-                ForEach(Array(s.weeklySets.prefix(6).enumerated()), id: \.offset) { _, pair in
-                    let f = min(1, max(0.08, Double(pair.1) / Double(target)))
-                    RoundedRectangle(cornerRadius: 3).fill(Double(pair.1) < Double(target) * 0.5 ? Brand.behind : Brand.blue)
-                        .frame(width: 12, height: 36 * f)
-                }
-            }
-            .frame(height: 36, alignment: .bottom)
-            Text(s.weeklySets.allSatisfy { $0.1 == 0 } ? tr("No sets this week yet") : (behind.map { tr("{0} is behind", $0.label) } ?? tr("On target")))
-                .font(Typo.label).foregroundStyle(behind != nil ? Brand.behind : Brand.up).lineLimit(1)
-        }
-    }
-
-    private var recordsTile: some View {
-        let monthStart = Int64((Calendar.current.dateInterval(of: .month, for: Date())?.start ?? Date()).timeIntervalSince1970 * 1000)
-        let n = model.recordHistory.filter { $0.at >= monthStart && $0.record.kind != .heaviest }.count
-        return tile(tr("Records"), .records) {
-            Text("\(n)").font(Typo.number(32)).foregroundStyle(Brand.ink)
-            Text(model.recordHistory.first.map { tr("Latest: {0}", $0.record.name) } ?? tr("Your records show up here."))
-                .font(Typo.label).foregroundStyle(Brand.muted).lineLimit(1)
-        }
-    }
-
-    private var bodyTile: some View {
-        let log = model.bodyLog
-        let latest = BodyLog.latest(log, .weight)
-        return tile(tr("Body"), .body) {
-            if let latest {
-                Text(BodyLog.format(.weight, latest.value)).font(Typo.number(26)).foregroundStyle(Brand.ink).lineLimit(1).minimumScaleFactor(0.6)
-                let ch = BodyLog.change(log, .weight, days: 30, now: Int64(Date().timeIntervalSince1970 * 1000))
-                Text(ch.map { tr("{0} in 30 days", ($0 > 0 ? "+" : ($0 < 0 ? "−" : "±")) + BodyLog.format(.weight, abs($0))) } ?? tr("Log again to see the trend."))
-                    .font(Typo.label).foregroundStyle(Brand.muted).lineLimit(1)
-            } else {
-                Text(tr("Log your weight")).font(Typo.headline).foregroundStyle(Brand.ink)
-                Text(tr("Only you see it.")).font(Typo.label).foregroundStyle(Brand.muted)
-            }
-        }
-    }
-
-    private func navLine(_ title: String, _ sub: String?, locked: Bool = false, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(Typo.bodyBold).foregroundStyle(Brand.ink)
-                    if let sub { Text(sub).font(Typo.small).foregroundStyle(Brand.muted) }
-                }
-                Spacer()
-                if locked { Image(systemName: "lock.fill").foregroundStyle(Brand.muted).accessibilityLabel(tr("Pro")) }
-                Image(systemName: "chevron.right").foregroundStyle(Brand.muted)
-            }
-            .padding(.horizontal, 14).frame(minHeight: 56)
-            .background(Brand.card, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line))
-        }
-        .buttonStyle(.plain)
     }
 }
 

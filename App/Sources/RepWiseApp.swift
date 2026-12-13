@@ -334,7 +334,7 @@ struct MainTabs: View {
         .sheet(isPresented: Binding(get: { friends.showRequests && model.celebration == nil }, set: { friends.showRequests = $0 })) {
             RequestsView()
         }
-        .environment(\.openAccount, { showAccount = true })
+        .environment(\.openAccount, { tab = .you })
     }
 
     @ViewBuilder private var resumeBar: some View {

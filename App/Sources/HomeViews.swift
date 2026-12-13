@@ -183,88 +183,115 @@ struct TrainView: View {
     let goToWorkout: () -> Void
     @State private var programs = false
     @State private var routines = false
+    @State private var browse = false
+    @State private var picked: ExerciseInfo?
+    @State private var page: ExerciseInfo?
+    @State private var recent: HistoryItem?
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(tr("Train")).font(Typo.jakarta(28, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink).padding(.top, 14)
-                    if model.active != nil {
-                        PrimaryButton(title: tr("Resume workout"), action: goToWorkout)
-                    }
-                    todayRow
-                    row("plus", tr("Start empty"), tr("Add exercises as you go"), enabled: model.active == nil) {
-                        model.startEmptyWorkout(); goToWorkout()
-                    }
-                    row("list.bullet", tr("Pick a routine"), model.routines.isEmpty ? tr("Make your own list of exercises") : tr("{0} saved routines", model.routines.count)) { routines = true }
-                    if !model.routines.isEmpty {
-                        HStack {
-                            Text(tr("MY ROUTINES")).font(Typo.caps).foregroundStyle(Brand.muted)
-                            Spacer()
-                            Button(tr("See all")) { routines = true }.font(Typo.label)
-                        }
-                        ForEach(model.routines.prefix(3)) { r in routineRow(r) }
-                    }
-                    HStack {
-                        Text(tr("PROGRAMS")).font(Typo.caps).foregroundStyle(Brand.muted)
-                        Spacer()
-                        Button(tr("Browse")) { programs = true }.font(Typo.label)
-                    }
+                    todayTile
                     let pv = model.programView
-                    row("slider.horizontal.3", pv?.program.name ?? tr("No program yet"), {
-                        guard let pv else { return tr("Pick one, or let the coach choose each day") }
-                        if pv.locked { return tr("Part of Pro") }
-                        if let w = pv.progress.weeks { return tr("Active · week {0} of {1}", pv.progress.week, w) }
-                        return tr("Active")
-                    }()) { programs = true }
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                        tile("list.bullet.rectangle", tr("My routines"),
+                             model.routines.isEmpty ? tr("Make your own") : model.routines.count == 1 ? tr("1 saved") : tr("{0} saved", model.routines.count)) { routines = true }
+                        tile("book", tr("Programs"), pv.map { $0.locked ? tr("Part of Pro") : $0.program.name } ?? tr("{0} to choose from", ProgramCatalog.all.count)) { programs = true }
+                        tile("plus", tr("Empty workout"), tr("Add as you go"), enabled: model.active == nil) { model.startEmptyWorkout(); goToWorkout() }
+                        tile("magnifyingglass", tr("Exercises"), tr("Pictures and how-to")) { browse = true }
+                    }
+                    if !model.history.isEmpty {
+                        Text(tr("RECENT")).font(Typo.caps).foregroundStyle(Brand.muted).padding(.top, 6)
+                        ForEach(model.history.prefix(2)) { h in recentRow(h) }
+                    }
                 }
                 .padding(.horizontal, 16).padding(.bottom, 24)
             }
             .background(Brand.page)
             .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(item: $recent) { h in WorkoutDetailView(workoutId: h.workout.id) }
             .sheet(isPresented: $programs) { ProgramsTab(onStarted: { programs = false }, startOnRoutines: false, showsDone: true) }
             .sheet(isPresented: $routines) { ProgramsTab(onStarted: { routines = false; goToWorkout() }, startOnRoutines: true, showsDone: true) }
+            // Exercises: browse the library; picking one opens its page (pictures, how-to, your progress).
+            .sheet(isPresented: $browse, onDismiss: { if let p = picked { picked = nil; page = p } }) {
+                ExercisePicker(exercises: model.exercises, onPick: { picked = $0 }, equipment: model.profile?.equipment, title: tr("Exercises"))
+            }
+            .sheet(item: $page) { ExercisePage(exercise: $0) }
         }
     }
 
-    private var todayRow: some View {
-        let pv = model.programView
+    /// The big tile: today's workout in the accent colour. Tap to start (or go back to the one running).
+    private var todayTile: some View {
         let p = model.plan
-        return HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(pv.flatMap { $0.locked ? nil : tr("FROM YOUR PROGRAM · {0}", $0.program.name.uppercased()) } ?? tr("PICKED BY THE COACH"))
-                    .font(Typo.caps).foregroundStyle(Brand.blueInk)
-                Text(tr("Start today's workout")).font(Typo.headline).foregroundStyle(Brand.ink)
-                Text([p?.title, pv.flatMap { v in v.locked ? nil : v.progress.weeks.map { tr("week {0} of {1}", v.progress.week, $0) } }].compactMap { $0 }.joined(separator: " · "))
-                    .font(Typo.small).foregroundStyle(Brand.blueInk)
+        let pv = model.programView
+        let running = model.active != nil
+        let rest = !(running) && (p?.items.isEmpty ?? true)
+        let title = running ? tr("Resume workout") : rest ? (p == nil ? tr("Updating today's plan…") : tr("Rest day")) : tr("Today: {0}", p?.title ?? "")
+        let sub: String = running ? tr("Your workout is still going") : [
+            pv.flatMap { $0.locked ? nil : $0.program.name } ?? tr("Picked by the coach"),
+            p.map { $0.items.count == 1 ? tr("1 exercise") : tr("{0} exercises", $0.items.count) },
+            p.map { tr("{0} min", $0.estimatedMinutes) },
+        ].compactMap { $0 }.joined(separator: " · ")
+        return Button {
+            if !running { model.startPlannedWorkout() }
+            goToWorkout()
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                Image(systemName: "play.fill").font(.title2).foregroundStyle(Brand.onBlue)
+                Spacer(minLength: 12)
+                Text(title).font(Typo.jakarta(22, .heavy, relativeTo: .title2)).foregroundStyle(Brand.onBlue).lineLimit(2)
+                if !rest || running { Text(sub).font(Typo.small).foregroundStyle(Brand.onBlue.opacity(0.85)).lineLimit(1) }
             }
-            Spacer()
-            Button(tr("Start")) { model.startPlannedWorkout(); goToWorkout() }
-                .buttonStyle(.borderedProminent)
-                .disabled(model.active != nil || (p?.items.isEmpty ?? true))
+            .padding(18)
+            .frame(maxWidth: .infinity, minHeight: 130, alignment: .leading)
+            .background(Brand.blue, in: RoundedRectangle(cornerRadius: 22))
+            .opacity(rest ? 0.55 : 1)
         }
-        .padding(16)
-        .background(Brand.blueSoft, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.blueBorder))
+        .buttonStyle(.plain)
+        .disabled(rest)
+        .accessibilityLabel(title + ". " + sub)
+        .accessibilityHint(running ? "" : tr("Starts the workout"))
     }
 
-    private func routineRow(_ r: Routine) -> some View {
-        let names = Dictionary(model.exercises.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
-        let list = r.items.compactMap { names[$0.exerciseId] }
-        return HStack(spacing: 12) {
-            Text(String(r.name.prefix(1)).uppercased()).font(Typo.headline).foregroundStyle(Brand.blueInk)
-                .frame(width: 36, height: 36).background(Brand.blueSoft, in: RoundedRectangle(cornerRadius: 10))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(r.name).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1)
-                Text(list.prefix(3).joined(separator: " · ") + (r.items.count > 3 ? " · " + tr("{0} more", r.items.count - 3) : ""))
-                    .font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
+    private func tile(_ icon: String, _ title: String, _ sub: String, enabled: Bool = true, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 4) {
+                Image(systemName: icon).font(.title3.weight(.semibold)).foregroundStyle(Brand.blue)
+                    .frame(width: 40, height: 40).background(Brand.blueSoft, in: RoundedRectangle(cornerRadius: 12))
+                Spacer(minLength: 10)
+                Text(title).font(Typo.bodyBold).foregroundStyle(enabled ? Brand.ink : Brand.muted).lineLimit(1)
+                Text(sub).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
             }
-            Spacer()
-            Button(tr("Start")) { model.startRoutine(r); goToWorkout() }.disabled(model.active != nil)
+            .padding(14)
+            .frame(maxWidth: .infinity, minHeight: 120, alignment: .leading)
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+        .buttonStyle(.plain).disabled(!enabled)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func recentRow(_ h: HistoryItem) -> some View {
+        let date = Date(timeIntervalSince1970: Double(h.workout.startedAt) / 1000)
+        return Button { recent = h } label: {
+            HStack(spacing: 12) {
+                ExerciseThumb(name: h.exercises.first ?? h.workout.title, size: 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(h.workout.title).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1)
+                    Text(date.formatted(Date.FormatStyle(locale: Locale(identifier: I18n.lang)).weekday(.abbreviated)) + " · " + tr("{0} min", h.durationMin))
+                        .font(Typo.small).foregroundStyle(Brand.muted)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Brand.muted)
+            }
+            .padding(12)
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -288,11 +315,6 @@ func settingsRow(_ icon: String, _ title: String, _ sub: String, enabled: Bool =
     .buttonStyle(.plain).disabled(!enabled)
 }
 
-private extension TrainView {
-    func row(_ icon: String, _ title: String, _ sub: String, enabled: Bool = true, _ action: @escaping () -> Void) -> some View {
-        settingsRow(icon, title, sub, enabled: enabled, action)
-    }
-}
 
 // MARK: - You
 

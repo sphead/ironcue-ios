@@ -200,7 +200,7 @@ struct ExercisePage: View {
     var body: some View {
         let st = model.exerciseStats(exercise.id)
         let weighted = !st.bodyweightOnly && !exercise.repsOnly && !exercise.timed
-        let m = metric ?? (weighted ? .heaviest : .reps)
+        let m = metric ?? (weighted ? .estMax : .reps)
         let tab = MuscleTab.of(exercise.muscle)
         ScrollViewReader { proxy in
             VStack(spacing: 0) {
@@ -326,18 +326,34 @@ struct ExercisePage: View {
                         AreaMark(x: .value(tr("Date"), Date(timeIntervalSince1970: Double(p.timestamp) / 1000)), y: .value("v", p.value))
                             .foregroundStyle(LinearGradient(colors: [Brand.blue.opacity(0.35), Brand.blue.opacity(0)], startPoint: .top, endPoint: .bottom))
                             .interpolationMethod(.monotone)
-                        LineMark(x: .value(tr("Date"), Date(timeIntervalSince1970: Double(p.timestamp) / 1000)), y: .value("v", p.value))
+                        LineMark(x: .value(tr("Date"), Date(timeIntervalSince1970: Double(p.timestamp) / 1000)), y: .value("v", p.value), series: .value("s", "main"))
                             .foregroundStyle(Brand.blue).lineStyle(StrokeStyle(lineWidth: 2.5)).interpolationMethod(.monotone)
                     }
                     if let l = pts.last {
                         PointMark(x: .value(tr("Date"), Date(timeIntervalSince1970: Double(l.timestamp) / 1000)), y: .value("v", l.value))
                             .foregroundStyle(Brand.blue).symbolSize(70)
                     }
+                    // Where you're heading: dashed, 8 weeks on at today's pace (Pro).
+                    if let ah = ahead(pts, m) {
+                        ForEach([ah.0, ah.1], id: \.timestamp) { p in
+                            LineMark(x: .value(tr("Date"), Date(timeIntervalSince1970: Double(p.timestamp) / 1000)), y: .value("v", p.value), series: .value("s", "ahead"))
+                                .foregroundStyle(Brand.blue).lineStyle(StrokeStyle(lineWidth: 2.5, dash: [5, 5]))
+                        }
+                    }
                 }
                 .chartYScale(domain: .automatic(includesZero: false))
                 .chartYAxis(.hidden)
                 .frame(height: 130)
                 .accessibilityLabel(tr("Progress chart, from {0} to {1}", fmt(first.value, m), fmt(last.value, m)))
+                if m == .estMax {
+                    if let b = ahead(pts, m)?.1 {
+                        Text(tr("Dashed: where you're heading if you keep this up · about {0} by {1}", Units.w(b.value),
+                                Date(timeIntervalSince1970: Double(b.timestamp) / 1000).formatted(Date.FormatStyle(locale: Locale(identifier: I18n.lang)).month(.wide))))
+                            .font(Typo.small).foregroundStyle(Brand.muted)
+                    } else if !model.pro, StatsCalculator.forecast(st.maxSeries) != nil {
+                        Text(tr("Pro shows where you're heading at this pace.")).font(Typo.small).foregroundStyle(Brand.muted)
+                    }
+                }
             } else {
                 Text(st.totalSets == 0 ? tr("You haven't done this exercise yet. Your progress shows here after a couple of workouts.")
                      : tr("Not enough workouts in this period."))
@@ -358,10 +374,43 @@ struct ExercisePage: View {
         }
     }
 
+    /// The dashed "where you're heading" segment: last point → 8 weeks on, at the trend's pace. Pro, estimated max,
+    /// and only when the trend is going up. A suggestion, never a promise.
+    private func ahead(_ pts: [E1rmPoint], _ m: ProgressMetric) -> (E1rmPoint, E1rmPoint)? {
+        guard m == .estMax, model.pro, let last = pts.last,
+              let f = StatsCalculator.forecast(model.exerciseStats(exercise.id).maxSeries), !f.flat, f.kgPerWeek > 0 else { return nil }
+        let weeks: Int64 = 8
+        return (last, E1rmPoint(last.timestamp + weeks * 7 * 86_400_000, last.value + f.kgPerWeek * Double(weeks)))
+    }
+
+    /// "Your best for each number of reps": up to 4 tiles, preferring 1, 5, 8 and 12 reps.
+    @ViewBuilder
+    private func repBests(_ st: ExerciseStats) -> some View {
+        let recs = st.repRecords.filter { $0.weightKg > 0 }
+        let preferred = [1, 5, 8, 12].compactMap { r in recs.first { $0.reps == r } }
+        let shown = Array((preferred.count >= 3 ? preferred : recs).prefix(4))
+        if !shown.isEmpty {
+            Text(tr("Your best for each number of reps")).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+            HStack(spacing: 8) {
+                ForEach(shown, id: \.reps) { r in
+                    VStack(spacing: 2) {
+                        Text(Units.num(r.weightKg)).font(Typo.number(22)).foregroundStyle(Brand.ink).lineLimit(1).minimumScaleFactor(0.6)
+                        Text(r.reps == 1 ? tr("1 rep") : tr("{0} reps", r.reps)).font(Typo.small).foregroundStyle(Brand.muted)
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 10)
+                    .background(Brand.card, in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line))
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+    }
+
     // MARK: records
     @ViewBuilder
     private func records(_ st: ExerciseStats, weighted: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
+            if weighted { repBests(st) }
             caps(perHand && weighted ? tr("Records · per dumbbell") : tr("Records"))
             if st.totalSets == 0 {
                 Text(tr("Your records show here once you've done it.")).font(Typo.body).foregroundStyle(Brand.muted)
