@@ -203,7 +203,8 @@ struct SplashView: View {
 
     private static let font = UIFont.systemFont(ofSize: 34, weight: .heavy)
     private static let logoSize: CGFloat = 32
-    /// How far the logo sits left of the word's centre ("Ir" is shorter than "ncue").
+    /// How far the logo sits left of the word's centre ("Ir" is shorter than "ncue"): the word is centred on screen,
+    /// then the logo slides right by this much to the centre, where the hole opens.
     private static var logoShift: CGFloat {
         let ir = ("Ir" as NSString).size(withAttributes: [.font: font]).width
         let ncue = ("ncue" as NSString).size(withAttributes: [.font: font]).width
@@ -230,10 +231,9 @@ struct SplashView: View {
                         .offset(x: lettersOut ? 14 : (lettersIn ? 0 : 28))
                 }
                 .foregroundStyle(.white)
-                .offset(x: -Self.logoShift)
             }
-            // The app shows through a hex hole that grows out of the logo.
-            .mask(HexHole(radius: open ? maxR : Self.logoSize / 2 * 1.15).fill(style: FillStyle(eoFill: true)))
+            // The app shows through a hex hole that grows out of the logo once it's in the centre (none before that).
+            .mask(HexHole(radius: open ? maxR : 0).fill(style: FillStyle(eoFill: true)))
             .opacity(fade ? 0 : 1)
         }
         .ignoresSafeArea()
@@ -267,6 +267,7 @@ struct HexHole: Shape {
     var animatableData: CGFloat { get { radius } set { radius = newValue } }
     func path(in rect: CGRect) -> Path {
         var p = Path(rect)
+        guard radius > 0.5 else { return p }
         let c = CGPoint(x: rect.midX, y: rect.midY)
         p.move(to: CGPoint(x: c.x, y: c.y - radius))
         for i in 1..<6 {
