@@ -40,4 +40,19 @@ final class ExerciseDetailTests: XCTestCase {
         XCTAssertEqual(next(40, 8, 5, finding: true), 47.5)
         XCTAssertNil(next(60, 9, 2))
     }
+
+    /// Coach said 50, you did 60: the next sets go from 60, not back to 55. Same checks as Android.
+    func testYouWentHeavierThanSuggested() {
+        func next(_ kg: Double, _ reps: Int, _ rir: Int?, planned: Double) -> Double? {
+            InSession.nextWeight(loggedKg: kg, loggedReps: reps, loggedRir: rir, targetReps: 8, targetRir: 2, plannedKg: planned, step: 2.5, finding: false)
+        }
+        let n = next(60, 8, 2, planned: 50)!
+        XCTAssertTrue(n >= 60 && n <= 66, "\(n)")
+        let e = next(60, 10, 4, planned: 50)!
+        XCTAssertTrue(e > 60 && e <= 66, "\(e)")
+        XCTAssertEqual(InSession.why(nextKg: e, loggedKg: 60, finding: false), .higher)
+        let h = next(60, 5, 0, planned: 50)!
+        XCTAssertTrue(h < 60 && h >= 45, "\(h)")
+        XCTAssertEqual(InSession.why(nextKg: h, loggedKg: 60, finding: false), .lower)
+    }
 }

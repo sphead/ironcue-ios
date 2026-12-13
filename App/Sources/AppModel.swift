@@ -668,9 +668,13 @@ final class AppModel {
             t.targetWeightKg = next
             store.updateSet(t)
         }
-        let text = next < planned ? tr("That looked hard, so I lowered your next sets to {0}.", Units.w(next))
-            : finding ? tr("Found your weight: next sets at {0}.", Units.w(next))
-            : tr("That looked easy, so I raised your next sets to {0}.", Units.w(next))
+        let text: String
+        switch InSession.why(nextKg: next, loggedKg: logged.weightKg, finding: finding) {
+        case .found: text = tr("Found your weight: next sets at {0}.", Units.w(next))
+        case .lower: text = tr("That looked hard, so I lowered your next sets to {0}.", Units.w(next))
+        case .sameAsYours: text = tr("Nice set. Your next sets are {0} too.", Units.w(next))
+        case .higher: text = tr("That looked easy, so I raised your next sets to {0}.", Units.w(next))
+        }
         adjustNote = (logged.order, text)
     }
 
