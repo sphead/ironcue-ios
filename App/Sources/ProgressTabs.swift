@@ -105,26 +105,40 @@ private struct ProgressWeekTab: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// Big: the picture across the card (front or back), the line under it.
     private func musclesCard(_ levels: [Muscle: MuscleWeek.Level]) -> some View {
         let line = MuscleWeek.line(levels)
-        return Button { withAnimation(.easeInOut(duration: 0.2)) { back.toggle() } } label: {
-            card {
-                HStack(spacing: 12) {
-                    MuscleWeekPicture(levels: levels, back: back).frame(width: 120, height: 132)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(tr("Muscles this week")).font(Typo.headline).foregroundStyle(Brand.ink)
-                        Text(line ?? tr("Train and the muscles you work light up here.")).font(Typo.small).foregroundStyle(Brand.muted)
-                        Text(back ? tr("Showing the back · tap for the front") : tr("Showing the front · tap for the back"))
-                            .font(Typo.caps).foregroundStyle(Brand.blue).padding(.top, 2)
-                    }
-                    Spacer(minLength: 0)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(tr("Muscles this week")).font(Typo.headline).foregroundStyle(Brand.ink)
+                Spacer()
+                Picker(tr("Side"), selection: $back) {
+                    Text(tr("Front")).tag(false)
+                    Text(tr("Back")).tag(true)
                 }
-                .padding(12)
+                .pickerStyle(.segmented).frame(width: 150)
+            }
+            MuscleWeekPicture(levels: levels, back: back)
+                .frame(maxWidth: .infinity).frame(height: 260)
+                .onTapGesture { withAnimation(.easeInOut(duration: 0.2)) { back.toggle() } }
+            Text(line ?? tr("Train and the muscles you work light up here.")).font(Typo.small).foregroundStyle(Brand.muted)
+            HStack(spacing: 14) {
+                legend(1, tr("Done this week"))
+                legend(0.45, tr("Started"))
             }
         }
-        .buttonStyle(.plain)
+        .padding(14)
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
+        .accessibilityElement(children: .contain)
         .accessibilityLabel(tr("Muscles this week") + ". " + (line ?? ""))
-        .accessibilityHint(back ? tr("Shows the front") : tr("Shows the back"))
+    }
+
+    private func legend(_ opacity: Double, _ label: String) -> some View {
+        HStack(spacing: 6) {
+            Circle().fill(Brand.blue.opacity(opacity)).frame(width: 10, height: 10)
+            Text(label).font(Typo.caps).foregroundStyle(Brand.muted)
+        }
     }
 }
 

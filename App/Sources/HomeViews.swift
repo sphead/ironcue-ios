@@ -219,8 +219,8 @@ struct TrainView: View {
             .background(Brand.page)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $recent) { id in WorkoutDetailView(workoutId: id) }
-            .sheet(isPresented: $programs) { ProgramsTab(onStarted: { programs = false }, startOnRoutines: false, showsDone: true) }
-            .sheet(isPresented: $routines) { ProgramsTab(onStarted: { routines = false; goToWorkout() }, startOnRoutines: true, showsDone: true) }
+            .sheet(isPresented: $programs) { ProgramsTab(onStarted: { programs = false }, startOnRoutines: false, showsDone: true, single: true) }
+            .sheet(isPresented: $routines) { ProgramsTab(onStarted: { routines = false; goToWorkout() }, startOnRoutines: true, showsDone: true, single: true) }
             // Exercises: browse the library; picking one opens its page (pictures, how-to, your progress).
             .sheet(isPresented: $browse, onDismiss: { if let p = picked { picked = nil; page = p } }) {
                 ExercisePicker(exercises: model.exercises, onPick: { picked = $0 }, equipment: model.profile?.equipment, title: tr("Exercises"))

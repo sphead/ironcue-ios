@@ -511,6 +511,16 @@ struct StoryPostRow: View {
     @State private var confirmBlock = false
     @State private var showComments = false
 
+    /// "Dec 10 · Legs · 45 min"
+    private var headerLine: String {
+        var parts: [String] = [postDate(post.createdAt)]
+        if post.kind == "workout" {
+            if !post.workout.title.isEmpty { parts.append(post.workout.title) }
+            parts.append(tr("{0} min", post.workout.minutes))
+        }
+        return parts.joined(separator: " · ")
+    }
+
     var body: some View {
         let w = post.workout
         let muscles = Array(post.extras.muscles.prefix(3))
@@ -523,9 +533,7 @@ struct StoryPostRow: View {
                         Avatar(name: post.displayName, size: 36)
                         VStack(alignment: .leading, spacing: 1) {
                             NameLine(name: post.displayName, official: post.official)
-                            Text([postDate(post.createdAt), post.kind == "workout" && !w.title.isEmpty ? w.title : nil,
-                                  post.kind == "workout" ? tr("{0} min", w.minutes) : nil].compactMap { $0 }.joined(separator: " · "))
-                                .font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
+                            Text(headerLine).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
                         }
                     }
                 }
@@ -619,15 +627,29 @@ struct PostDetailView: View {
     var onChanged: () -> Void = {}
     @State private var showComments = false
 
+    /// "37 min · 15 sets · Back 7 · Biceps 5" (and "Added later" / watch).
+    private var summaryLine: String {
+        let w = post.workout
+        var parts: [String] = [tr("{0} min · {1} sets", w.minutes, w.sets)]
+        for m in post.extras.muscles.prefix(3) { parts.append(muscleLabel(m.key) + " \(m.sets)") }
+        if !post.extras.live { parts.append(tr("Added later")) }
+        if post.extras.watch { parts.append("✓ " + tr("Tracked with watch")) }
+        return parts.joined(separator: " · ")
+    }
+
+    private func exerciseLine(_ e: IroncueAPI.FeedExercise) -> String {
+        var parts: [String] = [e.sets == 1 ? tr("1 set") : tr("{0} sets", e.sets)]
+        if !e.best.isEmpty { parts.append(tr("best {0}", e.best)) }
+        return parts.joined(separator: " · ")
+    }
+
     var body: some View {
         let w = post.workout
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     StoryPostRow(post: post, onUser: onUser, onChanged: { onChanged(); dismiss() }, onCopy: onCopy)
-                    Text(([tr("{0} min · {1} sets", w.minutes, w.sets)] + post.extras.muscles.prefix(3).map { "\(muscleLabel($0.key)) \($0.sets)" }).joined(separator: " · ")
-                         + (post.extras.live ? "" : " · " + tr("Added later")) + (post.extras.watch ? " · ✓ " + tr("Tracked with watch") : ""))
-                        .font(Typo.small).foregroundStyle(Brand.muted)
+                    Text(summaryLine).font(Typo.small).foregroundStyle(Brand.muted)
                     PostRadarAndLifts(post: post, liftsToo: false)
                     if !w.exercises.isEmpty {
                         Text(tr("ALL EXERCISES")).font(Typo.caps).foregroundStyle(Brand.muted)
@@ -636,8 +658,7 @@ struct PostDetailView: View {
                                 ExerciseThumb(name: tr(e.name), size: 40)
                                 Text(tr(e.name)).font(Typo.body).foregroundStyle(Brand.ink).lineLimit(2)
                                 Spacer(minLength: 6)
-                                Text([e.sets == 1 ? tr("1 set") : tr("{0} sets", e.sets), e.best.isEmpty ? nil : tr("best {0}", e.best)].compactMap { $0 }.joined(separator: " · "))
-                                    .font(Typo.small).foregroundStyle(Brand.muted)
+                                Text(exerciseLine(e)).font(Typo.small).foregroundStyle(Brand.muted)
                             }
                             .accessibilityElement(children: .combine)
                         }
