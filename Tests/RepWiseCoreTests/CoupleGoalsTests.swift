@@ -51,6 +51,9 @@ final class CoupleGoalsTests: XCTestCase {
         XCTAssertEqual(p.sharedDays, 1)
         XCTAssertEqual(p.monthTotal, 6)
         XCTAssertEqual(p.monthTarget, 18)
+        // Who trained each day, Monday first (x isn't in the crew); today is Friday.
+        XCTAssertEqual(p.days, [["a", "b"], ["c"], [], ["a"], [], [], []])
+        XCTAssertEqual(p.todayIndex, 4)
     }
 
     func testLeaderboardRanksByImprovementThenSessions() {
