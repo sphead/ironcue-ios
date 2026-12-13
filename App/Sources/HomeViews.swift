@@ -265,8 +265,9 @@ struct TrainView: View {
     private func tile(_ icon: String, _ title: String, _ sub: String, enabled: Bool = true, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 4) {
-                Image(systemName: icon).font(.title3.weight(.semibold)).foregroundStyle(Brand.blue)
-                    .frame(width: 40, height: 40).background(Brand.blueSoft, in: RoundedRectangle(cornerRadius: 12))
+                // Tile icons, option C: large, in your accent colour, no chip.
+                Image(systemName: icon).font(.system(size: 30, weight: .semibold)).foregroundStyle(Brand.blue)
+                    .frame(height: 40, alignment: .leading)
                 Spacer(minLength: 10)
                 Text(title).font(Typo.bodyBold).foregroundStyle(enabled ? Brand.ink : Brand.muted).lineLimit(1)
                 Text(sub).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
@@ -357,7 +358,7 @@ struct YouView: View {
     private func tile(_ icon: String, _ title: String, _ sub: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 4) {
-                Image(systemName: icon).font(.title3.weight(.semibold)).foregroundStyle(Brand.blue).frame(height: 28)
+                Image(systemName: icon).font(.system(size: 30, weight: .semibold)).foregroundStyle(Brand.blue).frame(height: 36, alignment: .leading)
                 Spacer(minLength: 8)
                 Text(title).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1).minimumScaleFactor(0.85)
                 Text(sub).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)

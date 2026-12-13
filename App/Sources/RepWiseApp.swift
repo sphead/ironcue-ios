@@ -346,7 +346,7 @@ struct MainTabs: View {
                 .tag(MainTab.home)
             TrainView(goToWorkout: { showWorkout = true })
                 .safeAreaInset(edge: .bottom) { resumeBar }
-                .tabItem { Label(tr("Train"), systemImage: "dumbbell") }
+                .tabItem { Label(tr("Train"), systemImage: "figure.strengthtraining.traditional") }
                 .tag(MainTab.train)
             ProgressHub(showHistory: $showHistory)
                 .safeAreaInset(edge: .bottom) { resumeBar }
@@ -358,7 +358,7 @@ struct MainTabs: View {
                 .tag(MainTab.together)
             YouView()
                 .safeAreaInset(edge: .bottom) { resumeBar }
-                .tabItem { Label(tr("You"), systemImage: "person.crop.circle") }
+                .tabItem { Label { Text(tr("You")) } icon: { Image(uiImage: InitialTabIcon.image(InitialTabIcon.letter(model))) } }
                 .tag(MainTab.you)
         }
         // Discarding (or finishing) ends the workout: close the full-screen workout so the tabs come back,

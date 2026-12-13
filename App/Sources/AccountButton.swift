@@ -29,6 +29,27 @@ struct AccountButton: View {
     }
 }
 
+/// Your initial in a ring, as the You tab's icon (tab bar option A). A template image, so the tab bar tints it.
+enum InitialTabIcon {
+    static func image(_ letter: String) -> UIImage {
+        let size = CGSize(width: 26, height: 26)
+        let img = UIGraphicsImageRenderer(size: size).image { _ in
+            let ring = UIBezierPath(ovalIn: CGRect(x: 1, y: 1, width: 24, height: 24))
+            ring.lineWidth = 2
+            UIColor.black.setStroke(); ring.stroke()
+            let font = UIFont.systemFont(ofSize: 13, weight: .heavy)
+            let t = letter as NSString
+            let sz = t.size(withAttributes: [.font: font])
+            t.draw(at: CGPoint(x: (size.width - sz.width) / 2, y: (size.height - sz.height) / 2), withAttributes: [.font: font, .foregroundColor: UIColor.black])
+        }
+        return img.withRenderingMode(.alwaysTemplate)
+    }
+    static func letter(_ model: AppModel) -> String {
+        let name = model.socialProfile?.displayName ?? model.profile?.displayName ?? ""
+        return name.trimmingCharacters(in: .whitespaces).first.map { String($0).uppercased() } ?? "?"
+    }
+}
+
 /// Account as a sheet, with Done.
 struct AccountSheet: View {
     @Environment(\.dismiss) private var dismiss
