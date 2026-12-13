@@ -118,7 +118,7 @@ enum AppTheme: String, CaseIterable, Identifiable {
     }
 }
 
-/// Dark "instrument panel" palette for the live workout.
+/// The live workout's palette: light or dark like the phone, or always dark (WorkoutLook).
 enum Focus {
     // Follows the phone's light or dark mode (or stays dark: Look and units → Workout screen → Always dark).
     static let bg = Color(light: 0xF6F7F9, dark: 0x0E0F11)
@@ -143,9 +143,6 @@ enum WorkoutLook {
 /// "Hide" on the how-to pictures in a workout (Look and units can turn them back on).
 enum HowToCardPref {
     static let key = "howToCards"
-}
-    static let onAccent = Color(hex: 0x0E0F11)
-    static let done = Color(hex: 0x4ADE80)
 }
 
 /// Bundled fonts (OFL). Falls back to the system font if a file is missing. Scales with Dynamic Type.
