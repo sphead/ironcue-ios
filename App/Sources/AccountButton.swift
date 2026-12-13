@@ -30,6 +30,7 @@ struct AccountButton: View {
 }
 
 /// Your initial in a ring, as the You tab's icon (tab bar option A). A template image, so the tab bar tints it.
+@MainActor
 enum InitialTabIcon {
     static func image(_ letter: String) -> UIImage {
         let size = CGSize(width: 26, height: 26)
