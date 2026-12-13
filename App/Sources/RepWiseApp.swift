@@ -291,6 +291,11 @@ struct MainTabs: View {
                 .tabItem { Label(tr("You"), systemImage: "person.crop.circle") }
                 .tag(MainTab.you)
         }
+        // Discarding (or finishing) ends the workout: close the full-screen workout so the tabs come back,
+        // instead of leaving an empty "No workout yet today" page with no way out but the account button.
+        .onChange(of: model.active == nil) { _, ended in
+            if ended && showWorkout { showWorkout = false }
+        }
         .fullScreenCover(isPresented: $showWorkout) {
             WorkoutView(goToCoach: { showWorkout = false; tab = .home },
                         onFinished: { showWorkout = false; showHistory = true; tab = .progress },
