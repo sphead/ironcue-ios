@@ -404,6 +404,7 @@ struct YouView: View {
 
 struct PrivacyView: View {
     @Environment(AppModel.self) private var model
+    @Environment(FriendsModel.self) private var friends
     let editProfile: () -> Void
     @State private var busy = false
     @State private var error: String?
@@ -436,6 +437,35 @@ struct PrivacyView: View {
                         Text(tr("You choose who can comment each time you post. You can change it later from the post's menu.")).font(Typo.small).foregroundStyle(Brand.muted)
                     }
                 }
+                // Who sees you training (your crew and people you both follow), alerts and close friends.
+                Section {
+                    Button { friends.showFriends = true } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(tr("Show when I'm training")).foregroundStyle(Brand.ink)
+                            Text(friends.settings.visibility == "nobody" ? tr("Nobody · only people you invite") : friends.settings.visibility == "close" ? tr("Close friends") : tr("My crew + people I follow back"))
+                                .font(Typo.small).foregroundStyle(Brand.muted)
+                        }
+                    }
+                }
+                // People you said "No, and don't ask me again" to. They can still follow you and see your posts.
+                Section {
+                    if friends.notAsking.isEmpty {
+                        Text(tr("Nobody. When you say \"No, and don't ask me again\" to a request, they show up here.")).font(Typo.small).foregroundStyle(Brand.muted)
+                    }
+                    ForEach(friends.notAsking) { n in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(n.name)
+                                Text(tr("Since {0}", Date(timeIntervalSince1970: Double(n.since) / 1000).formatted(.dateTime.month(.abbreviated).day())))
+                                    .font(Typo.small).foregroundStyle(Brand.muted)
+                            }
+                            Spacer()
+                            Button(tr("Turn back on")) { friends.askAgain(n.userId) }.buttonStyle(.bordered)
+                        }
+                    }
+                } header: { Text(tr("NOT ASKING ME TO TRAIN")) } footer: {
+                    Text(tr("They can still follow you and see your posts. To stop everything, block them instead."))
+                }
                 Section(tr("BLOCKED AND MUTED")) {
                     if model.blockedUsers.isEmpty && muted.isEmpty { Text(tr("Nobody blocked or muted.")).foregroundStyle(Brand.muted) }
                     ForEach(model.blockedUsers, id: \.self) { u in
@@ -461,6 +491,7 @@ struct PrivacyView: View {
     }
 
     private func reload() async {
+        await friends.refresh()
         await model.loadSocial()
         if case .ok(let m) = await SocialAPI.mutedList() { muted = m }
     }

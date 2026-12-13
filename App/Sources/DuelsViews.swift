@@ -188,16 +188,20 @@ struct DuelSettingSection: View {
 struct OwnChallengesBlock: View {
     @Environment(AppModel.self) private var model
     @State private var creating = false
+    /// Compete has its own "Challenge someone" button.
+    var showMake = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            let list = model.ownChallenges ?? []
+            if showMake || !list.isEmpty {
             HStack {
                 Text(tr("Friends' challenges")).font(Typo.bodyBold)
                 Spacer()
-                if model.socialProfile?.isPublic == true { Button(tr("Make one")) { creating = true } }
+                if showMake && model.socialProfile?.isPublic == true { Button(tr("Make one")) { creating = true } }
             }
-            let list = model.ownChallenges ?? []
-            if list.isEmpty {
+            }
+            if showMake && list.isEmpty {
                 Text(tr("Make a challenge for you and your friends. People who follow you can join.")).font(Typo.small).foregroundStyle(Brand.muted)
             }
             ForEach(list) { c in card(c) }
@@ -312,5 +316,181 @@ struct StreakBoardCard: View {
             }
         }
         .task { if case .ok(let b) = await SocialAPI.board(improvers: false, scope: "following") { board = b } }
+    }
+}
+
+/// Compete: every way to compete in one place. Your crew's Fair fight (against your own past), duels and friends'
+/// challenges, this month's community challenges, and "Challenge someone".
+struct CompetePage: View {
+    @Environment(AppModel.self) private var model
+    @Environment(PartnerModel.self) private var pm
+    let openUser: (String) -> Void
+    var openMonthly: () -> Void = {}
+    @State private var making = false
+
+    var body: some View {
+        List {
+            Text(tr("Every way to compete, in one place.")).font(Typo.small).foregroundStyle(Brand.muted).listRowBackground(Color.clear)
+            if let crew = pm.crew, crew.members.count > 1 {
+                LeaderboardSection(crew: crew)
+            }
+            Section(tr("CHALLENGES")) {
+                let duels = model.duels?.list ?? []
+                if duels.isEmpty && (model.ownChallenges ?? []).isEmpty {
+                    Text(tr("No challenges yet. Challenge a friend, or make a goal for a group.")).font(Typo.small).foregroundStyle(Brand.muted)
+                }
+                if !duels.isEmpty { DuelsCard(openUser: openUser).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
+                OwnChallengesBlock(showMake: false).listRowBackground(Color.clear)
+                Button { making = true } label: {
+                    Label(tr("Challenge someone"), systemImage: "plus").font(Typo.bodyBold).frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .disabled(model.socialProfile?.isPublic != true)
+                if model.socialProfile?.isPublic != true {
+                    Text(tr("Turn on your public profile to challenge people.")).font(Typo.small).foregroundStyle(Brand.muted)
+                }
+            }
+            Section(tr("THIS MONTH")) {
+                Button(action: openMonthly) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(tr("Community challenges")).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                            Text(tr("Monthly goals everyone can join")).font(Typo.small).foregroundStyle(Brand.muted)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Brand.muted)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .task { await model.loadDuels(); await model.loadOwnChallenges() }
+        .sheet(isPresented: $making) { ChallengeMakerSheet() }
+    }
+}
+
+/// "Challenge someone" in 3 steps: who (a friend, or a group of people who follow you), what, and how long.
+struct ChallengeMakerSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(FriendsModel.self) private var friends
+    @Environment(\.dismiss) private var dismiss
+    private enum Who: Hashable { case person(String, String), group }
+    @State private var step = 1
+    @State private var who: Who?
+    @State private var metric = "workouts"
+    @State private var days = 7
+    @State private var target = 8
+    @State private var title = ""
+    @State private var busy = false
+    @State private var error: String?
+
+    private var group: Bool { who == .group }
+    private var withName: String {
+        if case .person(_, let n) = who { return n }
+        return tr("a group")
+    }
+
+    var body: some View {
+        let people = friends.friends.filter { $0.username != nil }
+        let dayOptions = group ? [7, 14, 30] : [3, 7, 14]
+        let maxTarget = (metric == "sets" ? 90 : 3) * days
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 6) {
+                        ForEach(1...3, id: \.self) { i in Capsule().fill(i == step ? Brand.blue : Brand.line).frame(width: i == step ? 22 : 8, height: 8) }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .accessibilityLabel(tr("Step {0} of 3", step))
+                    switch step {
+                    case 1:
+                        Text(tr("Who?")).font(Typo.jakarta(26, .heavy, relativeTo: .title)).foregroundStyle(Brand.ink)
+                        Text(tr("Step 1 of 3")).font(Typo.small).foregroundStyle(Brand.muted)
+                        choice("🤝", tr("A group"), tr("Make a goal people who follow you can join"), selected: who == .group) { who = .group; metric = "workouts"; days = 14 }
+                        if people.isEmpty {
+                            Text(tr("People you both follow show up here.")).font(Typo.small).foregroundStyle(Brand.muted)
+                        }
+                        ForEach(people) { f in
+                            let w = Who.person(f.username!, f.name)
+                            choice(nil, f.name, f.crew ? tr("Your crew") : tr("You both follow each other"), selected: who == w, avatar: f.name) { who = w; days = 7 }
+                        }
+                    case 2:
+                        Text(tr("What's the challenge?")).font(Typo.jakarta(26, .heavy, relativeTo: .title)).foregroundStyle(Brand.ink)
+                        Text(tr("Step 2 of 3 · with {0}", withName)).font(Typo.small).foregroundStyle(Brand.muted)
+                        if group {
+                            choice("🏋️", tr("Workouts together"), tr("Hit a number of workouts as a team. No winner."), selected: metric == "workouts") { metric = "workouts" }
+                            choice("🔁", tr("Sets together"), tr("Hit a number of working sets as a team."), selected: metric == "sets") { metric = "sets" }
+                        } else {
+                            choice("🏋️", tr("Most workouts"), tr("Whoever trains more days wins"), selected: metric == "workouts") { metric = "workouts" }
+                            choice("🔁", tr("Most sets"), tr("Total working sets"), selected: metric == "sets") { metric = "sets" }
+                            Text(tr("Fair fight (against your own past) runs every month for your crew, on its own.")).font(Typo.small).foregroundStyle(Brand.muted)
+                        }
+                    default:
+                        Text(tr("How long?")).font(Typo.jakarta(26, .heavy, relativeTo: .title)).foregroundStyle(Brand.ink)
+                        Text(tr("Step 3 of 3 · with {0}", withName)).font(Typo.small).foregroundStyle(Brand.muted)
+                        Picker(tr("How long?"), selection: $days) { ForEach(dayOptions, id: \.self) { Text(tr("{0} days", $0)).tag($0) } }
+                            .pickerStyle(.segmented)
+                        if group {
+                            TextField(tr("Name"), text: Binding(get: { title }, set: { title = String($0.filter { !$0.isNewline }.prefix(40)) }))
+                                .textFieldStyle(.roundedBorder)
+                            Stepper(metricLabel(metric, min(target, maxTarget)), value: $target, in: 1...maxTarget, step: metric == "sets" ? 10 : 1)
+                            Text(tr("1 to {0}", maxTarget)).font(Typo.small).foregroundStyle(Brand.muted)
+                        } else {
+                            Text(tr("They have 3 days to accept. Only workouts logged live count.")).font(Typo.small).foregroundStyle(Brand.muted)
+                        }
+                        if let error { Text(error).font(Typo.small).foregroundStyle(Brand.down) }
+                    }
+                }
+                .padding(16)
+            }
+            .background(Brand.page)
+            .safeAreaInset(edge: .bottom) {
+                PrimaryButton(title: step == 1 ? tr("Next: what") : step == 2 ? tr("Next: how long") : (group ? tr("Make the challenge") : tr("Send the challenge")),
+                              enabled: !busy && who != nil && (step < 3 || !group || title.trimmingCharacters(in: .whitespaces).count >= 3)) {
+                    if step < 3 { step += 1; return }
+                    send(maxTarget: maxTarget)
+                }
+                .padding(16).background(Brand.page)
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(step == 1 ? tr("Cancel") : tr("Back")) { if step == 1 { dismiss() } else { step -= 1 } }
+                }
+            }
+            .navigationBarTitleDisplayMode(.inline)
+            .task { await friends.refresh() }
+            .onChange(of: maxTarget) { _, m in target = min(target, m) }
+        }
+    }
+
+    private func send(maxTarget: Int) {
+        busy = true; error = nil
+        Task {
+            let e: String?
+            switch who {
+            case .person(let u, _)?: e = await model.startDuel(u, metric: metric, days: days)
+            case .group?: e = await model.createOwnChallenge(title: title.trimmingCharacters(in: .whitespaces), metric: metric, target: min(max(target, 1), maxTarget), days: days)
+            case nil: e = nil
+            }
+            busy = false
+            if e == nil { dismiss() } else { error = e }
+        }
+    }
+
+    private func choice(_ emoji: String?, _ title: String, _ sub: String, selected: Bool, avatar: String? = nil, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                if let avatar { Avatar(name: avatar, size: 40) } else if let emoji { Text(emoji).font(.title2).frame(width: 40).accessibilityHidden(true) }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                    Text(sub).font(Typo.small).foregroundStyle(Brand.muted)
+                }
+                Spacer()
+            }
+            .padding(14)
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(selected ? Brand.blue : Brand.line, lineWidth: selected ? 2 : 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 }

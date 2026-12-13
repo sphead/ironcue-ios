@@ -86,6 +86,7 @@ private struct FocusWorkout: View {
     @State private var confirmDiscard = false
     @State private var swapRef: WorkoutSet?
     @State private var showSafety = false
+    @State private var inviting = false
     @State private var howTo: HowToName?
     @State private var platesFor: PlateWeight?
     @State private var showCustom = false
@@ -193,6 +194,7 @@ private struct FocusWorkout: View {
             }
         }
         .sheet(isPresented: $showSafety) { SafetySheet() }
+        .sheet(isPresented: $inviting) { TrainTogetherSheet(onStarted: {}) }
         .sheet(item: $howTo) { h in
             if let ex = model.exercises.first(where: { $0.name == h.name }) { ExercisePage(exercise: ex) } else { HowToSheet(name: h.name) }
         }
@@ -267,6 +269,9 @@ private struct FocusWorkout: View {
                 .accessibilityLabel(waiting > 0 ? tr("Requests, {0} waiting", waiting) : tr("Requests"))
             }
             Menu {
+                if model.account != nil {
+                    Button { inviting = true } label: { Label(tr("Invite to train together"), systemImage: "person.2") }
+                }
                 Button { showSafety = true } label: { Label(tr("When to stop: safety info"), systemImage: "cross.case") }
                 Button { model.toggleUnits() } label: { Label(model.useLbs ? tr("Show weights in kg") : tr("Show weights in lb"), systemImage: "scalemass") }
                 Button { openAccount() } label: { Label(tr("Account and settings"), systemImage: "person.crop.circle") }

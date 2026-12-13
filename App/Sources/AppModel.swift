@@ -455,25 +455,41 @@ final class AppModel {
         Task { @MainActor in partner.startLive(title: title, plan: items, then: then) }
     }
 
+    /// What you train when you start training together (when no workout is open yet).
+    enum StartChoice: Equatable { case plan, routine(Int64), empty }
+
+    /// Train together: start your workout (if none is open) and invite friends or crew to it. They join without
+    /// asking. Works even when you're hidden from everyone else (only the people you invite can see it).
+    func inviteToTrain(_ userIds: [String], start: StartChoice?, then: @escaping () -> Void) {
+        if active == nil {
+            switch start ?? .plan {
+            case .plan: if let p = plan, !p.items.isEmpty { startPlannedWorkout() } else { startEmptyWorkout() }
+            case .routine(let id): if let r = routines.first(where: { $0.id == id }) { startRoutine(r) } else { startEmptyWorkout() }
+            case .empty: startEmptyWorkout()
+            }
+        }
+        let items = (active?.blocks ?? []).compactMap { b in canonicalName(b.sets[0].exerciseId).map { IroncueAPI.PlanItem(exercise: $0, sets: b.sets.count) } }
+        let title = active?.title ?? tr("Train together")
+        then()
+        guard let friends, !userIds.isEmpty else { return }
+        Task { @MainActor in await friends.invite(userIds, title: title, plan: items) }
+    }
+
     /// Joins your crew's live session. By default you do your own workout (your own program) and see each
     /// other's sets live. `theirs` = "Join their workout": their exercises with your own weights, as an extra
     /// session (your program waits).
     func joinTrainTogether(_ s: IroncueAPI.LiveSession, theirs: Bool, then: @escaping () -> Void) {
-        if active == nil {
-            if theirs && !s.plan.isEmpty {
-                var o = choices.options
-                o.forcedDay = nil
-                o.programDay = ProgramCatalog.joinPlan(partnerName: s.hostName.isEmpty ? tr("Your partner") : s.hostName,
-                                                       exercises: s.plan.map { ($0.exercise, $0.sets) })
-                if let p = store.generatePlan(o), !p.items.isEmpty { store.startFromPlan(p); refresh() } else { startEmptyWorkout() }
-            } else if let p = plan, !p.items.isEmpty {
-                startPlannedWorkout()
-            } else {
-                startEmptyWorkout()
-            }
-        }
+        joinTrainTogether(s, choice: theirs ? .theirs(fromStart: true) : (active == nil ? .plan : .keep), then: then)
+    }
+
+    /// Joins your crew's live session with the workout you picked (see `JoinChoice`).
+    func joinTrainTogether(_ s: IroncueAPI.LiveSession, choice: JoinChoice, then: @escaping () -> Void) {
         guard let partner else { return }
-        Task { @MainActor in partner.join(s); then() }
+        Task { @MainActor in
+            partner.join(s)
+            await setUpJoined(s, choice: choice, countAsProgram: false, friend: false)
+            then()
+        }
     }
     func skipSignIn() { store.skipSignIn(); refresh() }
     func signOut() {
@@ -901,18 +917,61 @@ final class AppModel {
 
     /// Ask to join a friend's session; once they accept, the workout is set up and `then` runs.
     func askToJoinFriend(_ s: IroncueAPI.LiveSession, theirs: Bool, fromStart: Bool, countAsProgram: Bool, then: @escaping () -> Void) {
+        askToJoinFriend(s, choice: theirs ? .theirs(fromStart: fromStart) : (active == nil ? .plan : .keep), countAsProgram: countAsProgram, then: then)
+    }
+
+    func askToJoinFriend(_ s: IroncueAPI.LiveSession, choice: JoinChoice, countAsProgram: Bool, then: @escaping () -> Void) {
         friends?.ask(s) { [weak self] accepted in
-            Task { @MainActor in await self?.joinFriendNow(accepted, theirs: theirs, fromStart: fromStart, countAsProgram: countAsProgram, then: then) }
+            Task { @MainActor in
+                guard let self, let partner = self.partner else { return }
+                self.joiningFriend = true
+                defer { self.joiningFriend = false }
+                partner.join(accepted, friend: true)
+                await self.setUpJoined(accepted, choice: choice, countAsProgram: countAsProgram, friend: true)
+                then()
+            }
         }
     }
 
-    private func joinFriendNow(_ s: IroncueAPI.LiveSession, theirs: Bool, fromStart: Bool, countAsProgram: Bool, then: () -> Void) async {
+    /// Which workout you do when you join someone:
+    /// - `theirs`: their exercises with your own weights (an extra session; your program waits). From where they are now,
+    ///   or from the beginning. If you have a workout open with nothing logged, it's replaced.
+    /// - `plan` / `routine` / `empty`: your own workout side by side (only when nothing is open).
+    /// - `keep`: keep the workout you have open. `append`: keep it and add their exercises after yours.
+    enum JoinChoice: Equatable { case theirs(fromStart: Bool), plan, routine(Int64), empty, keep, append }
+
+    /// Sets your workout up for a session you just joined (the live channel is already open).
+    private func setUpJoined(_ s: IroncueAPI.LiveSession, choice: JoinChoice, countAsProgram: Bool, friend: Bool) async {
         guard let partner else { return }
-        joiningFriend = true
-        defer { joiningFriend = false }
-        partner.join(s, friend: true)
-        if active == nil {
-            if theirs && !s.plan.isEmpty {
+        let name = s.hostName.isEmpty ? (friend ? tr("Your friend") : tr("Your partner")) : s.hostName
+        switch choice {
+        case .keep:
+            following = nil
+        case .append:
+            // Your logged sets stay; their exercises come next (ones you already have aren't added twice).
+            var byName: [String: Int64] = [:]
+            for e in store.exercises { byName[I18n.english(e.name).lowercased()] = byName[I18n.english(e.name).lowercased()] ?? e.id }
+            let have = Set((active?.blocks ?? []).map { $0.sets[0].exerciseId })
+            let ids = s.plan.compactMap { byName[$0.exercise.lowercased()] }.filter { !have.contains($0) }
+            if active == nil { startEmptyWorkout() }
+            addExercises(ids)
+            following = s.id
+        case .plan:
+            if active == nil { if let p = plan, !p.items.isEmpty { startPlannedWorkout() } else { startEmptyWorkout() } }
+            following = nil
+        case .routine(let id):
+            if active == nil { if let r = routines.first(where: { $0.id == id }) { startRoutine(r) } else { startEmptyWorkout() } }
+            following = nil
+        case .empty:
+            if active == nil { startEmptyWorkout() }
+            following = nil
+        case .theirs(let fromStart):
+            // A workout with nothing logged yet is replaced. Logged sets are never deleted.
+            var open = active != nil
+            if let a = active, !a.blocks.contains(where: { $0.sets.contains(where: \.completed) }) { store.discardActiveWorkout(); open = false }
+            if open { following = s.id; break }   // sets already logged: keep them (the sheet offers "add after yours")
+            if s.plan.isEmpty { startEmptyWorkout(); following = s.id; break }
+            do {
                 // Wait briefly for the session's events, to start where they are now.
                 for _ in 0..<20 where !partner.liveConnected { try? await Task.sleep(for: .milliseconds(200)) }
                 let marks = partner.events.map { FriendTraining.Mark(type: $0.type, userId: $0.userId, exercise: $0.exercise, index: $0.index) }
@@ -920,26 +979,21 @@ final class AppModel {
                 let (order, missed) = FriendTraining.joinOrder(s.plan, hostIndex: at, fromStart: fromStart)
                 var o = choices.options
                 o.forcedDay = nil
-                o.programDay = ProgramCatalog.joinPlan(partnerName: s.hostName.isEmpty ? tr("Your friend") : s.hostName,
-                                                       exercises: order.map { ($0.exercise, $0.sets) })
+                o.programDay = ProgramCatalog.joinPlan(partnerName: name, exercises: order.map { ($0.exercise, $0.sets) })
                 if let p = store.generatePlan(o), !p.items.isEmpty { _ = store.startFromPlan(p); refresh() } else { startEmptyWorkout() }
                 if countAsProgram, let id = active?.id { store.countAsProgramDay(id) }
                 following = s.id
-                if missed > 0 { livePrompt = tr("You start where {0} is. Warm up first; the {1} exercises you missed are at the end.", s.hostName, missed) }
-            } else {
-                if let p = plan, !p.items.isEmpty { startPlannedWorkout() } else { startEmptyWorkout() }
-                following = nil
+                if missed > 0 { livePrompt = tr("You start where {0} is. Warm up first; the {1} exercises you missed are at the end.", name, missed) }
             }
-        } else {
-            following = theirs ? s.id : nil
         }
+        refresh()
         seenActive = active?.id
-        then()
     }
 
     /// Host: accept or decline someone asking to join.
-    func answerFriend(_ userId: String, accept: Bool) {
-        friends?.answer(userId, accept: accept) { [weak self] in self?.sendCurrentExercise(force: true) }
+    /// `never`: "No, and don't ask me again".
+    func answerFriend(_ userId: String, accept: Bool, never: Bool = false) {
+        friends?.answer(userId, accept: accept, never: never) { [weak self] in self?.sendCurrentExercise(force: true) }
     }
 
     /// Called on every refresh: a workout started or ended (friends may see it), and where you are.

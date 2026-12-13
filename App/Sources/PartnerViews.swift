@@ -13,6 +13,7 @@ struct TogetherView: View {
     @State private var code = ""
     @State private var confirmLeave = false
     @State private var removing: IroncueAPI.Member?
+    @State private var together = false
     @ViewBuilder private func wrap<C: View>(@ViewBuilder _ c: () -> C) -> some View {
         if embedded { c() } else { NavigationStack { c() } }
     }
@@ -51,7 +52,7 @@ struct TogetherView: View {
                                      ? tr("Your crew can join your session: each of you does your own workout, or they can do yours. You'll see each other's sets live.")
                                      : tr("Starts today's workout and invites your crew. Each of you does your own workout with your own weights, and you see each other's sets live."))
                                     .font(Typo.body).foregroundStyle(Brand.muted)
-                                PrimaryButton(title: tr("Start training together"), enabled: !pm.busy) { model.startTrainTogether(then: goToWorkout) }
+                                PrimaryButton(title: tr("Start training together"), enabled: !pm.busy) { together = true }
                             } else if pm.live != nil && model.active == nil {
                                 // In a session without a workout (it was discarded or finished): leave, so a new one can start.
                                 Text(tr("You're still in the train-together session, but your workout has ended.")).font(Typo.headline)
@@ -114,6 +115,10 @@ struct TogetherView: View {
             }
             .task { await pm.refresh() }
             .refreshable { await pm.refresh() }
+            // Start training together: your workout, then invite your crew (already ticked) or people you both follow.
+            .sheet(isPresented: $together) {
+                TrainTogetherSheet(preselect: Set((pm.crew?.members ?? []).map(\.id).filter { $0 != pm.myId }), onStarted: goToWorkout)
+            }
             .alert(tr("Leave the crew?"), isPresented: $confirmLeave) {
                 Button(tr("Cancel"), role: .cancel) {}
                 Button(tr("Leave"), role: .destructive) { pm.leaveCrew() }
@@ -296,7 +301,7 @@ struct JoinLiveCard: View {
     @Environment(AppModel.self) private var model
     var dark = false
     var goToWorkout: () -> Void = {}
-
+    @State private var joining: IroncueAPI.LiveSession?
 
     var body: some View {
         if let s = pm.liveAvailable, pm.live?.id != s.id {
@@ -309,16 +314,17 @@ struct JoinLiveCard: View {
                     Text(s.plan.map { tr($0.exercise) }.joined(separator: " · ")).font(Typo.small)
                         .foregroundStyle(dark ? Focus.muted : Brand.muted).lineLimit(2)
                 }
-                PrimaryButton(title: fromPartner ? tr("Join with my workout") : tr("Rejoin")) { model.joinTrainTogether(s, theirs: false, then: goToWorkout) }
-                if fromPartner && !s.plan.isEmpty {
-                    SecondaryButton(title: tr("Do their workout")) { model.joinTrainTogether(s, theirs: true, then: goToWorkout) }
-                    Text(tr("Their exercises with your own weights, as an extra session. Your program waits."))
-                        .font(Typo.small).foregroundStyle(dark ? Focus.muted : Brand.muted)
+                if fromPartner {
+                    // Pick which workout: theirs, your plan, a routine, empty (or keep / add to the one you have open).
+                    PrimaryButton(title: tr("Join {0}", s.hostName.isEmpty ? tr("your partner") : s.hostName)) { joining = s }
+                } else {
+                    PrimaryButton(title: tr("Rejoin")) { model.joinTrainTogether(s, choice: model.active == nil ? .plan : .keep, then: goToWorkout) }
                 }
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(dark ? Focus.card : Brand.blueSoft, in: RoundedRectangle(cornerRadius: 18))
+            .sheet(item: $joining) { j in JoinFriendSheet(session: j, crew: true, onJoined: goToWorkout) }
         }
     }
 }

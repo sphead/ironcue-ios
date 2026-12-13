@@ -290,11 +290,15 @@ enum IroncueAPI {
 
     struct FriendSettings: Hashable { var visibility: String; var notify: Bool; var closeAuto: Bool = false }
     /// `at`: when they asked (server time, ms).
-    struct FriendRequest: Hashable, Identifiable { let userId: String, name: String; var status: String; var at: Int64 = 0; var id: String { userId } }
-    struct FriendLive: Hashable { let session: LiveSession; let status: String? }
+    /// `quiet`: arrived without an alert (you said no several times lately, or "don't ask again").
+    struct FriendRequest: Hashable, Identifiable { let userId: String, name: String; var status: String; var at: Int64 = 0; var quiet = false; var id: String { userId } }
+    /// `status`: nil, "pending", "accepted" or "quiet" (not taking anyone right now). `invited`: the host invited you.
+    struct FriendLive: Hashable { let session: LiveSession; let status: String?; var invited = false }
+    /// Someone you said "don't ask again" to (Privacy, to turn back on).
+    struct NotAsking: Hashable, Identifiable { let userId: String, name: String; let since: Int64; var id: String { userId } }
     struct Friend: Hashable, Identifiable { let id: String, name: String, username: String?; var close: Bool; let crew: Bool; let live: FriendLive? }
     struct MySession: Hashable { let session: LiveSession; var requests: [FriendRequest] }
-    struct FriendsPage: Hashable { let settings: FriendSettings; let friends: [Friend]; let mine: MySession? }
+    struct FriendsPage: Hashable { let settings: FriendSettings; let friends: [Friend]; let mine: MySession?; var notAsking: [NotAsking] = [] }
     struct FriendSessionView: Hashable { let session: LiveSession; let role: String; let status: String?; let requests: [FriendRequest] }
 
     static func validId(_ s: String) -> Bool { s.range(of: "^[0-9a-f-]{36}$", options: .regularExpression) != nil }
@@ -303,7 +307,7 @@ enum IroncueAPI {
         (v as? [[String: Any]] ?? []).compactMap { r in
             guard let id = r["userId"] as? String, validId(id) else { return nil }
             return FriendRequest(userId: id, name: String((r["name"] as? String ?? "").prefix(60)), status: r["status"] as? String ?? "",
-                                 at: (r["at"] as? NSNumber)?.int64Value ?? 0)
+                                 at: (r["at"] as? NSNumber)?.int64Value ?? 0, quiet: r["quiet"] as? Bool ?? false)
         }
     }
 
@@ -313,14 +317,18 @@ enum IroncueAPI {
             let friends: [Friend] = (o["friends"] as? [[String: Any]] ?? []).compactMap { f in
                 guard let id = f["id"] as? String, validId(id) else { return nil }
                 let username = (f["username"] as? String).flatMap { $0.range(of: "^[a-z0-9_.]{3,20}$", options: .regularExpression) != nil ? $0 : nil }
-                let l = (f["live"] as? [String: Any]).flatMap { lo in live(lo).map { FriendLive(session: $0, status: lo["status"] as? String) } }
+                let l = (f["live"] as? [String: Any]).flatMap { lo in live(lo).map { FriendLive(session: $0, status: lo["status"] as? String, invited: lo["invited"] as? Bool ?? false) } }
                 return Friend(id: id, name: String((f["name"] as? String ?? "").prefix(60)), username: username,
                               close: f["close"] as? Bool ?? false, crew: f["crew"] as? Bool ?? false, live: l)
             }
             let mine = (o["mine"] as? [String: Any]).flatMap { m in live(m).map { MySession(session: $0, requests: requests(m["requests"])) } }
             return FriendsPage(settings: FriendSettings(visibility: visibility(st?["visibility"]), notify: st?["notify"] as? Bool ?? false,
                                                         closeAuto: st?["closeAuto"] as? Bool ?? false),
-                               friends: friends, mine: mine)
+                               friends: friends, mine: mine,
+                               notAsking: (o["notAsking"] as? [[String: Any]] ?? []).compactMap { n in
+                                   guard let id = n["userId"] as? String, validId(id) else { return nil }
+                                   return NotAsking(userId: id, name: String((n["name"] as? String ?? "").prefix(60)), since: (n["since"] as? NSNumber)?.int64Value ?? 0)
+                               })
         }
     }
     static func setFriendSettings(_ t: String, visibility v: String? = nil, notify: Bool? = nil, closeAuto: Bool? = nil) async -> Result<Void> {
@@ -335,8 +343,11 @@ enum IroncueAPI {
         return await call("PUT", "/v1/friends/close", t, ["userId": userId, "close": close]) { _ in () }
     }
     /// `.ok(nil)` = you're hidden (nobody can see you train).
-    static func startFriendLive(_ t: String, title: String, plan: [PlanItem]) async -> Result<LiveSession?> {
-        await call("POST", "/v1/friends/live", t, ["title": title, "plan": plan.map { ["exercise": $0.exercise, "sets": $0.sets] }]) { o -> LiveSession?? in
+    /// `invite`: start it to invite people (made even when you're hidden; then only invitees see it).
+    static func startFriendLive(_ t: String, title: String, plan: [PlanItem], invite: Bool = false) async -> Result<LiveSession?> {
+        var b: [String: Any] = ["title": title, "plan": plan.map { ["exercise": $0.exercise, "sets": $0.sets] }]
+        if invite { b["invite"] = true }
+        return await call("POST", "/v1/friends/live", t, b) { o -> LiveSession?? in
             .some((o["session"] as? [String: Any]).flatMap(live))
         }
     }
@@ -348,16 +359,28 @@ enum IroncueAPI {
             }
         }
     }
-    /// "pending" or "accepted"; rejected(409) = declined or full.
+    /// "pending", "accepted" or "quiet" (they aren't taking anyone right now); rejected(409) = full.
     static func askToJoin(_ t: String, id: String) async -> Result<String> {
         guard validId(id) else { return .rejected(404) }
         return await call("POST", "/v1/friends/live/\(id)/join", t, [:]) { $0["status"] as? String }
     }
     /// Accept (also after a no: "Let in") or decline; `undo` takes back a no (they're waiting again).
-    static func answerJoin(_ t: String, id: String, userId: String, accept: Bool, undo: Bool = false) async -> Result<Void> {
+    /// `never`: "No, and don't ask me again" (until you turn them back on in Privacy).
+    static func answerJoin(_ t: String, id: String, userId: String, accept: Bool, undo: Bool = false, never: Bool = false) async -> Result<Void> {
         guard validId(id), validId(userId) else { return .rejected(400) }
-        let body: [String: Any] = undo ? ["userId": userId, "undo": true] : ["userId": userId, "accept": accept]
+        let body: [String: Any] = undo ? ["userId": userId, "undo": true] : ["userId": userId, "accept": accept, "never": !accept && never]
         return await call("POST", "/v1/friends/live/\(id)/answer", t, body) { _ in () }
+    }
+    /// Invite friends to the workout you're doing (they join without asking). Returns how many were invited.
+    static func inviteToLive(_ t: String, id: String, userIds: [String]) async -> Result<Int> {
+        let ids = Array(Set(userIds.filter(validId))).prefix(5)
+        guard validId(id), !ids.isEmpty else { return .rejected(400) }
+        return await call("POST", "/v1/friends/live/\(id)/invite", t, ["userIds": Array(ids)]) { ($0["invited"] as? NSNumber)?.intValue }
+    }
+    /// Turn someone you said "don't ask again" to back on.
+    static func askAgain(_ t: String, userId: String) async -> Result<Void> {
+        guard validId(userId) else { return .rejected(400) }
+        return await call("PUT", "/v1/friends/ask-again", t, ["userId": userId]) { _ in () }
     }
     /// The host ends the session; a guest leaves (or takes back a request).
     static func endFriendLive(_ t: String, id: String) async -> Result<Void> {
