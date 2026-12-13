@@ -49,6 +49,31 @@ public enum MuscleWeek {
         return out
     }
 
+    /// Muscle groups of the 3D bodies each muscle colours in (the texture's region names).
+    public static func bodyGroups(_ m: Muscle) -> [String] {
+        switch m {
+        case .chest: return ["chest"]
+        case .shoulders: return ["shoulders"]
+        case .biceps: return ["arms"]
+        case .triceps: return ["armsback"]
+        case .core: return ["core"]
+        case .quads: return ["legs"]
+        case .hamstrings: return ["legsback"]
+        case .glutes: return ["glutes"]
+        case .calves: return ["calves"]
+        case .back: return ["back", "upperback"]
+        }
+    }
+
+    /// Strongest level per 3D muscle group.
+    public static func bodyLevels(_ levels: [Muscle: Level]) -> [String: Level] {
+        var out: [String: Level] = [:]
+        for (m, l) in levels where l != .none {
+            for g in bodyGroups(m) where (out[g]?.rawValue ?? 0) < l.rawValue { out[g] = l }
+        }
+        return out
+    }
+
     /// Strongest level per picture area.
     public static func areaLevels(_ levels: [Muscle: Level]) -> [String: Level] {
         var out: [String: Level] = [:]

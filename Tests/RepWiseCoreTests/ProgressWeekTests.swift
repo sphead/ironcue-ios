@@ -45,3 +45,14 @@ final class ProgressWeekTests: XCTestCase {
         XCTAssertEqual(MuscleWeek.line(MuscleWeek.levels([(.biceps, 1)], target: 12)), "A start on a few muscles. Chest hasn't had any sets yet.")
     }
 }
+
+final class BodyLevelsTests: XCTestCase {
+    func testEveryMuscleHasAGroupAndTheStrongestWins() {
+        for m in Muscle.allCases { XCTAssertFalse(MuscleWeek.bodyGroups(m).isEmpty, "\(m)") }
+        let g = MuscleWeek.bodyLevels([.chest: .done, .back: .some, .biceps: .none, .calves: .done])
+        XCTAssertEqual(g["chest"], .done); XCTAssertEqual(g["back"], .some); XCTAssertEqual(g["upperback"], .some)
+        XCTAssertNil(g["arms"]); XCTAssertEqual(g["calves"], .done)
+        let names: Set<String> = ["chest", "core", "shoulders", "upperback", "back", "arms", "armsback", "legs", "legsback", "glutes", "calves"]
+        XCTAssertTrue(Set(Muscle.allCases.flatMap(MuscleWeek.bodyGroups)).isSubset(of: names))
+    }
+}

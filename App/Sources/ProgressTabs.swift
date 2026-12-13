@@ -62,6 +62,7 @@ private struct ProgressWeekTab: View {
     @Environment(AppModel.self) private var model
     let open: (ProgressRoute) -> Void
     @State private var back = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let now = Int64(Date().timeIntervalSince1970 * 1000)
@@ -105,7 +106,7 @@ private struct ProgressWeekTab: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// Big: the picture across the card (front or back), the line under it.
+    /// Big: the 3D bodies across the card (turn them, or Front / Back), the line under it.
     private func musclesCard(_ levels: [Muscle: MuscleWeek.Level]) -> some View {
         let line = MuscleWeek.line(levels)
         return VStack(alignment: .leading, spacing: 10) {
@@ -118,9 +119,9 @@ private struct ProgressWeekTab: View {
                 }
                 .pickerStyle(.segmented).frame(width: 150)
             }
-            MuscleWeekPicture(levels: levels, back: back)
-                .frame(maxWidth: .infinity).frame(height: 260)
-                .onTapGesture { withAnimation(.easeInOut(duration: 0.2)) { back.toggle() } }
+            // 3D man and woman (approved Dec 13): drag sideways to turn; Front / Back turn them too.
+            Body3DView(levels: MuscleWeek.bodyLevels(levels), facing: back ? 1 : 0, accent: UIColor(Brand.blue), dark: colorScheme == .dark)
+                .frame(maxWidth: .infinity).frame(height: 340)
             Text(line ?? tr("Train and the muscles you work light up here.")).font(Typo.small).foregroundStyle(Brand.muted)
             HStack(spacing: 14) {
                 legend(1, tr("Done this week"))
