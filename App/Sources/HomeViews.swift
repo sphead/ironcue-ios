@@ -277,7 +277,7 @@ struct TrainView: View {
             .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
             .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
         }
-        .buttonStyle(.plain).disabled(!enabled)
+        .buttonStyle(SquishStyle()).disabled(!enabled)
         .accessibilityElement(children: .combine)
     }
 
@@ -368,7 +368,7 @@ struct YouView: View {
             .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
             .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SquishStyle())
         .accessibilityElement(children: .combine)
     }
 

@@ -485,6 +485,15 @@ private struct RestBar: View {
             }
             .frame(height: 4)
             HStack(spacing: 12) {
+                // Rest ring: drains as the rest runs out.
+                ZStack {
+                    Circle().stroke(Focus.track, lineWidth: 4)
+                    Circle().trim(from: 0, to: min(max(left / max(total, 1), 0), 1))
+                        .stroke(Focus.accent, style: StrokeStyle(lineWidth: 4, lineCap: .round)).rotationEffect(.degrees(-90))
+                        .animation(.linear(duration: 1), value: left)
+                }
+                .frame(width: 30, height: 30)
+                .accessibilityHidden(true)
                 Text(tr("Rest")).font(Typo.label).foregroundStyle(Focus.muted)
                 Text(fmtDuration(Int(left.rounded(.up)))).font(Typo.number(30)).foregroundStyle(Focus.accent).monospacedDigit()
                 Spacer()
@@ -850,12 +859,16 @@ private struct FocusCard: View {
                 s.completed = true
                 onLog(s)
             } label: {
-                Label(set.completed ? tr("SAVE CHANGES") : tr("LOG SET"), systemImage: "checkmark")
+                // Set done: the check bounces when the set is logged.
+                Label { Text(set.completed ? tr("SAVE CHANGES") : tr("LOG SET")) } icon: {
+                    Image(systemName: "checkmark").symbolEffect(.bounce, value: set.completed)
+                }
                     .font(Typo.number(24))
                     .foregroundStyle(Focus.onAccent)
                     .frame(maxWidth: .infinity, minHeight: 58)
                     .background(Focus.accent, in: RoundedRectangle(cornerRadius: 14))
             }
+            .buttonStyle(SquishStyle())
             .disabled(odd != nil || blocked != nil)
             .sensoryFeedback(.success, trigger: set.completed)
 
@@ -915,6 +928,8 @@ struct NumberStepper: View {
                 Button(action: onTapValue) {
                     Text(value).font(Typo.number(40)).foregroundStyle(Focus.text)
                         .minimumScaleFactor(0.6).lineLimit(1)
+                        // Weight changed: the old number rolls to the new one.
+                        .contentTransition(.numericText()).animation(.snappy(duration: 0.35), value: value)
                         .frame(maxWidth: .infinity, minHeight: 52)
                 }
                 .accessibilityLabel(tr("{0} {1}. Tap to type", label, value))
@@ -986,6 +1001,7 @@ private struct OverviewBlock: View {
                 if allDone {
                     Image(systemName: "checkmark.circle.fill").font(.system(size: 15)).foregroundStyle(Focus.done)
                         .background(Circle().fill(Focus.card)).offset(x: 4, y: 4)
+                        .transition(.scale(scale: 0.2).combined(with: .opacity))
                 }
             }
             VStack(alignment: .leading, spacing: 2) {

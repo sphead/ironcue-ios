@@ -65,6 +65,29 @@ public enum MuscleWeek {
         }
     }
 
+    /// Sets per muscle between two times (e.g. last week, for the 3D bodies' "Last week").
+    public static func setsPerMuscle(_ sets: [LoggedSet], muscleOf: [Int64: Muscle], from: Int64, to: Int64) -> [(Muscle, Int)] {
+        var n: [Muscle: Int] = [:]
+        for s in sets where s.startedAt >= from && s.startedAt < to { if let m = muscleOf[s.exerciseId] { n[m, default: 0] += 1 } }
+        return Muscle.allCases.map { ($0, n[$0] ?? 0) }
+    }
+
+    /// How deep each 3D group's colour is: sets against the weekly target (0...1), strongest muscle per group.
+    public static func bodyHeat(_ weeklySets: [(Muscle, Int)], target: Int) -> [String: Double] {
+        var out: [String: Double] = [:]
+        for (m, n) in weeklySets where n > 0 {
+            let h = min(1, Double(n) / Double(max(1, target)))
+            for g in bodyGroups(m) where (out[g] ?? 0) < h { out[g] = h }
+        }
+        return out
+    }
+
+    /// Big groups (chest, back, legs) with nothing yet this week: they pulse gently as a nudge.
+    public static func behind(_ heat: [String: Double], workoutsThisWeek: Int) -> Set<String> {
+        guard workoutsThisWeek > 0 else { return [] }
+        return Set(["chest", "back", "legs"].filter { (heat[$0] ?? 0) == 0 })
+    }
+
     /// Strongest level per 3D muscle group.
     public static func bodyLevels(_ levels: [Muscle: Level]) -> [String: Level] {
         var out: [String: Level] = [:]

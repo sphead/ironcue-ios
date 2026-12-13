@@ -915,6 +915,8 @@ private func homeFirstName(_ name: String) -> String { name.split(separator: " "
 
 /// This week together: one ring filling toward the goal (a colour per person), who trained each day, streak and challenge.
 struct CrewHeroCard: View {
+    @State private var ringShown = 0.0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let crew: IroncueAPI.Crew
     let myId: String?
     let progress: CrewProgress
@@ -931,11 +933,12 @@ struct CrewHeroCard: View {
             Text(order.map { "\($0.id == myId ? tr("You") : firstName($0.name)) \(p.perMember[$0.id] ?? 0)" }.joined(separator: " · "))
                 .font(Typo.small).foregroundStyle(Brand.muted)
             ring(order).frame(width: 150, height: 150)
+                .onAppear { ringShown = 1 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(tr("{0} of {1} sessions together this week", p.total, p.weeklyGoal))
             days(order)
             HStack(spacing: 8) {
-                chip("🔥 \(p.streakWeeks)", p.streakWeeks == 0 ? tr("weeks in a row · hit {0} to start", p.weeklyGoal) : tr("weeks in a row"))
+                chip("\(p.streakWeeks)", flame: p.streakWeeks, p.streakWeeks == 0 ? tr("weeks in a row · hit {0} to start", p.weeklyGoal) : tr("weeks in a row"))
                 chip("\(p.monthTotal)/\(p.monthTarget)", tr("{0} challenge", Date().formatted(.dateTime.month(.wide))))
             }
             Group {
@@ -966,8 +969,10 @@ struct CrewHeroCard: View {
         }
         return ZStack {
             Circle().stroke(Brand.line, lineWidth: 14)
-            ForEach(Array(segs.enumerated()), id: \.offset) { _, s in
-                Circle().trim(from: s.0, to: s.1).stroke(s.2, style: StrokeStyle(lineWidth: 14, lineCap: .round)).rotationEffect(.degrees(-90))
+            // Crew ring: each person's part sweeps in when the page opens.
+            ForEach(Array(segs.enumerated()), id: \.offset) { i, s in
+                Circle().trim(from: s.0, to: s.0 + (s.1 - s.0) * ringShown).stroke(s.2, style: StrokeStyle(lineWidth: 14, lineCap: .round)).rotationEffect(.degrees(-90))
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.8).delay(0.15 + Double(i) * 0.35), value: ringShown)
             }
             VStack(spacing: 0) {
                 Text("\(p.total)/\(p.weeklyGoal)").font(Typo.number(34)).foregroundStyle(Brand.ink)
@@ -1005,9 +1010,13 @@ struct CrewHeroCard: View {
         .accessibilityLabel(tr("Days trained this week"))
     }
 
-    private func chip(_ value: String, _ label: String) -> some View {
+    private func chip(_ value: String, flame: Int? = nil, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+            HStack(spacing: 4) {
+                // Streak flame: a little bigger for every week in a row.
+                if let flame { StreakFlame(weeks: flame, base: 18) }
+                Text(value).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+            }
             Text(label).font(Typo.small).foregroundStyle(Brand.blueInk).lineLimit(2)
         }
         .padding(10)

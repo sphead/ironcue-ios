@@ -361,6 +361,8 @@ struct MainTabs: View {
                 .tabItem { Label { Text(tr("You")) } icon: { Image(uiImage: InitialTabIcon.image(InitialTabIcon.letter(model))) } }
                 .tag(MainTab.you)
         }
+        // Tab switch: a light tick (the system tab bar can't animate its icons).
+        .sensoryFeedback(.selection, trigger: tab)
         // Discarding (or finishing) ends the workout: close the full-screen workout so the tabs come back,
         // instead of leaving an empty "No workout yet today" page with no way out but the account button.
         .onChange(of: model.active == nil) { _, ended in

@@ -1,17 +1,29 @@
 import SwiftUI
 import SceneKit
+import CoreMotion
 import RepWiseCore
 
 /// The approved 3D muscle bodies (man and woman side by side). Drag left or right to turn them; up and down
 /// still scrolls the page. Each muscle group is coloured by this week: done = your colour, started = pale,
 /// not yet = grey. Bodies: MakeHuman (CC0). Muscle outlines: BodyParts3D (CC BY 4.0, credited in About).
+///
+/// Motions (approved Dec 13): the groups fill in one by one when shown (and on `replay`); colours deepen with
+/// more sets (`heat`); big groups with nothing yet pulse gently; a tap names the muscle; tilting the phone
+/// turns the bodies a little. Reduce Motion keeps it still.
 struct Body3DView: UIViewRepresentable {
-    /// 3D group name ("chest", "back"...) → level this week.
-    var levels: [String: MuscleWeek.Level]
+    /// 3D group name ("chest", "back"...) → how deep its colour is (sets against the weekly target, 0...1).
+    var heat: [String: Double]
+    /// Groups that pulse as a nudge.
+    var pulse: Set<String> = []
+    /// Bumped to play the fill-in again (e.g. switching to last week).
+    var replay: Int = 0
     /// Bumped to turn to the front (even) or back (odd).
     var facing: Int
     var accent: UIColor
     var dark: Bool
+    var reduceMotion = false
+    /// The muscle group tapped (nil = tapped beside the bodies).
+    var onTap: (String?) -> Void = { _ in }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -27,15 +39,20 @@ struct Body3DView: UIViewRepresentable {
         let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pan(_:)))
         pan.delegate = context.coordinator
         v.addGestureRecognizer(pan)
+        v.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap(_:))))
         v.isAccessibilityElement = true
         v.accessibilityTraits = .image
         context.coordinator.view = v
         return v
     }
 
+    static func dismantleUIView(_ v: SCNView, coordinator: Coordinator) { coordinator.stop() }
+
     func updateUIView(_ v: SCNView, context: Context) {
         let c = context.coordinator
-        c.paint(levels: levels, accent: accent, dark: dark)
+        c.onTap = onTap
+        c.reduceMotion = reduceMotion
+        c.update(heat: heat, pulse: pulse, replay: replay, accent: accent, dark: dark)
         if c.facing != facing { c.facing = facing; c.turn(toBack: facing % 2 == 1) }
         v.accessibilityLabel = tr("Muscles this week")
     }
@@ -45,7 +62,6 @@ struct Body3DView: UIViewRepresentable {
         let pivot = SCNNode()
         var facing = 0
         private var bodies: [(material: SCNMaterial, regions: [UInt8], lines: [UInt8], size: Int)] = []
-        private var lastKey = ""
         // Turning: angle, velocity (radians per frame), and where to settle when turned with the buttons.
         private var angle: Float = 0, velocity: Float = 0, target: Float? = nil, dragging = false
 
@@ -101,7 +117,9 @@ struct Body3DView: UIViewRepresentable {
             let shell = SCNGeometry(sources: [src(Data(bytes: grown, count: n * 12), .vertex, 3)], elements: [element])
             let ink = SCNMaterial(); ink.lightingModel = .constant; ink.diffuse.contents = UIColor(white: 0.13, alpha: 1); ink.cullMode = .front
             shell.materials = [ink]
-            let node = SCNNode(geometry: geo); node.addChildNode(SCNNode(geometry: shell))
+            let node = SCNNode(geometry: geo)
+            let outline = SCNNode(geometry: shell); outline.categoryBitMask = 2   // not hit by taps
+            node.addChildNode(outline)
             // Region map: R = group index × 18, G = 255 on muscle outlines.
             let w = png.width, h = png.height
             guard w == h, w > 0 else { return nil }
@@ -119,40 +137,117 @@ struct Body3DView: UIViewRepresentable {
 
         private static let names = ["empty", "skin", "other", "chest", "core", "shoulders", "upperback", "back", "arms", "armsback", "legs", "legsback", "glutes", "calves"]
 
-        func paint(levels: [String: MuscleWeek.Level], accent: UIColor, dark: Bool) {
-            let key = levels.sorted { $0.key < $1.key }.map { "\($0.key)\($0.value.rawValue)" }.joined() + "\(accent.hashValue)\(dark)"
-            guard key != lastKey else { return }
-            lastKey = key
-            func rgb(_ c: UIColor) -> (UInt8, UInt8, UInt8) {
+        var onTap: (String?) -> Void = { _ in }
+        var reduceMotion = false
+        private var heat: [String: Double] = [:], pulse: Set<String> = [], replay = -1
+        private var accent = UIColor.systemBlue, dark = false
+        private var revealed = Self.order.count, revealStart: CFTimeInterval = 0
+        private var link: CADisplayLink?
+        private let motion = CMMotionManager()
+        private var tilt: Float = 0
+        /// The order the groups fill in.
+        private static let order = ["chest", "shoulders", "arms", "core", "legs", "calves", "armsback", "upperback", "back", "glutes", "legsback"]
+
+        func update(heat: [String: Double], pulse: Set<String>, replay: Int, accent: UIColor, dark: Bool) {
+            let changed = heat != self.heat || pulse != self.pulse || accent != self.accent || dark != self.dark || replay != self.replay
+            guard changed else { return }
+            let playFill = replay != self.replay
+            self.heat = heat; self.pulse = pulse; self.accent = accent; self.dark = dark; self.replay = replay
+            if playFill && !reduceMotion { revealed = 0; revealStart = CACurrentMediaTime() }
+            startLinkIfNeeded()
+            paint(phase: 0)
+            startTilt()
+        }
+
+        func stop() { link?.invalidate(); link = nil; motion.stopDeviceMotionUpdates() }
+
+        private func startLinkIfNeeded() {
+            guard link == nil, revealed < Self.order.count || (!pulse.isEmpty && !reduceMotion) else { return }
+            let l = CADisplayLink(target: self, selector: #selector(tick(_:)))
+            l.preferredFrameRateRange = CAFrameRateRange(minimum: 8, maximum: 15, preferred: 12)
+            l.add(to: .main, forMode: .common)
+            link = l
+        }
+
+        @objc private func tick(_ l: CADisplayLink) {
+            if revealed < Self.order.count {
+                revealed = min(Self.order.count, Int((CACurrentMediaTime() - revealStart) / 0.11))
+            }
+            let pulsing = !pulse.isEmpty && !reduceMotion
+            paint(phase: pulsing ? (sin(CACurrentMediaTime() * 2 * .pi / 1.8) + 1) / 2 : 0)
+            if revealed >= Self.order.count && !pulsing { l.invalidate(); link = nil }
+        }
+
+        private func startTilt() {
+            guard !reduceMotion, motion.isDeviceMotionAvailable, !motion.isDeviceMotionActive else { return }
+            motion.deviceMotionUpdateInterval = 1.0 / 30
+            motion.startDeviceMotionUpdates(to: .main) { [weak self] m, _ in
+                guard let self, let g = m?.gravity else { return }
+                // Tilt for depth: up to about 7 degrees, eased.
+                let want = Float(max(-1, min(1, g.x))) * 0.12
+                self.tilt += (want - self.tilt) * 0.15
+            }
+        }
+
+        private func paint(phase: Double) {
+            func rgb(_ c: UIColor) -> (Double, Double, Double) {
                 var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
                 c.getRed(&r, green: &g, blue: &b, alpha: &a)
-                return (UInt8(max(0, min(255, r * 255))), UInt8(max(0, min(255, g * 255))), UInt8(max(0, min(255, b * 255))))
+                return (Double(r), Double(g), Double(b))
             }
-            let grey = rgb(dark ? UIColor(white: 0.42, alpha: 1) : UIColor(red: 0.54, green: 0.56, blue: 0.60, alpha: 1))
-            let skin = rgb(dark ? UIColor(white: 0.30, alpha: 1) : UIColor(red: 0.38, green: 0.40, blue: 0.43, alpha: 1))
-            let done = rgb(accent)
-            func mix(_ a: UInt8, _ b: UInt8) -> UInt8 { UInt8(min(255, (Int(a) * 45 + Int(b) * 55) / 100 + 40)) }
-            let some = (mix(done.0, grey.0), mix(done.1, grey.1), mix(done.2, grey.2))
-            let line: (UInt8, UInt8, UInt8) = (32, 34, 38)
-            var table = [(UInt8, UInt8, UInt8)](repeating: skin, count: Self.names.count)
+            func mix(_ a: (Double, Double, Double), _ b: (Double, Double, Double), _ t: Double) -> (Double, Double, Double) {
+                (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t, a.2 + (b.2 - a.2) * t)
+            }
+            func px(_ c: (Double, Double, Double)) -> (UInt8, UInt8, UInt8) {
+                (UInt8(max(0, min(255, c.0 * 255))), UInt8(max(0, min(255, c.1 * 255))), UInt8(max(0, min(255, c.2 * 255))))
+            }
+            let grey = dark ? (0.42, 0.42, 0.42) : (0.54, 0.56, 0.60)
+            let skin = dark ? (0.30, 0.30, 0.30) : (0.38, 0.40, 0.43)
+            let full = rgb(accent)
+            let pale = mix(grey, full, 0.45)
+            let shown = Set(Self.order.prefix(revealed))
+            var table = [(UInt8, UInt8, UInt8)](repeating: px(skin), count: Self.names.count)
             for (i, n) in Self.names.enumerated() where i >= 3 {
-                switch levels[n] ?? MuscleWeek.Level.none { case .done: table[i] = done; case .some: table[i] = some; case .none: table[i] = grey }
+                let h = shown.contains(n) ? (heat[n] ?? 0) : 0
+                if h > 0 {
+                    // Heat build-up: pale for a set or two, full colour at the weekly target.
+                    table[i] = px(mix(pale, full, min(1, max(0, (h - 0.1) / 0.9))))
+                } else if pulse.contains(n) {
+                    table[i] = px(mix(grey, pale, phase * 0.7))
+                } else { table[i] = px(grey) }
             }
+            let line: (UInt8, UInt8, UInt8) = (32, 34, 38)
             for b in bodies {
-                let px = b.size * b.size
-                var out = [UInt8](repeating: 255, count: px * 4)
-                for i in 0..<px {
-                    let c = b.lines[i] == 1 ? line : table[Int(b.regions[i])]
-                    out[i * 4] = c.0; out[i * 4 + 1] = c.1; out[i * 4 + 2] = c.2
+                let count = b.size * b.size
+                var out = [UInt8](repeating: 255, count: count * 4)
+                out.withUnsafeMutableBufferPointer { o in
+                    b.regions.withUnsafeBufferPointer { r in
+                        b.lines.withUnsafeBufferPointer { l in
+                            for i in 0..<count {
+                                let c = l[i] == 1 ? line : table[Int(r[i])]
+                                o[i * 4] = c.0; o[i * 4 + 1] = c.1; o[i * 4 + 2] = c.2
+                            }
+                        }
+                    }
                 }
-                let provider = CGDataProvider(data: Data(out) as CFData)
-                if let provider, let img = CGImage(width: b.size, height: b.size, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: b.size * 4,
-                                                   space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
-                                                   provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) {
-                    b.material.diffuse.contents = img
-                    b.material.diffuse.mipFilter = .linear
-                }
+                guard let provider = CGDataProvider(data: Data(out) as CFData),
+                      let img = CGImage(width: b.size, height: b.size, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: b.size * 4,
+                                        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+                                        provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { continue }
+                b.material.diffuse.contents = img
+                b.material.diffuse.mipFilter = .linear
             }
+        }
+
+        /// Tap a muscle: find the group under the finger from the texture.
+        @objc func tap(_ g: UITapGestureRecognizer) {
+            guard let v = view else { return }
+            let hit = v.hitTest(g.location(in: v), options: [.searchMode: SCNHitTestSearchMode.closest.rawValue, .categoryBitMask: 1]).first
+            guard let hit, let b = bodies.first(where: { $0.material === hit.node.geometry?.firstMaterial }) else { onTap(nil); return }
+            let t = hit.textureCoordinates(withMappingChannel: 0)
+            let x = min(b.size - 1, max(0, Int(t.x * CGFloat(b.size)))), y = min(b.size - 1, max(0, Int(t.y * CGFloat(b.size))))
+            let n = Self.names[Int(b.regions[y * b.size + x])]
+            onTap(Self.names.firstIndex(of: n).map { $0 >= 3 } == true ? n : nil)
         }
 
         func turn(toBack: Bool) {
@@ -191,7 +286,7 @@ struct Body3DView: UIViewRepresentable {
                     angle += velocity; velocity *= 0.94
                 }
             }
-            pivot.eulerAngles.y = angle
+            pivot.eulerAngles.y = angle + tilt
         }
     }
 }

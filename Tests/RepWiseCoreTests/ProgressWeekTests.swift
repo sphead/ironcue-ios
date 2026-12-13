@@ -56,3 +56,19 @@ final class BodyLevelsTests: XCTestCase {
         XCTAssertTrue(Set(Muscle.allCases.flatMap(MuscleWeek.bodyGroups)).isSubset(of: names))
     }
 }
+
+final class BodyHeatTests: XCTestCase {
+    func testHeatLastWeekAndBehind() {
+        let h = MuscleWeek.bodyHeat([(.chest, 6), (.back, 12), (.biceps, 0), (.quads, 30)], target: 12)
+        XCTAssertEqual(h["chest"], 0.5); XCTAssertEqual(h["back"], 1); XCTAssertEqual(h["upperback"], 1)
+        XCTAssertNil(h["arms"]); XCTAssertEqual(h["legs"], 1, "capped at 1")
+        XCTAssertEqual(MuscleWeek.behind(h, workoutsThisWeek: 2), [])
+        XCTAssertEqual(MuscleWeek.behind(["chest": 0.5], workoutsThisWeek: 1), ["back", "legs"])
+        XCTAssertEqual(MuscleWeek.behind([:], workoutsThisWeek: 0), [], "no nudges before the first workout")
+        let sets = [LoggedSet(exerciseId: 1, workoutId: 1, weightKg: 50, reps: 8, rir: 2, startedAt: 100),
+                    LoggedSet(exerciseId: 1, workoutId: 1, weightKg: 50, reps: 8, rir: 2, startedAt: 150),
+                    LoggedSet(exerciseId: 2, workoutId: 2, weightKg: 50, reps: 8, rir: 2, startedAt: 500)]
+        let w = Dictionary(uniqueKeysWithValues: MuscleWeek.setsPerMuscle(sets, muscleOf: [1: .chest, 2: .back], from: 0, to: 200).map { ($0.0, $0.1) })
+        XCTAssertEqual(w[.chest], 2); XCTAssertEqual(w[.back], 0)
+    }
+}

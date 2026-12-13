@@ -790,12 +790,17 @@ struct ReactionRow: View {
     var onComments: () -> Void
     @State private var mine: Set<String> = []
     @State private var counts: [String: Int] = [:]
+    /// Bumped on each tap: the reaction pops and a copy floats up (not when un-reacting).
+    @State private var bumps: [String: Int] = [:]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private struct FloatUp: Equatable { var y = 0.0, o = 0.0 }
     var body: some View {
         HStack(spacing: 6) {
             ForEach(SocialAPI.reactionKinds, id: \.0) { k, emoji in
                 let on = mine.contains(k)
                 Button {
                     guard !post.mine else { return }
+                    if !on && !reduceMotion { bumps[k, default: 0] += 1 }
                     if on { mine.remove(k) } else { mine.insert(k) }
                     counts[k] = max((counts[k] ?? 0) + (on ? -1 : 1), 0)
                     Task { _ = await SocialAPI.react(post.id, k, !on) }
@@ -804,6 +809,17 @@ struct ReactionRow: View {
                         .padding(.horizontal, 12).padding(.vertical, 7)
                         .background(on ? Brand.blueSoft : Color.clear, in: Capsule())
                         .overlay(Capsule().stroke(on ? Brand.blueBorder : Brand.line))
+                        .keyframeAnimator(initialValue: 1.0, trigger: bumps[k] ?? 0) { v, s in v.scaleEffect(s) } keyframes: { _ in
+                            SpringKeyframe(1.3, duration: 0.12); SpringKeyframe(1.0, duration: 0.3)
+                        }
+                        .overlay(alignment: .top) {
+                            Text(emoji).font(.title3)
+                                .keyframeAnimator(initialValue: FloatUp(), trigger: bumps[k] ?? 0) { v, f in v.offset(y: f.y).opacity(f.o) } keyframes: { _ in
+                                    KeyframeTrack(\.o) { LinearKeyframe(1, duration: 0.01); LinearKeyframe(0, duration: 0.9) }
+                                    KeyframeTrack(\.y) { LinearKeyframe(0, duration: 0.01); CubicKeyframe(-48, duration: 0.9) }
+                                }
+                                .allowsHitTesting(false)
+                        }
                 }
                 .buttonStyle(.plain)
                 .disabled(post.mine)

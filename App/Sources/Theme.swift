@@ -187,6 +187,7 @@ struct PrimaryButton: View {
                 .foregroundStyle(.white)
                 .background(enabled ? Brand.blue : Brand.blue.opacity(0.35), in: RoundedRectangle(cornerRadius: 16))
         }
+        .buttonStyle(SquishStyle())
         .disabled(!enabled)
     }
 }

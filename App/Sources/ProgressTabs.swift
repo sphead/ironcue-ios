@@ -62,7 +62,29 @@ private struct ProgressWeekTab: View {
     @Environment(AppModel.self) private var model
     let open: (ProgressRoute) -> Void
     @State private var back = false
+    @State private var lastWeek = false
+    @State private var tapped: String?
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var lastWeekSets: [(Muscle, Int)] {
+        let now = Int64(Date().timeIntervalSince1970 * 1000), week: Int64 = 7 * 24 * 3_600_000
+        let muscleOf = Dictionary(model.exercises.map { ($0.id, $0.muscle) }, uniquingKeysWith: { a, _ in a })
+        return MuscleWeek.setsPerMuscle(model.completedSets, muscleOf: muscleOf, from: now - 2 * week, to: now - week)
+    }
+
+    private func groupName(_ g: String) -> String {
+        switch g {
+        case "chest": return tr("Chest"); case "shoulders": return tr("Shoulders"); case "arms": return tr("Biceps")
+        case "armsback": return tr("Triceps"); case "core": return tr("Core"); case "upperback": return tr("Upper back")
+        case "back": return tr("Back"); case "glutes": return tr("Glutes"); case "legs": return tr("Quads")
+        case "legsback": return tr("Hamstrings"); case "calves": return tr("Calves"); default: return g
+        }
+    }
+
+    private func groupSets(_ g: String, _ week: [(Muscle, Int)]) -> Int {
+        week.filter { MuscleWeek.bodyGroups($0.0).contains(g) }.map(\.1).max() ?? 0
+    }
 
     var body: some View {
         let now = Int64(Date().timeIntervalSince1970 * 1000)
@@ -120,8 +142,29 @@ private struct ProgressWeekTab: View {
                 .pickerStyle(.segmented).frame(width: 150)
             }
             // 3D man and woman (approved Dec 13): drag sideways to turn; Front / Back turn them too.
-            Body3DView(levels: MuscleWeek.bodyLevels(levels), facing: back ? 1 : 0, accent: UIColor(Brand.blue), dark: colorScheme == .dark)
-                .frame(maxWidth: .infinity).frame(height: 340)
+            let s = model.stats
+            let week = lastWeek ? lastWeekSets : s.weeklySets
+            let heat = MuscleWeek.bodyHeat(week, target: s.weeklyTarget)
+            ZStack(alignment: .top) {
+                Body3DView(heat: heat, pulse: lastWeek ? [] : MuscleWeek.behind(heat, workoutsThisWeek: s.workoutsThisWeek),
+                           replay: lastWeek ? 1 : 0, facing: back ? 1 : 0, accent: UIColor(Brand.blue), dark: colorScheme == .dark,
+                           reduceMotion: reduceMotion, onTap: { g in withAnimation(.easeOut(duration: 0.2)) { tapped = g } })
+                    .frame(maxWidth: .infinity).frame(height: 340)
+                // Tap a muscle: its name and sets.
+                if let g = tapped {
+                    Text(tr("{0} · {1} sets", groupName(g), groupSets(g, week)))
+                        .font(Typo.label).foregroundStyle(.white)
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .background(Brand.ink.opacity(0.85), in: Capsule())
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                        .task(id: g) { try? await Task.sleep(for: .seconds(2.5)); withAnimation { tapped = nil } }
+                }
+            }
+            // Last week vs this week.
+            Button { withAnimation(.easeInOut(duration: 0.2)) { lastWeek.toggle(); tapped = nil } } label: {
+                Text(lastWeek ? tr("Show this week") : tr("Show last week")).font(Typo.label)
+            }
+            .frame(maxWidth: .infinity, minHeight: 36)
             Text(line ?? tr("Train and the muscles you work light up here.")).font(Typo.small).foregroundStyle(Brand.muted)
             HStack(spacing: 14) {
                 legend(1, tr("Done this week"))

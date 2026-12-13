@@ -474,7 +474,8 @@ struct TrainingNowStrip: View {
                         if let live = f.live {
                             Button { joining = live.session } label: {
                                 VStack(alignment: .leading, spacing: 6) {
-                                    Avatar(name: f.name, size: 36)
+                                    // Live dot: pulses next to friends training right now.
+                                    Avatar(name: f.name, size: 36).overlay(alignment: .bottomTrailing) { LiveDot(size: 11).offset(x: 3, y: 3) }
                                     Text(f.name).font(Typo.label).foregroundStyle(Brand.ink).lineLimit(1)
                                     let st = friends.asked[live.session.id] ?? live.status
                                     Text(st == "quiet" ? tr("Not taking anyone right now") : live.invited ? tr("Invited you") : liveLine(live.session))
