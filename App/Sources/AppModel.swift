@@ -869,15 +869,13 @@ final class AppModel {
         let exercises: [[String: Any]] = w.blocks.prefix(20).compactMap { b in
             let d = b.sets.filter(\.completed)
             guard let best = d.max(by: { ($0.weightKg, $0.reps) < ($1.weightKg, $1.reps) }) else { return nil }
-            let kg = (best.weightKg * 10).rounded() / 10
-            let kgText = kg == kg.rounded() ? String(Int(kg)) : String(kg)
             let reps = d.map { $0.targetReps ?? $0.reps }.sorted()[d.count / 2]
             return ["name": canonicalName(b.sets[0].exerciseId) ?? "", "sets": d.count, "reps": min(max(reps, 1), 100),
                     "best": store.timedIds.contains(best.exerciseId) ? "\(best.reps) s"
-                        : best.weightKg > 0 ? "\(kgText) kg × \(best.reps)" : "\(best.reps) reps"]
+                        : best.weightKg > 0 ? PostUnits.bestText(kg: best.weightKg, reps: best.reps, lbs: Units.lbs) : "\(best.reps) reps"]
         }
         return ["startedAt": w.startedAt, "finishedAt": now, "title": w.title, "minutes": Int((now - w.startedAt) / 60_000),
-                "sets": done.count, "volumeKg": volume, "exercises": exercises, "records": [String]()]
+                "sets": done.count, "volumeKg": volume, "exercises": exercises, "records": [String](), "unit": PostUnits.mine]
     }
 
     func discardWorkout() {

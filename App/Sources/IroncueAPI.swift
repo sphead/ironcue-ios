@@ -49,6 +49,8 @@ enum IroncueAPI {
         let exercises: [FeedExercise], records: [String]
         /// A run or ride from Apple Health ("cardio"; sport "run" | "ride"): counts toward the crew goal.
         var kind = "workout", sport: String? = nil, distanceKm: Double? = nil
+        /// The poster's unit ("kg" / "lb"): weights on the post are shown in it. Older posts: nil.
+        var unit: String? = nil
         var cardio: Bool { kind == "cardio" }
         var id: String { "\(userId)-\(startedAt)" }
     }
@@ -251,7 +253,8 @@ enum IroncueAPI {
                     records: i["records"] as? [String] ?? [],
                     kind: i["kind"] as? String == "cardio" ? "cardio" : "workout",
                     sport: (i["sport"] as? String).flatMap { $0 == "run" || $0 == "ride" ? $0 : nil },
-                    distanceKm: ((i["distanceKm"] as? NSNumber)?.doubleValue).flatMap { $0 > 0 && $0.isFinite ? $0 : nil }
+                    distanceKm: ((i["distanceKm"] as? NSNumber)?.doubleValue).flatMap { $0 > 0 && $0.isFinite ? $0 : nil },
+                    unit: (i["unit"] as? String).flatMap { $0 == "kg" || $0 == "lb" ? $0 : nil }
                 )
             }
             return items.map { ($0, scores(o)) }

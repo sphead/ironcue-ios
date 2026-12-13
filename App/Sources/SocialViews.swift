@@ -484,7 +484,7 @@ private func storyLine(_ p: SocialAPI.Post) -> String {
     let w = p.workout
     let title = w.title.isEmpty ? tr("their workout") : w.title
     if w.volumeKg <= 0 { return tr("{0} sets on {1}.", w.sets, title) }
-    let total = Units.whole(w.volumeKg)
+    let total = PostUnits.whole(w.volumeKg, postUnit: w.unit)
     guard let pct = p.extras.changePct, pct != 0 else { return tr("Lifted {0} on {1}.", total, title) }
     return pct > 0 ? tr("Lifted {0} on {1}, {2}% more than last time.", total, title, pct)
                    : tr("Lifted {0} on {1}, {2}% less than last time.", total, title, -pct)
@@ -584,7 +584,7 @@ struct StoryPostRow: View {
                                 ExerciseThumb(name: tr(e.name), size: 34)
                                 Text(tr(e.name)).font(Typo.body).foregroundStyle(Brand.ink).lineLimit(1)
                                 Spacer(minLength: 6)
-                                Text(e.best).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1)
+                                Text(PostUnits.best(e.best, postUnit: w.unit)).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1)
                             }
                             .accessibilityElement(children: .combine)
                         }
@@ -639,7 +639,7 @@ struct PostDetailView: View {
 
     private func exerciseLine(_ e: IroncueAPI.FeedExercise) -> String {
         var parts: [String] = [e.sets == 1 ? tr("1 set") : tr("{0} sets", e.sets)]
-        if !e.best.isEmpty { parts.append(tr("best {0}", e.best)) }
+        if !e.best.isEmpty { parts.append(tr("best {0}", PostUnits.best(e.best, postUnit: post.workout.unit))) }
         return parts.joined(separator: " · ")
     }
 
@@ -741,7 +741,7 @@ struct PostRadarAndLifts: View {
                             HStack {
                                 Text(tr(e.name)).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
                                 Spacer(minLength: 4)
-                                Text(e.best).font(Typo.small.weight(.bold)).lineLimit(1)
+                                Text(PostUnits.best(e.best, postUnit: post.workout.unit)).font(Typo.small.weight(.bold)).lineLimit(1)
                             }
                         }
                     }

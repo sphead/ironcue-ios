@@ -48,15 +48,18 @@ public enum Units {
     }
 
     /// Large totals (volume): "12,340 kg".
-    public static func whole(_ kg: Double) -> String {
-        let v = Int((lbs ? kg * lbPerKg : kg).rounded())
+    public static func whole(_ kg: Double) -> String { whole(kg, lbs: lbs) }
+
+    /// Large totals in a given unit (a post is shown in the poster's unit).
+    public static func whole(_ kg: Double, lbs useLbs: Bool) -> String {
+        let v = Int((useLbs ? kg * lbPerKg : kg).rounded())
         let f = NumberFormatter()
         f.numberStyle = .decimal
         f.locale = Locale(identifier: "en_US")
         var grouped = f.string(from: NSNumber(value: v)) ?? String(v)
         if I18n.lang == "fr" { grouped = grouped.replacingOccurrences(of: ",", with: "\u{202F}") }
         if I18n.lang == "es" { grouped = grouped.replacingOccurrences(of: ",", with: ".") }
-        return "\(grouped) \(label)"
+        return "\(grouped) \(useLbs ? "lb" : "kg")"
     }
 }
 

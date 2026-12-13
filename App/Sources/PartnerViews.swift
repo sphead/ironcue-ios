@@ -1078,7 +1078,7 @@ struct CrewRecentRow: View {
                             Text([tr("{0} min", item.minutes), item.distanceKm.map { Units.distance($0) }].compactMap { $0 }.joined(separator: " · "))
                         } else {
                             Text(tr("{0} min · {1} sets", item.minutes, item.sets))
-                            ForEach(item.exercises.prefix(6), id: \.self) { e in Text("\(tr(e.name)) · \(e.best)") }
+                            ForEach(item.exercises.prefix(6), id: \.self) { e in Text("\(tr(e.name)) · \(PostUnits.best(e.best, postUnit: item.unit))") }
                             ForEach(item.records.prefix(3), id: \.self) { r in Text("🏆 \(r)").foregroundStyle(Brand.up) }
                         }
                     }
