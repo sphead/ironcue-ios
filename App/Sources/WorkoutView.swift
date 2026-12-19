@@ -461,7 +461,10 @@ private struct FocusWorkout: View {
                 .sorted { ($0.order, $0.index) < ($1.order, $1.index) }
             if let p = inGroup.first(where: { $0.order > current.order }) ?? inGroup.first { return p }
         }
-        return remaining.first { $0.order == current.order } ?? remaining.first
+        if let same = remaining.first(where: { $0.order == current.order }) { return same }
+        // Done with this exercise: go on to the next one after it, not back to one you skipped. Skipped ones come last.
+        let ordered = remaining.sorted { ($0.order, $0.index) < ($1.order, $1.index) }
+        return ordered.first { $0.order > current.order } ?? ordered.first
     }
 }
 

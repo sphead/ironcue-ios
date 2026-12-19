@@ -51,8 +51,12 @@ final class ExerciseDetailTests: XCTestCase {
         let e = next(60, 10, 4, planned: 50)!
         XCTAssertTrue(e > 60 && e <= 66, "\(e)")
         XCTAssertEqual(InSession.why(nextKg: e, loggedKg: 60, finding: false), .higher)
-        let h = next(60, 5, 0, planned: 50)!
-        XCTAssertTrue(h < 60 && h >= 45, "\(h)")
+        // Your weight wins even when it was hard: stays at 60, never back to the coach's 50; lighter than the coach stays too.
+        XCTAssertEqual(next(60, 5, 0, planned: 50), 60)
+        XCTAssertEqual(next(40, 5, 0, planned: 50), 40)
+        // Same weight as the coach: it may still lower. A set with no reps at all still lowers.
+        let h = next(60, 5, 0, planned: 60)!
         XCTAssertEqual(InSession.why(nextKg: h, loggedKg: 60, finding: false), .lower)
+        XCTAssertEqual(next(60, 0, 0, planned: 50), 37.5)
     }
 }
