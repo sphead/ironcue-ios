@@ -706,7 +706,6 @@ struct AccountView: View {
                     Button { csvURL = model.exportCsvFile() } label: { row(tr("Prepare CSV export"), tr("Every set you've logged, for Sheets, Excel or Numbers")) }
                 }
                 Button { importing = true } label: { row(tr("Import workouts (CSV)"), tr("From another app's export, or an Ironcue export")) }
-                if model.account != nil { PostRestoreRow() }
             } }
             if section == .data {
                 Section(tr("Health check")) {

@@ -57,7 +57,9 @@ enum HealthSync {
     static func requestCardioAccess() async -> Bool {
         guard available else { return false }
         do {
-            try await store.requestAuthorization(toShare: [], read: [HKObjectType.workoutType()])
+            // Distance too: a run's or ride's kilometres are read from these, not from the workout alone.
+            try await store.requestAuthorization(toShare: [], read: [HKObjectType.workoutType(),
+                                                                     HKQuantityType(.distanceWalkingRunning), HKQuantityType(.distanceCycling)])
             return true
         } catch {
             return false

@@ -26,6 +26,7 @@ struct HomeView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(Brand.warnBg, in: RoundedRectangle(cornerRadius: 14))
                     }
+                    ProgramPausedCard()
                     todayCard
                     if brandNew {
                         // A brand-new user sees only their first workout; the rest fills in as they train.
@@ -586,5 +587,33 @@ struct TipRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint(open ? tr("Shows less") : tr("Shows the whole tip"))
+    }
+}
+
+
+/// Pro ended while a Pro program was on (approved Dec 13): progress is kept; continue with Pro or pick a free program.
+struct ProgramPausedCard: View {
+    @Environment(AppModel.self) private var model
+    @State private var showPro = false
+    @State private var programs = false
+    var body: some View {
+        if let v = model.programView, v.locked {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(tr("Program paused")).font(Typo.caps).foregroundStyle(Brand.blue)
+                Text(tr("Your program is paused because Pro ended.")).font(Typo.headline).foregroundStyle(Brand.ink)
+                Text(tr("{0}: your progress and history are kept.", v.program.name)).font(Typo.small).foregroundStyle(Brand.muted)
+                HStack(spacing: 8) {
+                    Button(v.progress.weeks != nil ? tr("Get Pro to continue from week {0}", v.progress.week) : tr("Get Pro to continue")) { showPro = true }
+                        .buttonStyle(.borderedProminent).tint(Brand.blue)
+                    Button(tr("Pick a free program")) { programs = true }.buttonStyle(.bordered).tint(Brand.blue)
+                }
+                .font(Typo.label)
+            }
+            .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+            .sheet(isPresented: $showPro) { NavigationStack { ProView() } }
+            .sheet(isPresented: $programs) { ProgramsTab(onStarted: { programs = false }, startOnRoutines: false, showsDone: true, single: true) }
+        }
     }
 }

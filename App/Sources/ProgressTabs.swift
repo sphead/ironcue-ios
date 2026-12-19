@@ -118,7 +118,12 @@ private struct ProgressWeekTab: View {
     private func number(_ v: String, _ label: String, _ sub: String?, good: Bool) -> some View {
         card {
             VStack(alignment: .leading, spacing: 2) {
-                Text(v).font(Typo.number(34)).foregroundStyle(Brand.ink).lineLimit(1).minimumScaleFactor(0.6)
+                // Smaller sizes instead of scaling: scaled condensed digits lost their tops ("0" looked like "U").
+                ViewThatFits(in: .horizontal) {
+                    ForEach([34, 28, 22], id: \.self) { sz in
+                        Text(v).font(Typo.number(CGFloat(sz))).foregroundStyle(Brand.ink).lineLimit(1).fixedSize().padding(.top, 2)
+                    }
+                }
                 Text(label).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
                 Text(sub ?? " ").font(Typo.label).foregroundStyle(good ? Brand.up : Brand.muted).lineLimit(1).minimumScaleFactor(0.8)
             }

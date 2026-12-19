@@ -306,7 +306,7 @@ struct ProgramsTab: View {
                 }
             }
             .background(Brand.page)
-            .navigationTitle(tr("Programs"))
+            .navigationTitle(single && mine ? tr("My routines") : tr("Programs"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if showsDone { ToolbarItem(placement: .cancellationAction) { Button(tr("Done")) { dismiss() } } }
