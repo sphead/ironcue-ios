@@ -26,6 +26,7 @@ struct HomeView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(Brand.warnBg, in: RoundedRectangle(cornerRadius: 14))
                     }
+                    ProgramPausedCard()
                     todayCard
                     if brandNew {
                         // A brand-new user sees only their first workout; the rest fills in as they train.
@@ -103,11 +104,8 @@ struct HomeView: View {
                     .font(Typo.small).foregroundStyle(Brand.muted)
             }
             Spacer()
-            Button(action: openYou) {
-                Text(String((first ?? "?").prefix(1)).uppercased()).font(Typo.headline).foregroundStyle(.white)
-                    .frame(width: 40, height: 40).background(Brand.blue, in: Circle())
-            }
-            .accessibilityLabel(tr("You"))
+            BellButton()
+            AccountButton()
         }
         .padding(.top, 14).padding(.leading, 4)
     }
@@ -309,6 +307,7 @@ private enum YouPage: Hashable { case training, notifications, privacy, invite, 
 
 struct YouView: View {
     @Environment(AppModel.self) private var model
+    @State private var showMine: String?
     @State private var path: [YouPage] = []
     @AppStorage(AppTheme.key) private var theme = AppTheme.system.rawValue
 
@@ -316,7 +315,12 @@ struct YouView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(tr("You")).font(Typo.jakarta(28, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink).padding(.top, 14)
+                    HStack {
+                        Text(tr("You")).font(Typo.jakarta(28, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink)
+                        Spacer()
+                        BellButton()
+                    }
+                    .padding(.top, 14)
                     meCard
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                         tile("target", tr("Training"), model.profile.map { [$0.goal.label, tr("{0} days", $0.daysPerWeek)].joined(separator: " · ") } ?? tr("Goal, days, equipment")) { path.append(.training) }
@@ -341,6 +345,8 @@ struct YouView: View {
             }
             .background(Brand.page)
             .toolbar(.hidden, for: .navigationBar)
+            // Load your profile here too, so You never stays empty until Community has been opened.
+            .task { if model.account != nil { await model.loadSocial() } }
             .navigationDestination(for: YouPage.self) { p in
                 switch p {
                 case .training: if let prof = model.profile { ProfileForm(isOnboarding: false, initial: prof) }
@@ -380,24 +386,35 @@ struct YouView: View {
         let name = model.socialProfile?.displayName ?? model.profile?.displayName ?? tr("You")
         let sub = [model.socialProfile.map { "@\($0.username)" }, model.socialProfile.map { $0.isPublic ? tr("Public") : tr("Private") },
                    model.pro ? tr("Pro") : nil, tr("Level {0}", model.xpLevel.level)].compactMap { $0 }.joined(separator: " · ")
-        return Button { if model.account != nil { path.append(.profile) } else { path.append(.training) } } label: {
-            HStack(spacing: 14) {
-                Text(String(name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased()).font(Typo.jakarta(24, .heavy, relativeTo: .title2)).foregroundStyle(.white)
-                    .frame(width: 56, height: 56).background(Brand.blue, in: Circle())
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(name).font(Typo.headline).foregroundStyle(Brand.ink).lineLimit(1)
-                    Text(sub).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
+        // "My profile" (Dec 19): tap opens your public profile; the pencil edits it. No profile yet: set one up.
+        let username = model.socialProfile?.username
+        return HStack(spacing: 14) {
+            Button { if let username { showMine = username } else if model.account != nil { path.append(.profile) } else { path.append(.training) } } label: {
+                HStack(spacing: 14) {
+                    Text(String(name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased()).font(Typo.jakarta(24, .heavy, relativeTo: .title2)).foregroundStyle(.white)
+                        .frame(width: 56, height: 56).background(Brand.blue, in: Circle())
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name).font(Typo.headline).foregroundStyle(Brand.ink).lineLimit(1)
+                        Text(username == nil && model.account != nil ? tr("Set up my profile") : sub).font(Typo.small)
+                            .foregroundStyle(username == nil && model.account != nil ? Brand.blue : Brand.muted).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
                 }
-                Spacer()
-                Text(tr("Edit")).font(Typo.label).foregroundStyle(Brand.blue)
             }
-            .padding(16)
-            .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+            .buttonStyle(.plain)
+            .accessibilityLabel(name + ", " + sub)
+            .accessibilityHint(username != nil ? tr("Opens your public profile") : tr("Edit your profile"))
+            if model.account != nil {
+                Button { path.append(.profile) } label: {
+                    Image(systemName: "pencil").font(.title3).foregroundStyle(Brand.blue).frame(width: 44, height: 44)
+                }
+                .accessibilityLabel(tr("Edit your profile"))
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(name + ", " + sub)
-        .accessibilityHint(tr("Edit your profile"))
+        .padding(16)
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+        .sheet(item: Binding(get: { showMine.map { MineRef(id: $0) } }, set: { showMine = $0?.id })) { UserPageView(username: $0.id) }
     }
 }
 
@@ -434,8 +451,13 @@ struct PrivacyView: View {
                 }
                 if s.isPublic {
                     DuelSettingSection()
-                    Section {
-                        Text(tr("You choose who can comment each time you post. You can change it later from the post's menu.")).font(Typo.small).foregroundStyle(Brand.muted)
+                    Section(tr("WHO CAN COMMENT ON YOUR POSTS")) {
+                        Picker(tr("Who can comment"), selection: Binding(get: { s.commentsMode }, set: { var p = s; p.commentsMode = $0; save(p) })) {
+                            Text(tr("Everyone")).tag("everyone"); Text(tr("Followers")).tag("followers")
+                            Text(tr("Close friends")).tag("close"); Text(tr("Off")).tag("off")
+                        }
+                        .pickerStyle(.segmented)
+                        Text(tr("Applies to all your posts, old and new.")).font(Typo.small).foregroundStyle(Brand.muted)
                     }
                 }
                 // Who sees you training (your crew and people you both follow), alerts and close friends.
@@ -584,3 +606,33 @@ struct TipRow: View {
         .accessibilityHint(open ? tr("Shows less") : tr("Shows the whole tip"))
     }
 }
+
+
+/// Pro ended while a Pro program was on (approved Dec 13): progress is kept; continue with Pro or pick a free program.
+struct ProgramPausedCard: View {
+    @Environment(AppModel.self) private var model
+    @State private var showPro = false
+    @State private var programs = false
+    var body: some View {
+        if let v = model.programView, v.locked {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(tr("Program paused")).font(Typo.caps).foregroundStyle(Brand.blue)
+                Text(tr("Your program is paused because Pro ended.")).font(Typo.headline).foregroundStyle(Brand.ink)
+                Text(tr("{0}: your progress and history are kept.", v.program.name)).font(Typo.small).foregroundStyle(Brand.muted)
+                HStack(spacing: 8) {
+                    Button(v.progress.weeks != nil ? tr("Get Pro to continue from week {0}", v.progress.week) : tr("Get Pro to continue")) { showPro = true }
+                        .buttonStyle(.borderedProminent).tint(Brand.blue)
+                    Button(tr("Pick a free program")) { programs = true }.buttonStyle(.bordered).tint(Brand.blue)
+                }
+                .font(Typo.label)
+            }
+            .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+            .sheet(isPresented: $showPro) { NavigationStack { ProView() } }
+            .sheet(isPresented: $programs) { ProgramsTab(onStarted: { programs = false }, startOnRoutines: false, showsDone: true, single: true) }
+        }
+    }
+}
+
+private struct MineRef: Identifiable { let id: String }

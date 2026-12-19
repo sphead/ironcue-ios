@@ -109,6 +109,26 @@ public enum BodyMaps {
         return Int(max(0, (t + need - now + 3_599_999) / 3_600_000))
     }
 
+    /// What the data card shows for a tapped muscle: % recovered (100 = ready), days since last trained, and the
+    /// heaviest set on an exercise for it in the last 30 days (exercise id, kg, reps). Same as Android.
+    public struct Focus: Equatable, Sendable {
+        public let recovered: Int; public let daysAgo: Int?; public let top: (id: Int64, kg: Double, reps: Int)?
+        public static func == (a: Focus, b: Focus) -> Bool {
+            a.recovered == b.recovered && a.daysAgo == b.daysAgo && a.top?.id == b.top?.id && a.top?.kg == b.top?.kg && a.top?.reps == b.top?.reps
+        }
+    }
+
+    public static func focus(_ g: String, _ sets: [LoggedSet], muscleOf: [Int64: Muscle], now: Int64) -> Focus {
+        let hits = sets.filter { $0.startedAt <= now && (muscleOf[$0.exerciseId].map { MuscleWeek.bodyGroups($0).contains(g) } ?? false) }
+        guard let t = hits.map(\.startedAt).max() else { return Focus(recovered: 100, daysAgo: nil, top: nil) }
+        let n = hits.filter { $0.startedAt > t - 43_200_000 }.count
+        let need = Double(min(72, 24 + 4 * max(0, n - 3))) * 3_600_000
+        let pct = Int(min(100, max(0, Double(now - t) / need * 100)).rounded(.down))
+        let recent = hits.filter { $0.startedAt > now - 30 * 86_400_000 && $0.weightKg > 0 }
+        let best = recent.max { ($0.weightKg, $0.reps) < ($1.weightKg, $1.reps) }
+        return Focus(recovered: pct, daysAgo: Int((now - t) / 86_400_000), top: best.map { ($0.exerciseId, $0.weightKg, $0.reps) })
+    }
+
     /// The groups to suggest today: big ones that are ready, in this order.
     public static func bestToday(_ r: [String: Recovery]) -> [String] {
         ["back", "legs", "chest", "shoulders", "glutes", "legsback"].filter { r[$0] == .ready }
@@ -232,6 +252,10 @@ public enum BodyMaps {
     public static let clay = RGB(0.89, 0.86, 0.83)
     public static let muscleRest = RGB(0.81, 0.785, 0.77)
     public static let lineRest = RGB(0.60, 0.565, 0.55)
+    /// Untrained muscles: a faint line only.
+    public static let lineFaint = RGB(0.72, 0.695, 0.68)
+    /// The shorts and top (graphite, chosen Dec 19).
+    public static let graphite = RGB(0.33, 0.35, 0.42)
     /// Recovery colours (no green, approved Dec 13): blue ready, amber almost, red resting.
     public static let ready = RGB(0.376, 0.647, 0.98), almost = RGB(0.984, 0.749, 0.141), resting = RGB(0.882, 0.114, 0.282)
     /// "Behind" on the balance body.
@@ -250,20 +274,24 @@ public enum BodyMaps {
     /// `highlight` brightens one group (just tapped).
     public static func palette(heat: [String: Double], fixed: [String: RGB] = [:], accent: RGB, shown: Set<String>? = nil,
                                pulse: Set<String> = [], phase: Double = 0, highlight: String? = nil) -> [[RGB]] {
-        var fill = [RGB](repeating: clay, count: 16), line = [RGB](repeating: lineRest, count: 16)
+        // Rows: 0 skin, 1 line on skin, 2 clothing (shorts, top), 3 line on clothing. Untrained clothing stays graphite
+        // and its lines vanish; untrained skin gets only a faint line.
+        var fill = [RGB](repeating: clay, count: 16), line = [RGB](repeating: clay, count: 16)
+        var cloth = [RGB](repeating: graphite, count: 16), clothLine = [RGB](repeating: graphite, count: 16)
         for (i, g) in slots.enumerated() where i >= 3 {
             let visible = shown?.contains(g) ?? true
-            var c = muscleRest, l = lineRest
+            var c = muscleRest, l = lineFaint, on = true
             if visible, let f = fixed[g] {
                 c = muscleRest.mix(f, 0.85); l = f.times(0.55)
             } else if visible, let h = heat[g], h > 0 {
                 c = shade(accent, h); l = accent.times(0.55)
             } else if pulse.contains(g) {
                 c = muscleRest.mix(shade(accent, 0), min(1, max(0, phase)) * 0.7)
-            }
-            if highlight == g { c = c.mix(.white, 0.45) }
+            } else { on = false }
+            if highlight == g { c = c.mix(.white, 0.45); on = true }
             fill[i] = c; line[i] = l
+            cloth[i] = on ? c : graphite; clothLine[i] = on ? l : graphite
         }
-        return [fill, line]
+        return [fill, line, cloth, clothLine]
     }
 }

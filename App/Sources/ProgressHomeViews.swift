@@ -22,7 +22,7 @@ struct ProgressHub: View {
             ProgressTabsView(open: { path.append($0) }, tab: $tab)
                 .navigationTitle(tr("Progress"))
                 .navigationBarTitleDisplayMode(.large)
-                .toolbar { ToolbarItem(placement: .primaryAction) { AccountButton() } }
+                .toolbar { ToolbarItem(placement: .primaryAction) { BellButton() }; ToolbarItem(placement: .primaryAction) { AccountButton() } }
                 .navigationDestination(for: ProgressRoute.self) { r in
                     switch r {
                     case .strength: StatsView(only: .strength).navigationTitle(tr("Strength")).navigationBarTitleDisplayMode(.inline)

@@ -107,6 +107,7 @@ struct CommunityTab: View {
     @State private var invite = false
     @State private var path: [CommunitySection] = []
     @State private var search = false
+    @State private var showSaved = false
     @State private var editProfile = false
     @State private var openUser: String?
     @State private var inbox = false
@@ -159,6 +160,7 @@ struct CommunityTab: View {
                 SearchSheet(openUser: { u in search = false; openUser = u }, openPrograms: { search = false; openPrograms() })
             }
             .sheet(isPresented: $editProfile) { ProfileEditor() }
+            .sheet(isPresented: $showSaved) { SavedPostsView(goToWorkout: goToWorkout) }
             .sheet(item: Binding(get: { openUser.map(UserRef.init) }, set: { openUser = $0?.id })) { u in
                 UserPageView(username: u.id, openPrograms: { openUser = nil; openPrograms() }, goToWorkout: { openUser = nil; goToWorkout() })
             }
@@ -175,13 +177,10 @@ struct CommunityTab: View {
                     .accessibilityLabel(tr("Search people and routines"))
             }
             ToolbarItem(placement: .primaryAction) {
-                Button { inbox = true } label: {
-                    Image(systemName: model.activityUnseen > 0 ? "bell.badge.fill" : "bell")
-                        .symbolRenderingMode(.multicolor)
-                        .frame(width: 44, height: 44)
-                }
-                .accessibilityLabel(model.activityUnseen > 0 ? tr("Activity, {0} new", model.activityUnseen) : tr("Activity"))
+                Button { showSaved = true } label: { Image(systemName: "bookmark").frame(width: 44, height: 44) }
+                    .accessibilityLabel(tr("Saved"))
             }
+            ToolbarItem(placement: .primaryAction) { BellButton() }
         }
         ToolbarItem(placement: .primaryAction) { AccountButton() }
     }
@@ -205,12 +204,13 @@ private struct CommunityHome: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
+                if model.socialProfile?.official == true { OfficialToolsCard(onPosted: { reload += 1 }) }
+                StoriesRow(posts: posts)
                 FriendRequestBanner()
                 TrainingNowStrip(onAdd: search, goToWorkout: goToWorkout)
                 DuelsCard(openUser: openUser)
                 StreakBoardCard(openUser: openUser, more: { open(.boards) })
                 me
-                if model.socialProfile?.official == true { OfficialToolsCard(onPosted: { reload += 1 }) }
                 tiles
                 if let t = posts.first(where: { $0.kind == "tip" && $0.official }) { tipCard(t) }
                 HStack {
@@ -509,6 +509,7 @@ struct StoryPostRow: View {
     var pinned = false
     @State private var reporting = false
     @State private var confirmBlock = false
+    @State private var doubleTaps = 0
     @State private var showComments = false
 
     /// "Dec 10 · Legs · 45 min"
@@ -591,10 +592,12 @@ struct StoryPostRow: View {
                     }
                 }
                 .contentShape(Rectangle())
+                // Double-tap: react 💪 (moves your reaction there; never stacks). Single tap opens the post.
+                .onTapGesture(count: 2) { if !post.mine && post.kind == "workout" { doubleTaps += 1 } }
                 .onTapGesture { onOpen?() }
             }
             if !preview && post.kind == "workout" {
-                ReactionRow(post: post, onComments: { if let onOpen { onOpen() } else { showComments = true } })
+                ReactionRow(post: post, doubleTaps: doubleTaps, onComments: { if let onOpen { onOpen() } else { showComments = true } })
             }
             if compact && !preview && post.kind == "workout" {
                 Button { onOpen?() } label: { Text(tr("See the whole workout")).font(Typo.label).foregroundStyle(Brand.blue) }
@@ -787,9 +790,12 @@ struct PostBadgesRow: View {
 /// 💪 🔥 👏 (not on your own post) and the comments button.
 struct ReactionRow: View {
     let post: SocialAPI.Post
+    /// Bumped by a double-tap on the post: react 💪.
+    var doubleTaps = 0
     var onComments: () -> Void
     @State private var mine: Set<String> = []
     @State private var counts: [String: Int] = [:]
+    @State private var saved = false
     /// Bumped on each tap: the reaction pops and a copy floats up (not when un-reacting).
     @State private var bumps: [String: Int] = [:]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -798,13 +804,7 @@ struct ReactionRow: View {
         HStack(spacing: 6) {
             ForEach(SocialAPI.reactionKinds, id: \.0) { k, emoji in
                 let on = mine.contains(k)
-                Button {
-                    guard !post.mine else { return }
-                    if !on && !reduceMotion { bumps[k, default: 0] += 1 }
-                    if on { mine.remove(k) } else { mine.insert(k) }
-                    counts[k] = max((counts[k] ?? 0) + (on ? -1 : 1), 0)
-                    Task { _ = await SocialAPI.react(post.id, k, !on) }
-                } label: {
+                Button { tap(k) } label: {
                     Text("\(emoji) \(counts[k] ?? 0)").font(Typo.label.weight(.bold))
                         .padding(.horizontal, 12).padding(.vertical, 7)
                         .background(on ? Brand.blueSoft : Color.clear, in: Capsule())
@@ -826,78 +826,122 @@ struct ReactionRow: View {
                 .accessibilityLabel(tr("{0} reactions: {1}", emoji, counts[k] ?? 0))
             }
             Spacer()
+            if !post.mine {
+                Button { saved.toggle(); let on = saved; Task { _ = await SocialAPI.save(post.id, on) } } label: {
+                    Image(systemName: saved ? "bookmark.fill" : "bookmark").foregroundStyle(saved ? Brand.blue : Brand.muted).frame(width: 36, height: 36)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(saved ? tr("Saved") : tr("Save post"))
+            }
             if post.canComment || post.comments > 0 {
-                Button(post.comments > 0 ? tr("{0} comments", post.comments) : tr("Comment"), action: onComments).font(Typo.label)
+                Button(post.comments == 0 ? tr("Comment") : post.comments == 1 ? tr("View 1 comment") : tr("View all {0} comments", post.comments),
+                       action: onComments).font(Typo.label)
             }
         }
-        .onAppear { mine = post.myReactions; counts = post.reactions }
+        .onAppear { mine = post.myReactions; counts = post.reactions; saved = post.saved }
+        .onChange(of: doubleTaps) { _, _ in if !mine.contains("strong") { tap("strong") } else if !reduceMotion { bumps["strong", default: 0] += 1 } }
+    }
+
+    /// One reaction per person: tapping another moves yours there; tapping yours again removes it. Counts update at once.
+    private func tap(_ k: String) {
+        guard !post.mine else { return }
+        let on = mine.contains(k)
+        if on {
+            mine.remove(k); counts[k] = max((counts[k] ?? 0) - 1, 0)
+        } else {
+            for old in mine { counts[old] = max((counts[old] ?? 0) - 1, 0) }
+            mine = [k]; counts[k] = (counts[k] ?? 0) + 1
+            if !reduceMotion { bumps[k, default: 0] += 1 }
+        }
+        Task { _ = await SocialAPI.react(post.id, k, !on) }
     }
 }
 
 /// Comments: read, write (if the post allows you), delete your own or any on your post, report, and the owner's setting.
 struct CommentsSheet: View {
     let post: SocialAPI.Post
+    @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var list: [SocialAPI.Comment] = []
     @State private var text = ""
     @State private var error: String?
-    @State private var mode = "followers"
     @State private var reporting: SocialAPI.Comment?
     @State private var reload = 0
+    @State private var sending = false
 
+    // Comments like Instagram (approved Dec 14): caption on top, avatar + bold @username + text + time, the input bar
+    // pinned at the bottom, long-press to delete or report. "Who can comment" lives in You → Privacy now.
     var body: some View {
         NavigationStack {
-            List {
-                if post.mine {
-                    Section(tr("Who can comment")) {
-                        Picker(tr("Who can comment"), selection: $mode) {
-                            Text(tr("Everyone")).tag("everyone"); Text(tr("Followers")).tag("followers")
-                            Text(tr("Close friends")).tag("close"); Text(tr("Off")).tag("off")
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if !post.caption.isEmpty {
+                        HStack(alignment: .top, spacing: 10) {
+                            Avatar(name: post.displayName, size: 36)
+                            (Text(post.username).font(Typo.bodyBold) + Text("  ") + Text(post.caption).font(Typo.body)).foregroundStyle(Brand.ink)
                         }
-                        .pickerStyle(.segmented)
-                        .onChange(of: mode) { _, m in Task { _ = await SocialAPI.setPostComments(post.id, m) } }
+                        Divider()
                     }
-                }
-                Section {
-                    if list.isEmpty { Text(tr("No comments yet.")).foregroundStyle(Brand.muted) }
+                    if list.isEmpty { Text(tr("No comments yet.")).font(Typo.body).foregroundStyle(Brand.muted) }
                     ForEach(list) { c in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(c.displayName).font(Typo.label.weight(.bold))
-                            Text(c.text).font(Typo.body)
+                        HStack(alignment: .top, spacing: 10) {
+                            Avatar(name: c.displayName, size: 36)
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 4) {
+                                    Text(c.username).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                                    if c.official { OfficialBadge() }
+                                    Text(ShortAgo.text(c.at)).font(Typo.small).foregroundStyle(Brand.muted)
+                                }
+                                Text(c.text).font(Typo.body).foregroundStyle(Brand.ink)
+                            }
+                            Spacer(minLength: 0)
                         }
-                        .swipeActions {
+                        .contentShape(Rectangle())
+                        .contextMenu {
                             if c.canDelete {
                                 Button(tr("Delete"), role: .destructive) { Task { _ = await SocialAPI.deleteComment(c.id); reload += 1 } }
-                            } else {
-                                Button(tr("Report")) { reporting = c }
                             }
+                            if !c.mine { Button(tr("Report")) { reporting = c } }
                         }
                     }
                 }
-                if post.canComment && mode != "off" {
-                    Section {
-                        TextField(tr("Add a comment"), text: $text, axis: .vertical)
-                            .lineLimit(1...4)
-                            .onChange(of: text) { _, t in if t.count > 300 { text = String(t.prefix(300)) } }
-                        if let error { Text(error).font(Typo.small).foregroundStyle(Brand.down) }
-                        Button(tr("Post comment")) {
-                            error = nil
-                            let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                            Task {
-                                if case .ok = await SocialAPI.addComment(post.id, t) { text = ""; reload += 1 } else { error = tr("Couldn't post that comment.") }
-                            }
+                .padding(18)
+            }
+            .background(Brand.page)
+            .safeAreaInset(edge: .bottom) { inputBar }
+            .navigationTitle(tr("Comments"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Close")) { dismiss() }.tint(Brand.blue) } }
+            .task(id: reload) { if case .ok(let l) = await SocialAPI.comments(post.id) { list = l } }
+            .sheet(item: $reporting) { c in ReportSheet { reason in Task { _ = await SocialAPI.reportComment(c.id, reason: reason) } } }
+        }
+    }
+
+    @ViewBuilder private var inputBar: some View {
+        if post.canComment {
+            VStack(spacing: 4) {
+                if let error { Text(error).font(Typo.small).foregroundStyle(Brand.down) }
+                HStack(spacing: 10) {
+                    Avatar(name: model.socialProfile?.displayName ?? "?", size: 32)
+                    TextField(tr("Add a comment…"), text: $text, axis: .vertical)
+                        .lineLimit(1...4)
+                        .onChange(of: text) { _, t in if t.count > 300 { text = String(t.prefix(300)) } }
+                    let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    Button(tr("Post")) {
+                        error = nil; sending = true
+                        Task {
+                            if case .ok = await SocialAPI.addComment(post.id, t) { text = ""; reload += 1 } else { error = tr("Couldn't post that comment.") }
+                            sending = false
                         }
-                        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
-                } else if !post.mine {
-                    Text(tr("Comments are limited on this post.")).font(Typo.small).foregroundStyle(Brand.muted)
+                    .font(Typo.bodyBold).foregroundStyle(t.isEmpty ? Brand.muted : Brand.blue)
+                    .disabled(t.isEmpty || sending)
                 }
             }
-            .navigationTitle(tr("Comments"))
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Close")) { dismiss() } } }
-            .task(id: reload) { if case .ok(let l) = await SocialAPI.comments(post.id) { list = l } }
-            .onAppear { mode = post.commentsMode ?? "followers" }
-            .sheet(item: $reporting) { c in ReportSheet { reason in Task { _ = await SocialAPI.reportComment(c.id, reason: reason) } } }
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            .background(.bar)
+        } else if !post.mine {
+            Text(tr("Comments are limited on this post.")).font(Typo.small).foregroundStyle(Brand.muted).padding(12).frame(maxWidth: .infinity).background(.bar)
         }
     }
 }
@@ -1434,11 +1478,12 @@ struct ProfileEditor: View {
             .toolbar {
                 if !asPage { ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(tr("Save")) { Task { await save() } }.disabled(busy || !(agreed || model.socialProfile != nil))
+                    Button(tr("Save")) { Task { await save() } }.disabled(busy || !loaded || name.trimmingCharacters(in: .whitespaces).isEmpty || !(agreed || model.socialProfile != nil))
                 }
             }
-            .onAppear {
+            .task {
                 guard !loaded else { return }
+                if model.socialProfile == nil && model.account != nil { await model.loadSocial() }
                 loaded = true
                 if let p = model.socialProfile {
                     username = p.username; name = p.displayName; isPublic = p.isPublic; agreed = true
@@ -1480,12 +1525,13 @@ struct ProfileEditor: View {
         let trimmedGym = gym.trimmingCharacters(in: .whitespacesAndNewlines)
         let p = SocialAPI.Profile(username: username, displayName: String(name.trimmingCharacters(in: .whitespaces).prefix(40)), isPublic: isPublic,
                                   discoverable: discoverable, onBoards: onBoards, showProgram: showProgram, gym: trimmedGym.isEmpty ? nil : trimmedGym,
-                                  allowCopy: allowCopy)
+                                  allowCopy: allowCopy, commentsMode: model.socialProfile?.commentsMode ?? "followers")
         let r = await SocialAPI.setProfile(p)
         busy = false
         switch r {
         case .ok(let saved):
             model.socialProfile = saved
+            model.syncLocalName(saved.displayName)
             await model.syncCommunity(force: true)
             if firstTime && saved.isPublic && !PickToFollowSheet.shown { pickToFollow = true } else { dismiss() }
         case .failed(let m, _): error = m
@@ -1503,6 +1549,7 @@ struct UserPageView: View {
     @State private var reload = 0
     @State private var reporting = false
     @State private var copying: SocialAPI.Post?
+    @State private var grid = true
     @State private var opened: SocialAPI.Post?
     @State private var duelWith = false
     @State private var comparing = false
@@ -1580,9 +1627,24 @@ struct UserPageView: View {
                         StoryPostRow(post: pinnedPost, onUser: {}, onChanged: { reload += 1 }, onCopy: { copying = pinnedPost },
                                      onOpen: { opened = pinnedPost }, onPin: pinAction(p, pinnedPost), pinned: true)
                     }
-                    ForEach(p.posts.filter { $0.id != p.pinned?.id }) { post in
-                        StoryPostRow(post: post, onUser: {}, onChanged: { reload += 1 }, onCopy: { copying = post },
-                                     onOpen: { opened = post }, onPin: pinAction(p, post))
+                    Picker("", selection: $grid) {
+                        Image(systemName: "square.grid.3x3").tag(true).accessibilityLabel(tr("Grid"))
+                        Image(systemName: "list.bullet").tag(false).accessibilityLabel(tr("List"))
+                    }
+                    .pickerStyle(.segmented)
+                    if grid {
+                        // Profile grid (approved Dec 14): one tile per workout; tap to open it.
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                            ForEach(p.posts.filter { $0.id != p.pinned?.id && $0.kind == "workout" }) { post in
+                                Button { opened = post } label: { PostTile(post: post) }.buttonStyle(.plain)
+                            }
+                        }
+                        .listRowSeparator(.hidden)
+                    } else {
+                        ForEach(p.posts.filter { $0.id != p.pinned?.id }) { post in
+                            StoryPostRow(post: post, onUser: {}, onChanged: { reload += 1 }, onCopy: { copying = post },
+                                         onOpen: { opened = post }, onPin: pinAction(p, post))
+                        }
                     }
                 } else {
                     Text(error ?? tr("Loading…")).foregroundStyle(Brand.muted)
@@ -1816,67 +1878,6 @@ struct PostComposer: View {
     }
 }
 
-// MARK: - Activity inbox
-
-struct ActivityInboxView: View {
-    var openUser: (String) -> Void
-    var openChallenges: () -> Void
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            List {
-                if model.activity.isEmpty {
-                    EmptyStateCard(title: tr("Nothing new yet"),
-                                   message: tr("New followers, likes, requests to train together and challenge badges show up here."),
-                                   action: tr("Join a challenge"), onAction: openChallenges)
-                }
-                ForEach(model.activity) { i in
-                    Button {
-                        switch i.kind {
-                        case "badge": openChallenges()
-                        case "likes": if let u = model.socialProfile?.username { openUser(u) }
-                        default: if let u = i.username { openUser(u) }
-                        }
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: icon(i.kind)).foregroundStyle(i.kind == "likes" ? Brand.down : Brand.blue)
-                                .frame(width: 40, height: 40).background(Brand.blueSoft, in: Circle())
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(CommunityCheck.line(i)).font(Typo.body).foregroundStyle(Brand.ink)
-                                Text(Date(timeIntervalSince1970: Double(i.at) / 1000).formatted(date: .abbreviated, time: .shortened))
-                                    .font(Typo.small).foregroundStyle(Brand.muted)
-                            }
-                            if i.kind == "record", let pid = i.postId { KudosButton(postId: pid) }
-                        }
-                        .frame(minHeight: 44)
-                    }
-                    .buttonStyle(.plain)
-                }
-                Text(tr("Choose which of these also notify you in Account → Notifications.")).font(Typo.small).foregroundStyle(Brand.muted)
-                    .listRowSeparator(.hidden)
-            }
-            .listStyle(.plain)
-            .navigationTitle(tr("Activity"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Done")) { dismiss() } } }
-            .task { await model.loadActivity(); model.markActivitySeen() }
-            .refreshable { await model.loadActivity(); model.markActivitySeen() }
-        }
-    }
-
-    private func icon(_ kind: String) -> String {
-        switch kind {
-        case "follow": return "person.badge.plus"
-        case "likes": return "heart.fill"
-        case "badge", "record": return "trophy.fill"
-        case "comment": return "text.bubble.fill"
-        default: return "dumbbell.fill"
-        }
-    }
-}
-
 // MARK: - Shared routines
 
 /// A shared-routine link was opened: show it and offer to add it.
@@ -2052,19 +2053,24 @@ struct OfficialToolsCard: View {
     @State private var tips = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                OfficialBadge()
-                Text(tr("Official tools")).font(Typo.bodyBold).foregroundStyle(Brand.blueInk)
+        // Restyled to the new design (canvas F18Official), shown near the top of Community.
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Image(systemName: "megaphone.fill").foregroundStyle(Brand.blue).frame(width: 40, height: 40).background(Brand.blueSoft, in: Circle())
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 4) { Text(tr("Official tools")).font(Typo.headline).foregroundStyle(Brand.ink); OfficialBadge() }
+                    Text(tr("Weekly tips post themselves once a week. Pin a post from your profile page.")).font(Typo.small).foregroundStyle(Brand.muted)
+                }
             }
-            Text(tr("Weekly tips post themselves once a week. Pin a post from your profile page.")).font(Typo.small).foregroundStyle(Brand.blueInk)
-            HStack {
-                Button(tr("New announcement")) { announcing = true }.buttonStyle(.borderedProminent)
-                Button(tr("Upcoming tips")) { tips = true }.buttonStyle(.bordered)
+            HStack(spacing: 8) {
+                Button(tr("New announcement")) { announcing = true }.buttonStyle(.borderedProminent).tint(Brand.blue)
+                Button(tr("Upcoming tips")) { tips = true }.buttonStyle(.bordered).tint(Brand.blue)
             }
+            .font(Typo.label)
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Brand.blueSoft, in: RoundedRectangle(cornerRadius: 16))
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
         .sheet(isPresented: $announcing) { AnnounceSheet(onPosted: onPosted) }
         .sheet(isPresented: $tips) { UpcomingTipsSheet() }
     }
@@ -2101,7 +2107,9 @@ private struct AnnounceSheet: View {
                             busy = false
                             switch r {
                             case .ok: onPosted(); dismiss()
-                            case .failed(let m, _): error = m
+                            case .failed(let m, let code):
+                                error = code == 403 ? tr("For safety, sign out and sign in again to post as Ironcue.")
+                                    : code == 429 ? tr("Up to 3 announcements a day. Try again tomorrow.") : m
                             }
                         }
                     }
@@ -2167,5 +2175,111 @@ private struct UpcomingTipsSheet: View {
         case .ok(let t): tools = t; error = nil
         case .failed(let m, _): error = m
         }
+    }
+}
+
+
+/// Saved posts (bookmarks): open one to copy its workout into a routine (free routine limit still applies).
+struct SavedPostsView: View {
+    var goToWorkout: () -> Void = {}
+    @Environment(\.dismiss) private var dismiss
+    @State private var posts: [SocialAPI.Post]?
+    @State private var copying: SocialAPI.Post?
+    @State private var reload = 0
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    Text(tr("Posts you saved. Open one to copy its workout into a routine.")).font(Typo.small).foregroundStyle(Brand.muted)
+                    if let posts, posts.isEmpty {
+                        EmptyStateCard(title: tr("Nothing saved yet"), message: tr("Tap the bookmark on a post to keep it here."), action: nil, onAction: {})
+                    }
+                    ForEach(posts ?? []) { p in
+                        StoryPostRow(post: p, onUser: {}, onChanged: { reload += 1 }, onCopy: { copying = p })
+                    }
+                }
+                .padding(16)
+            }
+            .background(Brand.page)
+            .navigationTitle(tr("Saved"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Done")) { dismiss() }.tint(Brand.blue) } }
+            .task(id: reload) { if case .ok(let l) = await SocialAPI.saved() { posts = l } else if posts == nil { posts = [] } }
+            .sheet(item: $copying) { CopyWorkoutSheet(post: $0, goToWorkout: { dismiss(); goToWorkout() }) }
+        }
+    }
+}
+
+/// Training stories (approved Dec 14): people you follow who posted a workout in the last 24 h; ring = not seen yet.
+struct StoriesRow: View {
+    let posts: [SocialAPI.Post]
+    @State private var open: SocialAPI.Post?
+    @AppStorage("stories_seen") private var seenRaw = ""
+    private var seen: Set<String> { Set(seenRaw.split(separator: ",").map(String.init)) }
+
+    static func stories(_ posts: [SocialAPI.Post], now: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) -> [SocialAPI.Post] {
+        var byUser: [String: SocialAPI.Post] = [:]
+        for p in posts where !p.mine && p.kind == "workout" && now - p.createdAt < 86_400_000 {
+            if (byUser[p.username]?.createdAt ?? 0) < p.createdAt { byUser[p.username] = p }
+        }
+        return byUser.values.sorted { $0.createdAt > $1.createdAt }
+    }
+
+    var body: some View {
+        let list = Self.stories(posts)
+        if !list.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 14) {
+                    ForEach(list) { p in
+                        let new = !seen.contains(p.id)
+                        Button {
+                            open = p
+                            if new { seenRaw = (Array(seen.suffix(200)) + [p.id]).joined(separator: ",") }
+                        } label: {
+                            VStack(spacing: 4) {
+                                Avatar(name: p.displayName, size: 56)
+                                    .padding(3)
+                                    .overlay(Circle().stroke(new ? Brand.blue : Brand.line, lineWidth: new ? 2.5 : 1))
+                                Text(p.username).font(Typo.small).foregroundStyle(Brand.ink).lineLimit(1).frame(width: 66)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(tr("{0} trained: {1}", p.displayName, p.workout.title))
+                    }
+                }
+                .padding(.horizontal, 2).padding(.vertical, 4)
+            }
+            .sheet(item: $open) { p in
+                NavigationStack {
+                    ScrollView { StoryPostRow(post: p, onUser: {}, onChanged: {}, onCopy: {}).padding(16) }
+                        .background(Brand.page)
+                        .navigationTitle(p.displayName).navigationBarTitleDisplayMode(.inline)
+                }
+                .presentationDetents([.medium, .large])
+            }
+        }
+    }
+}
+
+/// One tile of the profile grid: the workout's muscles, title and date.
+struct PostTile: View {
+    let post: SocialAPI.Post
+    var body: some View {
+        let w = post.workout
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 2) {
+                ForEach(Array(post.extras.muscles.prefix(3).enumerated()), id: \.offset) { i, _ in
+                    Capsule().fill(Brand.blue.opacity([1, 0.6, 0.3][i])).frame(height: 6)
+                }
+            }
+            Text(w.title.isEmpty ? tr("Workout") : w.title).font(Typo.label.weight(.bold)).foregroundStyle(Brand.ink).lineLimit(2)
+            Spacer(minLength: 0)
+            Text(tr("{0} sets", w.sets)).font(Typo.small).foregroundStyle(Brand.muted)
+            Text(ShortAgo.text(post.createdAt)).font(Typo.small).foregroundStyle(Brand.muted)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, minHeight: 110, alignment: .topLeading)
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line))
     }
 }

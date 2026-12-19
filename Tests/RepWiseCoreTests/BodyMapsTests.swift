@@ -79,7 +79,7 @@ final class BodyMapsTests: EngineTestCase {
         let accent = BodyMaps.RGB(1, 0, 0)
         let p = BodyMaps.palette(heat: ["chest": 1], fixed: ["back": BodyMaps.ready], accent: accent, highlight: "core")
         let chest = BodyMaps.slots.firstIndex(of: "chest")!, back = BodyMaps.slots.firstIndex(of: "back")!, core = BodyMaps.slots.firstIndex(of: "core")!
-        XCTAssertEqual(p.count, 2); XCTAssertEqual(p[0].count, 16)
+        XCTAssertEqual(p.count, 4); XCTAssertEqual(p[0].count, 16); XCTAssertEqual(p[2][BodyMaps.slots.firstIndex(of: "legs")!], BodyMaps.graphite)
         close(p[0][chest], accent.times(0.92))
         XCTAssertEqual(p[0][1], BodyMaps.clay)
         close(p[0][back], BodyMaps.muscleRest.mix(BodyMaps.ready, 0.85))
@@ -109,5 +109,13 @@ final class BodyMapsTests: EngineTestCase {
         // During a workout, + adds straight in.
         XCTAssertTrue(again.queueNext(ids[7])); XCTAssertTrue(again.upNext.isEmpty)
         XCTAssertTrue(again.activeWorkout!.sets.contains { $0.exerciseId == ids[7] })
+    }
+
+    func testFocusCard() {
+        let h: Int64 = 3_600_000, now: Int64 = 100 * 86_400_000
+        XCTAssertEqual(BodyMaps.focus("chest", [], muscleOf: muscleOf, now: now).recovered, 100)
+        let f = BodyMaps.focus("chest", [set(1, now - 12 * h), LoggedSet(exerciseId: 1, workoutId: 1, weightKg: 80, reps: 5, rir: nil, startedAt: now - 12 * h)], muscleOf: muscleOf, now: now)
+        XCTAssertEqual(f.recovered, 50); XCTAssertEqual(f.daysAgo, 0); XCTAssertEqual(f.top?.kg, 80); XCTAssertEqual(f.top?.reps, 5)
+        XCTAssertEqual(BodyMaps.focus("chest", [set(1, now - 30 * h)], muscleOf: muscleOf, now: now).recovered, 100)
     }
 }

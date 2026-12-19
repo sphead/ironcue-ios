@@ -579,7 +579,7 @@ struct ProgramCard: View {
 
     var body: some View {
         Card {
-            Text(tr("Program")).font(Typo.headline)
+            Text(tr("Training block")).font(Typo.headline)
             if let s = model.blockStatus {
                 Text(tr("Week {0} of {1} · ", s.week, s.weeks) + (s.phase == .build ? tr("building") : (s.phase == .lighter ? tr("lighter week") : tr("test week"))))
                     .font(Typo.bodyBold)

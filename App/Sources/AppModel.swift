@@ -529,7 +529,15 @@ final class AppModel {
 
     // MARK: profile & session options
 
-    func saveProfile(_ p: Profile) { store.saveProfile(p); refresh() }
+    func saveProfile(_ p: Profile) { store.saveProfile(p); refresh(); pushName(p.displayName) }
+
+    /// The name changed in the training profile: change it on your public profile too.
+    private func pushName(_ name: String?) {
+        let n = String((name ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
+        guard !n.isEmpty, var sp = socialProfile, sp.displayName != n else { return }
+        sp.displayName = n
+        Task { if case .ok(let saved) = await SocialAPI.setProfile(sp) { socialProfile = saved } }
+    }
 
     /// The three setup answers, held until the backup check is done (a restored profile wins).
     var quickAnswers: QuickAnswers?
@@ -711,10 +719,19 @@ final class AppModel {
     }
     func bestKg(of exerciseId: Int64) -> Double? { completedSets.filter { $0.exerciseId == exerciseId }.map(\.weightKg).max() }
 
+    /// Bumped when a set beats your best on that exercise (before this workout): the record burst plays.
+    private(set) var recordBurst = 0
+    private(set) var recordName = ""
+
     func logSet(_ s: WorkoutSet) {
         let firstSet = active?.sets.contains { $0.completed } == false && !clockTapped
         var t = s
         t.completed = true
+        let before = completedSets.filter { $0.exerciseId == s.exerciseId && $0.workoutId != active?.id }.map(\.weightKg).max()
+        if let before, t.weightKg > before, t.reps > 0, AntiCheat.plausibleRecord(weightKg: t.weightKg, reps: t.reps, previousBestKg: before) {
+            recordName = exercise(s.exerciseId)?.name ?? ""
+            recordBurst += 1
+        }
         store.updateSet(t)
         adjustRemaining(after: t)
         if firstSet { startClock(logged: true) }
@@ -1178,7 +1195,19 @@ final class AppModel {
     var pendingShareCode: String?
 
     func loadSocial() async {
-        if case .ok(let (p, blocked)) = await SocialAPI.me() { socialProfile = p; blockedUsers = blocked }
+        if case .ok(let (p, blocked)) = await SocialAPI.me() {
+            socialProfile = p; blockedUsers = blocked
+            if let p { syncLocalName(p.displayName) }
+        }
+    }
+
+    /// One name everywhere: the coach welcome, Home and History read the name on the phone,
+    /// Community reads the profile name. Saving the profile copies the name to the phone too.
+    func syncLocalName(_ name: String) {
+        let n = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
+        guard !n.isEmpty, var p = profile, p.displayName != n else { return }
+        p.displayName = n
+        saveProfile(p)
     }
 
     /// "Restore from my posts": your own workout posts whose workout isn't in your history.
@@ -1243,6 +1272,20 @@ final class AppModel {
 
     func loadActivity() async {
         if case .ok(let list) = await SocialAPI.activity() { activity = list }
+    }
+
+    /// Live banners waiting to show (newest activity while the app is open), at most 3.
+    var banners: [SocialAPI.ActivityItem] = []
+    private var bannerSince = Int64(Date().timeIntervalSince1970 * 1000)
+
+    /// Checks for new activity while the app is open; new items become banners (not while you log a workout).
+    func pollActivity() async {
+        guard account != nil, socialProfile != nil else { return }
+        await loadActivity()
+        let fresh = activity.filter { $0.at > bannerSince }.sorted { $0.at < $1.at }
+        if let newest = fresh.last?.at { bannerSince = newest }
+        guard active == nil, !fresh.isEmpty else { return }
+        banners = Array((banners + fresh).suffix(3))
     }
     func markActivitySeen() {
         guard let newest = activity.map(\.at).max() else { return }

@@ -332,6 +332,7 @@ struct MainTabs: View {
     @State private var tab: MainTab = .home
     @State private var showPro = false
     @State private var showHistory = false
+    @State private var showActivity = false
     @State private var showAccount = false
     /// The new-terms prompt steps aside while someone exports or deletes their data.
     @State private var termsPaused = false
@@ -364,6 +365,10 @@ struct MainTabs: View {
         }
         // Tab switch: a light tick (the system tab bar can't animate its icons).
         .sensoryFeedback(.selection, trigger: tab)
+        // Your profile is loaded at start, so You, Home and the coach show your name straight away.
+        .task { if model.account != nil && model.socialProfile == nil { await model.loadSocial() } }
+        // Load both bodies once at start, so muscle colours show at once when a body screen opens.
+        .task { _ = BodyScene.Model.load(female: false); _ = BodyScene.Model.load(female: true) }
         // Discarding (or finishing) ends the workout: close the full-screen workout so the tabs come back,
         // instead of leaving an empty "No workout yet today" page with no way out but the account button.
         .onChange(of: model.active == nil) { _, ended in
@@ -407,7 +412,17 @@ struct MainTabs: View {
         .sheet(isPresented: Binding(get: { friends.showRequests && model.celebration == nil }, set: { friends.showRequests = $0 })) {
             RequestsView()
         }
+        .sheet(isPresented: $showActivity) { ActivityInboxView(openChallenges: { showActivity = false; tab = .together }) }
+        .modifier(ActivityBannerHost())
+        .environment(\.openActivity, { showActivity = true })
         .environment(\.openAccount, { tab = .you })
+        // Live banners: check for new activity every 2 minutes while the app is open.
+        .task(id: model.socialProfile?.username) {
+            while !Task.isCancelled {
+                await model.pollActivity()
+                try? await Task.sleep(for: .seconds(120))
+            }
+        }
     }
 
     @ViewBuilder private var resumeBar: some View {

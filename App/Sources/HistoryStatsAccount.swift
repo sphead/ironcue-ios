@@ -706,7 +706,6 @@ struct AccountView: View {
                     Button { csvURL = model.exportCsvFile() } label: { row(tr("Prepare CSV export"), tr("Every set you've logged, for Sheets, Excel or Numbers")) }
                 }
                 Button { importing = true } label: { row(tr("Import workouts (CSV)"), tr("From another app's export, or an Ironcue export")) }
-                if model.account != nil { PostRestoreRow() }
             } }
             if section == .data {
                 Section(tr("Health check")) {
@@ -770,13 +769,6 @@ struct AccountView: View {
                 Link(tr("Exercise data by RepDB (repdb.co)"), destination: URL(string: "https://repdb.co")!)
                     .font(Typo.small).tint(Brand.link)
                     .frame(maxWidth: .infinity)
-                // Required by the BodyParts3D licence (CC BY 4.0): the 3D muscle outlines come from it.
-                Link(destination: URL(string: "https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html")!) {
-                    Text(verbatim: "3D muscles: BodyParts3D, © The Database Center for Life Science, licensed under CC Attribution 4.0 International")
-                        .multilineTextAlignment(.center)
-                }
-                .font(Typo.small).tint(Brand.link)
-                .frame(maxWidth: .infinity)
             }
             .listRowBackground(Color.clear) }
         }

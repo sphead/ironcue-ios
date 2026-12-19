@@ -118,7 +118,12 @@ private struct ProgressWeekTab: View {
     private func number(_ v: String, _ label: String, _ sub: String?, good: Bool) -> some View {
         card {
             VStack(alignment: .leading, spacing: 2) {
-                Text(v).font(Typo.number(34)).foregroundStyle(Brand.ink).lineLimit(1).minimumScaleFactor(0.6)
+                // Smaller sizes instead of scaling: scaled condensed digits lost their tops ("0" looked like "U").
+                ViewThatFits(in: .horizontal) {
+                    ForEach([34, 28, 22], id: \.self) { sz in
+                        Text(v).font(Typo.number(CGFloat(sz))).foregroundStyle(Brand.ink).lineLimit(1).fixedSize().padding(.top, 2)
+                    }
+                }
                 Text(label).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
                 Text(sub ?? " ").font(Typo.label).foregroundStyle(good ? Brand.up : Brand.muted).lineLimit(1).minimumScaleFactor(0.8)
             }
@@ -140,21 +145,16 @@ private struct ProgressWeekTab: View {
             ZStack(alignment: .top) {
                 Body3DView(slots: [BodySlot(female: model.bodyFemale), BodySlot(female: model.bodyFemale, back: true)], heat: heat,
                            pulse: lastWeek ? [] : MuscleWeek.behind(heat, workoutsThisWeek: s.workoutsThisWeek),
-                           replay: lastWeek ? 1 : 0, highlight: tapped, accent: UIColor(Brand.blue),
-                           reduceMotion: reduceMotion, onTap: { g in withAnimation(.easeOut(duration: 0.2)) { tapped = g } })
+                           replay: lastWeek ? 1 : 0, focus: tapped, highlight: tapped, accent: UIColor(Brand.blue),
+                           reduceMotion: reduceMotion, onTap: { g in withAnimation(.easeOut(duration: 0.25)) { tapped = g } })
                     .frame(maxWidth: .infinity).frame(height: 340)
-                // Tap a muscle: its name and sets; tap the label to find exercises for it.
-                if let g = tapped {
-                    Button { open(.explore(g)) } label: {
-                        Text(tr("{0} · {1} sets", BodyMaps.label(g), groupSets(g, week)) + "  ›")
-                            .font(Typo.label).foregroundStyle(.white)
-                            .padding(.horizontal, 12).padding(.vertical, 8)
-                            .background(Brand.ink.opacity(0.85), in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-                    .task(id: g) { try? await Task.sleep(for: .seconds(3)); withAnimation { tapped = nil } }
-                }
+                    .overlay(WeekWipe(trigger: lastWeek))
+            }
+            // Tap a muscle: the camera eases in and a data card slides up; tap beside the body to go back.
+            if let g = tapped {
+                MuscleFocusCard(group: g, setsThisWeek: groupSets(g, week), onOpen: { open(.explore(g)) }, onPro: { open(.recovery) },
+                                onClose: { withAnimation(.easeOut(duration: 0.25)) { tapped = nil } })
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -348,5 +348,61 @@ private struct ProgressHistoryTab: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(h.workout.title + ", " + date.formatted(date: .complete, time: .omitted) + ", " + line + ", " + h.exercises.prefix(4).joined(separator: ", "))
         .contextMenu { Button(tr("Delete workout"), role: .destructive) { toDelete = h } }
+    }
+}
+
+
+/// The data card for a tapped muscle (approved Dec 19): recovery ring (Pro), last trained, sets this week, top lift.
+struct MuscleFocusCard: View {
+    @Environment(AppModel.self) private var model
+    let group: String
+    let setsThisWeek: Int
+    var onOpen: () -> Void
+    var onPro: () -> Void
+    var onClose: () -> Void
+
+    var body: some View {
+        let f = BodyMaps.focus(group, model.completedSets, muscleOf: model.muscleOf, now: model.nowMs)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(BodyMaps.label(group)).font(Typo.headline).foregroundStyle(Brand.ink)
+                Spacer()
+                Button(tr("Close"), action: onClose).font(Typo.label).tint(Brand.blue)
+            }
+            HStack(spacing: 14) {
+                Button(action: { if !model.pro { onPro() } }) {
+                    ZStack {
+                        Circle().stroke(Brand.line, lineWidth: 6)
+                        Circle().trim(from: 0, to: model.pro ? CGFloat(f.recovered) / 100 : 0)
+                            .stroke(Brand.blue, style: StrokeStyle(lineWidth: 6, lineCap: .round)).rotationEffect(.degrees(-90))
+                        Text(model.pro ? "\(f.recovered)%" : tr("Pro")).font(Typo.label.weight(.bold)).foregroundStyle(Brand.ink)
+                    }
+                    .frame(width: 64, height: 64)
+                }
+                .buttonStyle(.plain).disabled(model.pro)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(model.pro ? (f.recovered >= 100 ? tr("Recovered") : tr("Recovering")) : tr("Recovery details are Pro"))
+                        .font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                    Group {
+                        switch f.daysAgo {
+                        case nil: Text(tr("Not trained yet"))
+                        case 0: Text(tr("Last trained today"))
+                        case 1: Text(tr("Last trained yesterday"))
+                        case let d?: Text(tr("Last trained {0} days ago", d))
+                        }
+                        Text(setsThisWeek == 1 ? tr("1 set this week") : tr("{0} sets this week", setsThisWeek))
+                        if let t = f.top {
+                            let name = model.exercises.first { $0.id == t.id }?.name ?? ""
+                            Text(tr("Top lift: {0}", "\(name) · \(Units.w(t.kg)) × \(t.reps)"))
+                        }
+                    }
+                    .font(Typo.small).foregroundStyle(Brand.muted)
+                }
+            }
+            Button(tr("Exercises for it") + " ›", action: onOpen).font(Typo.label).tint(Brand.blue)
+        }
+        .padding(14)
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
     }
 }
