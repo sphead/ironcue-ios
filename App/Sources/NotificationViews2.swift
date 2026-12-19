@@ -249,7 +249,7 @@ struct ActivityThumb: View {
                 }
             }
             Spacer(minLength: 0)
-            Text(muscleLabel(muscles[0])).font(.system(size: 9, weight: .semibold)).foregroundStyle(Brand.muted).lineLimit(1)
+            Text(Muscle(rawValue: muscles[0].uppercased())?.label ?? muscles[0].capitalized).font(.system(size: 9, weight: .semibold)).foregroundStyle(Brand.muted).lineLimit(1)
         }
         .padding(6).frame(width: 44, height: 44)
         .background(Brand.card, in: RoundedRectangle(cornerRadius: 10))
@@ -281,5 +281,20 @@ struct OpenedTargetSheet: View {
             guard let id = target.postId else { return }
             if case .ok(let p) = await SocialAPI.onePost(id) { post = p } else { missing = true }
         }
+    }
+}
+
+/// Listens for a tapped notification and opens its post or profile in a sheet.
+struct OpenTargetHost: ViewModifier {
+    @Environment(AppModel.self) private var model
+    let close: () -> Void
+    func body(content: Content) -> some View {
+        content
+            .onReceive(NotificationCenter.default.publisher(for: Push.openTarget)) { n in
+                close()
+                model.openTarget = n.object as? AppModel.OpenTarget
+            }
+            .onReceive(NotificationCenter.default.publisher(for: Push.socialArrived)) { _ in Task { await model.pollActivity() } }
+            .sheet(item: Binding(get: { model.openTarget }, set: { model.openTarget = $0 })) { t in OpenedTargetSheet(target: t) }
     }
 }

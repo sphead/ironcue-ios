@@ -117,13 +117,6 @@ struct RootView: View {
             friends.showFriends = true
             Task { await friends.refresh() }
         }
-        // A notification (push, banner or Activity row) opens one post or profile.
-        .onReceive(NotificationCenter.default.publisher(for: Push.openTarget)) { n in
-            showActivity = false
-            model.openTarget = n.object as? AppModel.OpenTarget
-        }
-        .onReceive(NotificationCenter.default.publisher(for: Push.socialArrived)) { _ in Task { await model.pollActivity() } }
-        .sheet(item: Binding(get: { model.openTarget }, set: { model.openTarget = $0 })) { t in OpenedTargetSheet(target: t) }
         .onChange(of: partner.events.count) { _, _ in model.liveEventsChanged() }
         .onChange(of: partner.liveConnected) { _, _ in model.liveEventsChanged() }
         // Founding member: shown once, after the workout's own celebration is closed.
@@ -421,6 +414,8 @@ struct MainTabs: View {
         }
         .sheet(isPresented: $showActivity) { ActivityInboxView(openChallenges: { showActivity = false; tab = .together }) }
         .modifier(ActivityBannerHost())
+        // A notification (push, banner or Activity row) opens one post or profile.
+        .modifier(OpenTargetHost(close: { showActivity = false }))
         .environment(\.openActivity, { showActivity = true })
         .environment(\.openAccount, { tab = .you })
         // Live banners: check for new activity every 30 seconds (push does the real-time part) while the app is open.
