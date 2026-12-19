@@ -507,6 +507,8 @@ struct StoryPostRow: View {
     /// The official account's own posts: pin to / unpin from the top of its page.
     var onPin: (() -> Void)? = nil
     var pinned = false
+    /// Your profile only: your 30-day average per group, drawn behind this workout's spider chart.
+    var avg30: [Double]? = nil
     @State private var reporting = false
     @State private var confirmBlock = false
     @State private var doubleTaps = 0
@@ -579,6 +581,7 @@ struct StoryPostRow: View {
                         .frame(height: 8)
                         .accessibilityLabel(muscles.map { "\(muscleLabel($0.key)) \($0.sets)" }.joined(separator: ", ") + " " + tr("sets"))
                     }
+                    if let avg30 { OwnSpider(post: post, avg: avg30) }
                     if compact {
                         ForEach(Array(w.exercises.filter { !$0.best.isEmpty }.prefix(3).enumerated()), id: \.offset) { _, e in
                             HStack(spacing: 10) {
@@ -1545,6 +1548,9 @@ struct UserPageView: View {
     let username: String
     var openPrograms: () -> Void = {}
     var goToWorkout: () -> Void = {}
+    /// Embedded = your own profile as the You tab: no sheet chrome (the tab has its own bar).
+    var embedded = false
+    var onEdit: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var page: SocialAPI.UserPage?
     @State private var error: String?
@@ -1557,7 +1563,22 @@ struct UserPageView: View {
     @State private var comparing = false
 
     var body: some View {
-        NavigationStack {
+        if embedded { core } else {
+            NavigationStack {
+                core
+                    .navigationTitle("@\(username)")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button(tr("Done")) { dismiss() } }
+                        if page?.mine == false {
+                            ToolbarItem(placement: .primaryAction) { Button(tr("Report")) { reporting = true } }
+                        }
+                    }
+            }
+        }
+    }
+
+    private var core: some View {
             List {
                 if let p = page {
                     if p.official {
@@ -1589,6 +1610,7 @@ struct UserPageView: View {
                             stat("\(p.following)", tr("Following"))
                             stat("\(p.posts.count)", tr("Posts"))
                         }
+                        if p.mine, let onEdit { Button(tr("Edit profile"), action: onEdit).buttonStyle(.bordered).frame(maxWidth: .infinity) }
                         if !p.mine {
                             HStack {
                                 if p.isFollowing {
@@ -1627,7 +1649,7 @@ struct UserPageView: View {
                     }
                     if let pinnedPost = p.pinned {
                         StoryPostRow(post: pinnedPost, onUser: {}, onChanged: { reload += 1 }, onCopy: { copying = pinnedPost },
-                                     onOpen: { opened = pinnedPost }, onPin: pinAction(p, pinnedPost), pinned: true)
+                                     onOpen: { opened = pinnedPost }, onPin: pinAction(p, pinnedPost), pinned: true, avg30: average30(p))
                     }
                     Picker("", selection: $grid) {
                         Image(systemName: "square.grid.3x3").tag(true).accessibilityLabel(tr("Grid"))
@@ -1645,7 +1667,7 @@ struct UserPageView: View {
                     } else {
                         ForEach(p.posts.filter { $0.id != p.pinned?.id }) { post in
                             StoryPostRow(post: post, onUser: {}, onChanged: { reload += 1 }, onCopy: { copying = post },
-                                         onOpen: { opened = post }, onPin: pinAction(p, post))
+                                         onOpen: { opened = post }, onPin: pinAction(p, post), avg30: average30(p))
                         }
                     }
                 } else {
@@ -1653,14 +1675,6 @@ struct UserPageView: View {
                 }
             }
             .listStyle(.plain)
-            .navigationTitle("@\(username)")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(tr("Done")) { dismiss() } }
-                if page?.mine == false {
-                    ToolbarItem(placement: .primaryAction) { Button(tr("Report")) { reporting = true } }
-                }
-            }
             .task(id: reload) {
                 switch await SocialAPI.user(username) {
                 case .ok(let p): page = p
@@ -1672,12 +1686,22 @@ struct UserPageView: View {
             }
             .sheet(item: $copying) { p in CopyWorkoutSheet(post: p, goToWorkout: { dismiss(); goToWorkout() }) }
             .sheet(item: $opened) { p in PostDetailView(post: p, onCopy: { opened = nil; copying = p }, onChanged: { reload += 1 }) }
-        }
     }
 
-    /// Only the official account pins, on its own page.
+    /// Your own posts: the average of the last 30 days, drawn behind each workout's chart.
+    private func average30(_ p: SocialAPI.UserPage) -> [Double]? {
+        guard embedded, p.mine else { return nil }
+        let since = Int64((Date().timeIntervalSince1970 - 30 * 86_400) * 1000)
+        let mine = p.posts.filter { $0.kind == "workout" && $0.createdAt >= since }
+        guard !mine.isEmpty else { return nil }
+        var sums = [Double](repeating: 0, count: 6)
+        for post in mine { for (i, v) in groupRaw(post).enumerated() { sums[i] += Double(v) } }
+        return sums.map { $0 / Double(mine.count) }
+    }
+
+    /// You can pin any one of your own posts (a second tap unpins).
     private func pinAction(_ p: SocialAPI.UserPage, _ post: SocialAPI.Post) -> (() -> Void)? {
-        guard p.mine && p.official else { return nil }
+        guard p.mine else { return nil }
         let target: String? = p.pinned?.id == post.id ? nil : post.id
         return { Task { _ = await SocialAPI.pinPost(target); reload += 1 } }
     }
@@ -2283,5 +2307,35 @@ struct PostTile: View {
         .frame(maxWidth: .infinity, minHeight: 110, alignment: .topLeading)
         .background(Brand.card, in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line))
+    }
+}
+
+
+// MARK: - your profile as a page (You tab)
+
+/// Sets per chart axis (chest, back, shoulders, arms, legs, core) in a fixed order.
+private func groupRaw(_ post: SocialAPI.Post) -> [Int] {
+    let by = Dictionary(post.extras.muscles.map { ($0.key, $0.sets) }, uniquingKeysWith: +)
+    let g: ([String]) -> Int = { $0.reduce(0) { $0 + (by[$1] ?? 0) } }
+    return [g(["chest"]), g(["back"]), g(["shoulders"]), g(["biceps", "triceps", "arms"]), g(["quads", "hamstrings", "glutes", "calves", "legs"]), g(["core"])]
+}
+
+/// This workout's spider chart over a faint outline of your 30-day average, with the top muscles under it.
+struct OwnSpider: View {
+    let post: SocialAPI.Post
+    let avg: [Double]
+    var body: some View {
+        let raw = groupRaw(post)
+        if Radar.worthShowing(raw) {
+            let top = max(Double(raw.max() ?? 0), avg.max() ?? 0, 1)
+            VStack(spacing: 4) {
+                RadarChart(series: [RadarSeries(values: avg.map { min(max($0 / top, 0.04), 1) }, color: Brand.muted.opacity(0.5), dashed: true, filled: false),
+                                    RadarSeries(values: raw.map { min(max(Double($0) / top, 0.06), 1) }, color: Brand.blue)], size: 170,
+                           description: post.extras.muscles.map { "\(muscleLabel($0.key)) \($0.sets)" }.joined(separator: ", "))
+                Text(post.extras.muscles.prefix(3).map { "\(muscleLabel($0.key)) \($0.sets)" }.joined(separator: " · "))
+                    .font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+        }
     }
 }

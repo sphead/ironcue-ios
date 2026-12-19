@@ -176,7 +176,8 @@ public enum StatsCalculator {
         let raw: [LiftChange] = exOrder.compactMap { id in
             let prior = best(before.filter { $0.exerciseId == id })
             let now1 = best(thisWeek.filter { $0.exerciseId == id })
-            return prior > 0 && now1 > 0 ? LiftChange(exerciseId: id, name: byId[id]?.name ?? tr("Exercise"), before: prior, now: now1) : nil
+            // A jump of more than double (or less than half) in a week is a typo (e.g. 140 logged as 1,501.8): leave it out.
+            return prior > 0 && now1 > 0 && now1 / prior >= 0.5 && now1 / prior <= 2.0 ? LiftChange(exerciseId: id, name: byId[id]?.name ?? tr("Exercise"), before: prior, now: now1) : nil
         }
         let changes = Array(stableSorted(raw) { abs($0.pct) > abs($1.pct) }.prefix(4))
 

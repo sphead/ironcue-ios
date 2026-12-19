@@ -418,7 +418,7 @@ enum SocialAPI {
     }
     static func pinPost(_ postId: String?) async -> Outcome<Void> {
         if let postId, !validPostId(postId) { return .failed(message("", code: 400), code: 400) }
-        return await call("POST", "/v1/official/pin", ["postId": postId.map { $0 as Any } ?? NSNull()]) { _ in () }
+        return await call("POST", "/v1/social/pin", ["postId": postId.map { $0 as Any } ?? NSNull()]) { _ in () }
     }
 
     // MARK: invite a friend

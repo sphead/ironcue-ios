@@ -241,9 +241,32 @@ struct StatsView: View {
                                            blurb: tr("Heaviest weight, most reps and volume for each lift, rep maxes, weekly sets per muscle and your training calendar.")) { showPro = true }
                             }
                         case .muscles:
-                            muscles(s)
-                            if let r = s.review { review(r) }
+                            // Short version (approved Dec 19): the map, the 7/30/90 switch, one sentence and one button. Numbers live on a details screen.
                             BodyBalanceCard(onOpenPro: { showPro = true })
+                            NavigationLink {
+                                ScrollView {
+                                    VStack(spacing: 12) {
+                                        muscles(s)
+                                        if let r = s.review { shortReview(r) }
+                                    }
+                                    .padding(16)
+                                }
+                                .background(Brand.page)
+                                .navigationTitle(tr("Details")).navigationBarTitleDisplayMode(.inline)
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(tr("See details")).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                                        Text(tr("Sets per muscle and your week")).font(Typo.small).foregroundStyle(Brand.muted)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right").foregroundStyle(Brand.muted)
+                                }
+                                .padding(14).frame(minHeight: 56)
+                                .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
+                                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+                            }
+                            .buttonStyle(.plain)
                         case .body:
                             BodyCard()
                         case .goals:
@@ -281,6 +304,18 @@ struct StatsView: View {
 
     private func pctChange(_ now: Double, _ before: Double) -> String {
         before > 0 ? "\(Fmt.signedOneDecimal((now - before) / before * 100))%" : "new"
+    }
+
+    /// The short week: sessions and volume, and what is under target. No lists.
+    private func shortReview(_ r: WeeklyReview) -> some View {
+        Card {
+            Text(tr("Your week in review")).font(Typo.headline)
+            Text(tr("{0}/{1} sessions · {2} volume", r.sessions, r.targetSessions, Units.whole(r.volumeKg)) +
+                 (r.prevVolumeKg > 0 ? tr(" ({0} vs last week)", pctChange(r.volumeKg, r.prevVolumeKg)) : "")).font(Typo.body)
+            if !r.undertrained.isEmpty {
+                Text(tr("Under target: {0}", r.undertrained.map(\.label).joined(separator: ", "))).font(Typo.small).foregroundStyle(Brand.muted)
+            }
+        }
     }
 
     private func review(_ r: WeeklyReview) -> some View {

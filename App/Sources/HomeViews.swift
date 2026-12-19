@@ -303,6 +303,137 @@ struct TrainView: View {
 
 // MARK: - You
 
+private enum YouPage: Hashable { case settings, training, notifications, privacy, invite, plates, profile, section(AccountSection) }
+
+/// You = your own profile, like a social profile: the bell and a gear for Settings sit in the top bar.
+struct YouView: View {
+    @Environment(AppModel.self) private var model
+    @State private var path: [YouPage] = []
+    @AppStorage(AppTheme.key) private var theme = AppTheme.system.rawValue
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            VStack(spacing: 0) {
+                HStack {
+                    Text(model.socialProfile.map { "@\($0.username)" } ?? tr("You")).font(Typo.jakarta(28, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink).lineLimit(1)
+                    Spacer()
+                    BellButton()
+                    Button { path.append(.settings) } label: {
+                        Image(systemName: "gearshape").font(.title3).foregroundStyle(Brand.ink).frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel(tr("Settings"))
+                }
+                .padding(.horizontal, 16).padding(.top, 10)
+                if let username = model.socialProfile?.username {
+                    UserPageView(username: username, embedded: true, onEdit: { path.append(.profile) })
+                } else {
+                    VStack(spacing: 12) {
+                        let name = model.profile?.displayName ?? tr("You")
+                        Text(String(name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased()).font(Typo.jakarta(28, .heavy, relativeTo: .title))
+                            .foregroundStyle(.white).frame(width: 72, height: 72).background(Brand.blue, in: Circle())
+                        Text(name).font(Typo.headline).foregroundStyle(Brand.ink)
+                        if model.account != nil {
+                            Text(tr("Set up a profile to post your workouts and follow friends.")).foregroundStyle(Brand.muted).multilineTextAlignment(.center)
+                            Button(tr("Set up my profile")) { path.append(.profile) }.buttonStyle(.borderedProminent)
+                        } else {
+                            Text(tr("Sign in to get a profile.")).foregroundStyle(Brand.muted)
+                        }
+                    }
+                    .padding(20)
+                    Spacer()
+                }
+            }
+            .background(Brand.page)
+            .toolbar(.hidden, for: .navigationBar)
+            // Load your profile here too, so You never stays empty until Community has been opened.
+            .task { if model.account != nil { await model.loadSocial() } }
+            .navigationDestination(for: YouPage.self) { p in
+                switch p {
+                case .settings: settingsPage
+                case .training: if let prof = model.profile { ProfileForm(isOnboarding: false, initial: prof) }
+                case .notifications: Form { CommunityPushRows(); NotificationSettingsRows() }.navigationTitle(tr("Notifications"))
+                case .privacy: PrivacyView(editProfile: { path.append(.profile) })
+                case .invite: InviteView()
+                case .plates: PlateCalculatorView()
+                case .profile: ProfileEditor(asPage: true)
+                case .section(let s): AccountView(section: s)
+                }
+            }
+        }
+    }
+
+    private var settingsPage: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                    tile("target", tr("Training"), model.profile.map { [$0.goal.label, tr("{0} days", $0.daysPerWeek)].joined(separator: " · ") } ?? tr("Goal, days, equipment")) { path.append(.training) }
+                    tile("paintpalette", tr("Look and units"), [(AppTheme(rawValue: theme) ?? .system).label, Units.label].joined(separator: " · ")) { path.append(.section(.look)) }
+                    tile("star", tr("Pro and backup"), model.pro ? tr("Pro is on") : tr("Free · see what Pro adds")) { path.append(.section(.pro)) }
+                    tile("lock", tr("Privacy"), model.socialProfile.map { $0.isPublic ? tr("Public profile") : tr("Private profile") } ?? tr("Nothing shared")) { path.append(.privacy) }
+                    tile("bell", tr("Notifications"), tr("Reminders and recap")) { path.append(.notifications) }
+                    tile("circle.grid.2x1", tr("Plates"), tr("Your bar and plates")) { path.append(.plates) }
+                }
+                HStack {
+                    link(tr("Invite friends")) { path.append(.invite) }
+                    Spacer()
+                    link(tr("Your data")) { path.append(.section(.data)) }
+                    Spacer()
+                    link(tr("Help")) { path.append(.section(.help)) }
+                    Spacer()
+                    link(tr("Account")) { path.append(.section(.account)) }
+                }
+                .padding(.horizontal, 4)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 12)
+        }
+        .background(Brand.page)
+        .navigationTitle(tr("Settings"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func tile(_ icon: String, _ title: String, _ sub: String, enabled: Bool = true, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 4) {
+                // Tile icons, option C: large, in your accent colour, no chip.
+                Image(systemName: icon).font(.system(size: 30, weight: .semibold)).foregroundStyle(Brand.blue)
+                    .frame(height: 40, alignment: .leading)
+                Spacer(minLength: 10)
+                Text(title).font(Typo.bodyBold).foregroundStyle(enabled ? Brand.ink : Brand.muted).lineLimit(1)
+                Text(sub).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, minHeight: 120, alignment: .leading)
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
+        }
+        .buttonStyle(SquishStyle()).disabled(!enabled)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func recentRow(_ h: HistoryItem) -> some View {
+        let date = Date(timeIntervalSince1970: Double(h.workout.startedAt) / 1000)
+        return Button { recent = h.workout.id } label: {
+            HStack(spacing: 12) {
+                ExerciseThumb(name: h.exercises.first ?? h.workout.title, size: 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(h.workout.title).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1)
+                    Text(date.formatted(Date.FormatStyle(locale: Locale(identifier: I18n.lang)).weekday(.abbreviated)) + " · " + tr("{0} min", h.durationMin))
+                        .font(Typo.small).foregroundStyle(Brand.muted)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Brand.muted)
+            }
+            .padding(12)
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - You
+
 private enum YouPage: Hashable { case training, notifications, privacy, invite, plates, profile, section(AccountSection) }
 
 struct YouView: View {
@@ -380,41 +511,6 @@ struct YouView: View {
 
     private func link(_ title: String, _ action: @escaping () -> Void) -> some View {
         Button(title, action: action).font(Typo.label).foregroundStyle(Brand.muted).frame(minHeight: 44)
-    }
-
-    private var meCard: some View {
-        let name = model.socialProfile?.displayName ?? model.profile?.displayName ?? tr("You")
-        let sub = [model.socialProfile.map { "@\($0.username)" }, model.socialProfile.map { $0.isPublic ? tr("Public") : tr("Private") },
-                   model.pro ? tr("Pro") : nil, tr("Level {0}", model.xpLevel.level)].compactMap { $0 }.joined(separator: " · ")
-        // "My profile" (Dec 19): tap opens your public profile; the pencil edits it. No profile yet: set one up.
-        let username = model.socialProfile?.username
-        return HStack(spacing: 14) {
-            Button { if let username { showMine = username } else if model.account != nil { path.append(.profile) } else { path.append(.training) } } label: {
-                HStack(spacing: 14) {
-                    Text(String(name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased()).font(Typo.jakarta(24, .heavy, relativeTo: .title2)).foregroundStyle(.white)
-                        .frame(width: 56, height: 56).background(Brand.blue, in: Circle())
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(name).font(Typo.headline).foregroundStyle(Brand.ink).lineLimit(1)
-                        Text(username == nil && model.account != nil ? tr("Set up my profile") : sub).font(Typo.small)
-                            .foregroundStyle(username == nil && model.account != nil ? Brand.blue : Brand.muted).lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(name + ", " + sub)
-            .accessibilityHint(username != nil ? tr("Opens your public profile") : tr("Edit your profile"))
-            if model.account != nil {
-                Button { path.append(.profile) } label: {
-                    Image(systemName: "pencil").font(.title3).foregroundStyle(Brand.blue).frame(width: 44, height: 44)
-                }
-                .accessibilityLabel(tr("Edit your profile"))
-            }
-        }
-        .padding(16)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
-        .sheet(item: Binding(get: { showMine.map { MineRef(id: $0) } }, set: { showMine = $0?.id })) { UserPageView(username: $0.id) }
     }
 }
 

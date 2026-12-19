@@ -524,28 +524,9 @@ struct BodyBalanceCard: View {
                     if !b.behind.isEmpty { dotLabel(Color(rgb: BodyMaps.behindBlue), tr("Behind")) }
                 }
                 .frame(maxWidth: .infinity)
-                GeometryReader { geo in
-                    HStack(spacing: 2) {
-                        Rectangle().fill(Brand.blue).frame(width: geo.size.width * b.push)
-                        Rectangle().fill(b.behind.contains("back") ? Color(rgb: BodyMaps.behindBlue) : Brand.blue.opacity(0.6)).frame(width: geo.size.width * b.pull)
-                        Rectangle().fill(b.behind.contains("legs") ? Color(rgb: BodyMaps.behindBlue) : Brand.blue.opacity(0.35))
-                    }
-                    .clipShape(Capsule())
-                }
-                .frame(height: 12)
-                HStack {
-                    Text(tr("Push {0}%", Int((b.push * 100).rounded())))
-                    Spacer()
-                    Text(tr("Pull {0}%", Int((b.pull * 100).rounded())))
-                    Spacer()
-                    Text(tr("Legs {0}%", Int((b.legs * 100).rounded())))
-                }
-                .font(Typo.caps).foregroundStyle(Brand.muted)
-                .accessibilityElement(children: .combine)
                 if let h = b.headline {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(h).font(Typo.bodyBold).foregroundStyle(Brand.ink)
-                        if let d = b.detail { Text(d).font(Typo.small).foregroundStyle(Brand.muted) }
                     }
                     if let m = b.fix, let ex = BodyMaps.exercises(for: MuscleWeek.bodyGroups(m)[0], in: model.exercises, timesDone: model.timesDone, limit: 1).first {
                         PrimaryButton(title: queued ? tr("Added: {0}", ex.name)
