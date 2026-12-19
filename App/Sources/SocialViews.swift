@@ -1434,11 +1434,12 @@ struct ProfileEditor: View {
             .toolbar {
                 if !asPage { ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(tr("Save")) { Task { await save() } }.disabled(busy || !(agreed || model.socialProfile != nil))
+                    Button(tr("Save")) { Task { await save() } }.disabled(busy || !loaded || name.trimmingCharacters(in: .whitespaces).isEmpty || !(agreed || model.socialProfile != nil))
                 }
             }
-            .onAppear {
+            .task {
                 guard !loaded else { return }
+                if model.socialProfile == nil && model.account != nil { await model.loadSocial() }
                 loaded = true
                 if let p = model.socialProfile {
                     username = p.username; name = p.displayName; isPublic = p.isPublic; agreed = true
@@ -1486,6 +1487,7 @@ struct ProfileEditor: View {
         switch r {
         case .ok(let saved):
             model.socialProfile = saved
+            model.syncLocalName(saved.displayName)
             await model.syncCommunity(force: true)
             if firstTime && saved.isPublic && !PickToFollowSheet.shown { pickToFollow = true } else { dismiss() }
         case .failed(let m, _): error = m

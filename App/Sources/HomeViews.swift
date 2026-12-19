@@ -341,6 +341,8 @@ struct YouView: View {
             }
             .background(Brand.page)
             .toolbar(.hidden, for: .navigationBar)
+            // Load your profile here too, so You never stays empty until Community has been opened.
+            .task { if model.account != nil { await model.loadSocial() } }
             .navigationDestination(for: YouPage.self) { p in
                 switch p {
                 case .training: if let prof = model.profile { ProfileForm(isOnboarding: false, initial: prof) }

@@ -529,7 +529,15 @@ final class AppModel {
 
     // MARK: profile & session options
 
-    func saveProfile(_ p: Profile) { store.saveProfile(p); refresh() }
+    func saveProfile(_ p: Profile) { store.saveProfile(p); refresh(); pushName(p.displayName) }
+
+    /// The name changed in the training profile: change it on your public profile too.
+    private func pushName(_ name: String?) {
+        let n = String((name ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
+        guard !n.isEmpty, var sp = socialProfile, sp.displayName != n else { return }
+        sp.displayName = n
+        Task { if case .ok(let saved) = await SocialAPI.setProfile(sp) { socialProfile = saved } }
+    }
 
     /// The three setup answers, held until the backup check is done (a restored profile wins).
     var quickAnswers: QuickAnswers?
@@ -1178,7 +1186,19 @@ final class AppModel {
     var pendingShareCode: String?
 
     func loadSocial() async {
-        if case .ok(let (p, blocked)) = await SocialAPI.me() { socialProfile = p; blockedUsers = blocked }
+        if case .ok(let (p, blocked)) = await SocialAPI.me() {
+            socialProfile = p; blockedUsers = blocked
+            if let p { syncLocalName(p.displayName) }
+        }
+    }
+
+    /// One name everywhere: the coach welcome, Home and History read the name on the phone,
+    /// Community reads the profile name. Saving the profile copies the name to the phone too.
+    func syncLocalName(_ name: String) {
+        let n = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
+        guard !n.isEmpty, var p = profile, p.displayName != n else { return }
+        p.displayName = n
+        saveProfile(p)
     }
 
     /// "Restore from my posts": your own workout posts whose workout isn't in your history.
