@@ -35,6 +35,8 @@ enum SocialAPI {
         /// strong / fire / clap counts, and the ones you gave.
         var reactions: [String: Int] = [:], myReactions: Set<String> = []
         var comments = 0, canComment = false
+        /// You saved (bookmarked) this post.
+        var saved = false
         /// Only on your own posts: who sees it and who can comment.
         var audience: String? = nil, commentsMode: String? = nil
     }
@@ -135,6 +137,15 @@ enum SocialAPI {
         guard validPostId(postId), reactionKinds.contains(where: { $0.0 == emoji }) else { return .failed(message("", code: 400), code: 400) }
         return await call(on ? "PUT" : "DELETE", "/v1/social/posts/\(postId)/reactions/\(emoji)", nil) { _ in () }
     }
+    /// Save (bookmark) a post or unsave it; only you see your saved posts.
+    static func save(_ postId: String, _ on: Bool) async -> Outcome<Void> {
+        guard validPostId(postId) else { return .failed(message("", code: 404), code: 404) }
+        return await call(on ? "PUT" : "DELETE", "/v1/social/posts/\(postId)/save", nil) { _ in () }
+    }
+    static func saved() async -> Outcome<[Post]> {
+        await call("GET", "/v1/social/saved", nil) { o in (o["posts"] as? [[String: Any]])?.prefix(100).compactMap(post) }
+    }
+
     static func comments(_ postId: String) async -> Outcome<[Comment]> {
         guard validPostId(postId) else { return .failed(message("", code: 404), code: 404) }
         return await call("GET", "/v1/social/posts/\(postId)/comments", nil) { o in
@@ -527,6 +538,7 @@ enum SocialAPI {
                     reactions: Dictionary(uniqueKeysWithValues: reactionKinds.map { k, _ in (k, max(int((o["reactions"] as? [String: Any])?[k]), 0)) }),
                     myReactions: Set((o["myReactions"] as? [String] ?? []).filter { k in reactionKinds.contains { $0.0 == k } }),
                     comments: max(int(o["comments"]), 0), canComment: o["canComment"] as? Bool ?? false,
+                    saved: o["saved"] as? Bool ?? false,
                     audience: o["audience"] as? String, commentsMode: o["commentsMode"] as? String)
     }
 

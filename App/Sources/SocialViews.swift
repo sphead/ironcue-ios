@@ -107,6 +107,7 @@ struct CommunityTab: View {
     @State private var invite = false
     @State private var path: [CommunitySection] = []
     @State private var search = false
+    @State private var showSaved = false
     @State private var editProfile = false
     @State private var openUser: String?
     @State private var inbox = false
@@ -159,6 +160,7 @@ struct CommunityTab: View {
                 SearchSheet(openUser: { u in search = false; openUser = u }, openPrograms: { search = false; openPrograms() })
             }
             .sheet(isPresented: $editProfile) { ProfileEditor() }
+            .sheet(isPresented: $showSaved) { SavedPostsView(goToWorkout: goToWorkout) }
             .sheet(item: Binding(get: { openUser.map(UserRef.init) }, set: { openUser = $0?.id })) { u in
                 UserPageView(username: u.id, openPrograms: { openUser = nil; openPrograms() }, goToWorkout: { openUser = nil; goToWorkout() })
             }
@@ -173,6 +175,10 @@ struct CommunityTab: View {
             ToolbarItem(placement: .primaryAction) {
                 Button { search = true } label: { Image(systemName: "magnifyingglass").frame(width: 44, height: 44) }
                     .accessibilityLabel(tr("Search people and routines"))
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button { showSaved = true } label: { Image(systemName: "bookmark").frame(width: 44, height: 44) }
+                    .accessibilityLabel(tr("Saved"))
             }
             ToolbarItem(placement: .primaryAction) { BellButton() }
         }
@@ -199,6 +205,7 @@ private struct CommunityHome: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
                 if model.socialProfile?.official == true { OfficialToolsCard(onPosted: { reload += 1 }) }
+                StoriesRow(posts: posts)
                 FriendRequestBanner()
                 TrainingNowStrip(onAdd: search, goToWorkout: goToWorkout)
                 DuelsCard(openUser: openUser)
@@ -788,6 +795,7 @@ struct ReactionRow: View {
     var onComments: () -> Void
     @State private var mine: Set<String> = []
     @State private var counts: [String: Int] = [:]
+    @State private var saved = false
     /// Bumped on each tap: the reaction pops and a copy floats up (not when un-reacting).
     @State private var bumps: [String: Int] = [:]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -818,12 +826,19 @@ struct ReactionRow: View {
                 .accessibilityLabel(tr("{0} reactions: {1}", emoji, counts[k] ?? 0))
             }
             Spacer()
+            if !post.mine {
+                Button { saved.toggle(); let on = saved; Task { _ = await SocialAPI.save(post.id, on) } } label: {
+                    Image(systemName: saved ? "bookmark.fill" : "bookmark").foregroundStyle(saved ? Brand.blue : Brand.muted).frame(width: 36, height: 36)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(saved ? tr("Saved") : tr("Save post"))
+            }
             if post.canComment || post.comments > 0 {
                 Button(post.comments == 0 ? tr("Comment") : post.comments == 1 ? tr("View 1 comment") : tr("View all {0} comments", post.comments),
                        action: onComments).font(Typo.label)
             }
         }
-        .onAppear { mine = post.myReactions; counts = post.reactions }
+        .onAppear { mine = post.myReactions; counts = post.reactions; saved = post.saved }
         .onChange(of: doubleTaps) { _, _ in if !mine.contains("strong") { tap("strong") } else if !reduceMotion { bumps["strong", default: 0] += 1 } }
     }
 
@@ -1534,6 +1549,7 @@ struct UserPageView: View {
     @State private var reload = 0
     @State private var reporting = false
     @State private var copying: SocialAPI.Post?
+    @State private var grid = true
     @State private var opened: SocialAPI.Post?
     @State private var duelWith = false
     @State private var comparing = false
@@ -1611,9 +1627,24 @@ struct UserPageView: View {
                         StoryPostRow(post: pinnedPost, onUser: {}, onChanged: { reload += 1 }, onCopy: { copying = pinnedPost },
                                      onOpen: { opened = pinnedPost }, onPin: pinAction(p, pinnedPost), pinned: true)
                     }
-                    ForEach(p.posts.filter { $0.id != p.pinned?.id }) { post in
-                        StoryPostRow(post: post, onUser: {}, onChanged: { reload += 1 }, onCopy: { copying = post },
-                                     onOpen: { opened = post }, onPin: pinAction(p, post))
+                    Picker("", selection: $grid) {
+                        Image(systemName: "square.grid.3x3").tag(true).accessibilityLabel(tr("Grid"))
+                        Image(systemName: "list.bullet").tag(false).accessibilityLabel(tr("List"))
+                    }
+                    .pickerStyle(.segmented)
+                    if grid {
+                        // Profile grid (approved Dec 14): one tile per workout; tap to open it.
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                            ForEach(p.posts.filter { $0.id != p.pinned?.id && $0.kind == "workout" }) { post in
+                                Button { opened = post } label: { PostTile(post: post) }.buttonStyle(.plain)
+                            }
+                        }
+                        .listRowSeparator(.hidden)
+                    } else {
+                        ForEach(p.posts.filter { $0.id != p.pinned?.id }) { post in
+                            StoryPostRow(post: post, onUser: {}, onChanged: { reload += 1 }, onCopy: { copying = post },
+                                         onOpen: { opened = post }, onPin: pinAction(p, post))
+                        }
                     }
                 } else {
                     Text(error ?? tr("Loading…")).foregroundStyle(Brand.muted)
@@ -2144,5 +2175,111 @@ private struct UpcomingTipsSheet: View {
         case .ok(let t): tools = t; error = nil
         case .failed(let m, _): error = m
         }
+    }
+}
+
+
+/// Saved posts (bookmarks): open one to copy its workout into a routine (free routine limit still applies).
+struct SavedPostsView: View {
+    var goToWorkout: () -> Void = {}
+    @Environment(\.dismiss) private var dismiss
+    @State private var posts: [SocialAPI.Post]?
+    @State private var copying: SocialAPI.Post?
+    @State private var reload = 0
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    Text(tr("Posts you saved. Open one to copy its workout into a routine.")).font(Typo.small).foregroundStyle(Brand.muted)
+                    if let posts, posts.isEmpty {
+                        EmptyStateCard(title: tr("Nothing saved yet"), message: tr("Tap the bookmark on a post to keep it here."), action: nil, onAction: {})
+                    }
+                    ForEach(posts ?? []) { p in
+                        StoryPostRow(post: p, onUser: {}, onChanged: { reload += 1 }, onCopy: { copying = p })
+                    }
+                }
+                .padding(16)
+            }
+            .background(Brand.page)
+            .navigationTitle(tr("Saved"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Done")) { dismiss() }.tint(Brand.blue) } }
+            .task(id: reload) { if case .ok(let l) = await SocialAPI.saved() { posts = l } else if posts == nil { posts = [] } }
+            .sheet(item: $copying) { CopyWorkoutSheet(post: $0, goToWorkout: { dismiss(); goToWorkout() }) }
+        }
+    }
+}
+
+/// Training stories (approved Dec 14): people you follow who posted a workout in the last 24 h; ring = not seen yet.
+struct StoriesRow: View {
+    let posts: [SocialAPI.Post]
+    @State private var open: SocialAPI.Post?
+    @AppStorage("stories_seen") private var seenRaw = ""
+    private var seen: Set<String> { Set(seenRaw.split(separator: ",").map(String.init)) }
+
+    static func stories(_ posts: [SocialAPI.Post], now: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) -> [SocialAPI.Post] {
+        var byUser: [String: SocialAPI.Post] = [:]
+        for p in posts where !p.mine && p.kind == "workout" && now - p.createdAt < 86_400_000 {
+            if (byUser[p.username]?.createdAt ?? 0) < p.createdAt { byUser[p.username] = p }
+        }
+        return byUser.values.sorted { $0.createdAt > $1.createdAt }
+    }
+
+    var body: some View {
+        let list = Self.stories(posts)
+        if !list.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 14) {
+                    ForEach(list) { p in
+                        let new = !seen.contains(p.id)
+                        Button {
+                            open = p
+                            if new { seenRaw = (Array(seen.suffix(200)) + [p.id]).joined(separator: ",") }
+                        } label: {
+                            VStack(spacing: 4) {
+                                Avatar(name: p.displayName, size: 56)
+                                    .padding(3)
+                                    .overlay(Circle().stroke(new ? Brand.blue : Brand.line, lineWidth: new ? 2.5 : 1))
+                                Text(p.username).font(Typo.small).foregroundStyle(Brand.ink).lineLimit(1).frame(width: 66)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(tr("{0} trained: {1}", p.displayName, p.workout.title))
+                    }
+                }
+                .padding(.horizontal, 2).padding(.vertical, 4)
+            }
+            .sheet(item: $open) { p in
+                NavigationStack {
+                    ScrollView { StoryPostRow(post: p, onUser: {}, onChanged: {}, onCopy: {}).padding(16) }
+                        .background(Brand.page)
+                        .navigationTitle(p.displayName).navigationBarTitleDisplayMode(.inline)
+                }
+                .presentationDetents([.medium, .large])
+            }
+        }
+    }
+}
+
+/// One tile of the profile grid: the workout's muscles, title and date.
+struct PostTile: View {
+    let post: SocialAPI.Post
+    var body: some View {
+        let w = post.workout
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 2) {
+                ForEach(Array(post.extras.muscles.prefix(3).enumerated()), id: \.offset) { i, _ in
+                    Capsule().fill(Brand.blue.opacity([1, 0.6, 0.3][i])).frame(height: 6)
+                }
+            }
+            Text(w.title.isEmpty ? tr("Workout") : w.title).font(Typo.label.weight(.bold)).foregroundStyle(Brand.ink).lineLimit(2)
+            Spacer(minLength: 0)
+            Text(tr("{0} sets", w.sets)).font(Typo.small).foregroundStyle(Brand.muted)
+            Text(ShortAgo.text(post.createdAt)).font(Typo.small).foregroundStyle(Brand.muted)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, minHeight: 110, alignment: .topLeading)
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line))
     }
 }
