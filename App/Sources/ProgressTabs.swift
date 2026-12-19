@@ -148,6 +148,7 @@ private struct ProgressWeekTab: View {
                            replay: lastWeek ? 1 : 0, focus: tapped, highlight: tapped, accent: UIColor(Brand.blue),
                            reduceMotion: reduceMotion, onTap: { g in withAnimation(.easeOut(duration: 0.25)) { tapped = g } })
                     .frame(maxWidth: .infinity).frame(height: 340)
+                    .overlay(WeekWipe(trigger: lastWeek))
             }
             // Tap a muscle: the camera eases in and a data card slides up; tap beside the body to go back.
             if let g = tapped {

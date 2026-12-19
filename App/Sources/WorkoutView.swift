@@ -17,6 +17,7 @@ struct WorkoutView: View {
                 NoActiveWorkout(goToCoach: goToCoach)
             }
         }
+        .overlay { RecordBurst(trigger: model.recordBurst, name: model.recordName) }
         .toolbarBackground(model.active != nil ? Focus.bg : Brand.card, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
         .modifier(WorkoutScheme(alwaysDark: alwaysDark))
@@ -1108,5 +1109,61 @@ struct DarkChip: View {
                 .background(Focus.control, in: RoundedRectangle(cornerRadius: 10))
         }
         .buttonStyle(.plain)
+    }
+}
+
+
+/// New record during the workout (approved Dec 13): a gold burst with the exercise name, about 1.6 s.
+struct RecordBurst: View {
+    let trigger: Int
+    let name: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shown = false
+    @State private var scale: CGFloat = 0.6
+    var body: some View {
+        ZStack {
+            if shown {
+                VStack(spacing: 6) {
+                    Text("🏆").font(.system(size: 54))
+                    Text(tr("New record!")).font(Typo.title).foregroundStyle(.white)
+                    if !name.isEmpty { Text(name).font(Typo.label).foregroundStyle(.white.opacity(0.85)) }
+                }
+                .padding(24)
+                .background(Color(red: 0.96, green: 0.72, blue: 0.24).opacity(0.95), in: RoundedRectangle(cornerRadius: 28))
+                .scaleEffect(scale)
+                .transition(.opacity)
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .allowsHitTesting(false)
+        .onChange(of: trigger) { _, _ in
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            UIAccessibility.post(notification: .announcement, argument: tr("New record!") + " " + name)
+            scale = reduceMotion ? 1 : 0.6
+            withAnimation(.easeOut(duration: 0.2)) { shown = true }
+            if !reduceMotion { withAnimation(.spring(duration: 0.45, bounce: 0.5)) { scale = 1 } }
+            Task { try? await Task.sleep(for: .seconds(1.6)); withAnimation(.easeIn(duration: 0.25)) { shown = false } }
+        }
+    }
+}
+
+/// Wipe between weeks (approved Dec 13): a band sweeps across when the week changes.
+struct WeekWipe: View {
+    let trigger: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var x: CGFloat = -1.2
+    var body: some View {
+        GeometryReader { g in
+            LinearGradient(colors: [Brand.blue.opacity(0), Brand.blue.opacity(0.18), Brand.blue.opacity(0)], startPoint: .leading, endPoint: .trailing)
+                .frame(width: g.size.width * 0.5)
+                .offset(x: x * g.size.width)
+        }
+        .allowsHitTesting(false)
+        .clipped()
+        .onChange(of: trigger) { _, _ in
+            guard !reduceMotion else { return }
+            x = -0.5
+            withAnimation(.easeInOut(duration: 0.45)) { x = 1.1 }
+        }
     }
 }

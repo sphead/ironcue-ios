@@ -719,10 +719,19 @@ final class AppModel {
     }
     func bestKg(of exerciseId: Int64) -> Double? { completedSets.filter { $0.exerciseId == exerciseId }.map(\.weightKg).max() }
 
+    /// Bumped when a set beats your best on that exercise (before this workout): the record burst plays.
+    private(set) var recordBurst = 0
+    private(set) var recordName = ""
+
     func logSet(_ s: WorkoutSet) {
         let firstSet = active?.sets.contains { $0.completed } == false && !clockTapped
         var t = s
         t.completed = true
+        let before = completedSets.filter { $0.exerciseId == s.exerciseId && $0.workoutId != active?.id }.map(\.weightKg).max()
+        if let before, t.weightKg > before, t.reps > 0, AntiCheat.plausibleRecord(weightKg: t.weightKg, reps: t.reps, previousBestKg: before) {
+            recordName = exercise(s.exerciseId)?.name ?? ""
+            recordBurst += 1
+        }
         store.updateSet(t)
         adjustRemaining(after: t)
         if firstSet { startClock(logged: true) }
