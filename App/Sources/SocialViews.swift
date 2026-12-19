@@ -502,6 +502,7 @@ struct StoryPostRow: View {
     var pinned = false
     @State private var reporting = false
     @State private var confirmBlock = false
+    @State private var doubleTaps = 0
     @State private var showComments = false
 
     /// "Dec 10 · Legs · 45 min"
@@ -584,10 +585,12 @@ struct StoryPostRow: View {
                     }
                 }
                 .contentShape(Rectangle())
+                // Double-tap: react 💪 (moves your reaction there; never stacks). Single tap opens the post.
+                .onTapGesture(count: 2) { if !post.mine && post.kind == "workout" { doubleTaps += 1 } }
                 .onTapGesture { onOpen?() }
             }
             if !preview && post.kind == "workout" {
-                ReactionRow(post: post, onComments: { if let onOpen { onOpen() } else { showComments = true } })
+                ReactionRow(post: post, doubleTaps: doubleTaps, onComments: { if let onOpen { onOpen() } else { showComments = true } })
             }
             if compact && !preview && post.kind == "workout" {
                 Button { onOpen?() } label: { Text(tr("See the whole workout")).font(Typo.label).foregroundStyle(Brand.blue) }
@@ -780,6 +783,8 @@ struct PostBadgesRow: View {
 /// 💪 🔥 👏 (not on your own post) and the comments button.
 struct ReactionRow: View {
     let post: SocialAPI.Post
+    /// Bumped by a double-tap on the post: react 💪.
+    var doubleTaps = 0
     var onComments: () -> Void
     @State private var mine: Set<String> = []
     @State private var counts: [String: Int] = [:]
@@ -791,13 +796,7 @@ struct ReactionRow: View {
         HStack(spacing: 6) {
             ForEach(SocialAPI.reactionKinds, id: \.0) { k, emoji in
                 let on = mine.contains(k)
-                Button {
-                    guard !post.mine else { return }
-                    if !on && !reduceMotion { bumps[k, default: 0] += 1 }
-                    if on { mine.remove(k) } else { mine.insert(k) }
-                    counts[k] = max((counts[k] ?? 0) + (on ? -1 : 1), 0)
-                    Task { _ = await SocialAPI.react(post.id, k, !on) }
-                } label: {
+                Button { tap(k) } label: {
                     Text("\(emoji) \(counts[k] ?? 0)").font(Typo.label.weight(.bold))
                         .padding(.horizontal, 12).padding(.vertical, 7)
                         .background(on ? Brand.blueSoft : Color.clear, in: Capsule())
@@ -820,77 +819,114 @@ struct ReactionRow: View {
             }
             Spacer()
             if post.canComment || post.comments > 0 {
-                Button(post.comments > 0 ? tr("{0} comments", post.comments) : tr("Comment"), action: onComments).font(Typo.label)
+                Button(post.comments == 0 ? tr("Comment") : post.comments == 1 ? tr("View 1 comment") : tr("View all {0} comments", post.comments),
+                       action: onComments).font(Typo.label)
             }
         }
         .onAppear { mine = post.myReactions; counts = post.reactions }
+        .onChange(of: doubleTaps) { _, _ in if !mine.contains("strong") { tap("strong") } else if !reduceMotion { bumps["strong", default: 0] += 1 } }
+    }
+
+    /// One reaction per person: tapping another moves yours there; tapping yours again removes it. Counts update at once.
+    private func tap(_ k: String) {
+        guard !post.mine else { return }
+        let on = mine.contains(k)
+        if on {
+            mine.remove(k); counts[k] = max((counts[k] ?? 0) - 1, 0)
+        } else {
+            for old in mine { counts[old] = max((counts[old] ?? 0) - 1, 0) }
+            mine = [k]; counts[k] = (counts[k] ?? 0) + 1
+            if !reduceMotion { bumps[k, default: 0] += 1 }
+        }
+        Task { _ = await SocialAPI.react(post.id, k, !on) }
     }
 }
 
 /// Comments: read, write (if the post allows you), delete your own or any on your post, report, and the owner's setting.
 struct CommentsSheet: View {
     let post: SocialAPI.Post
+    @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var list: [SocialAPI.Comment] = []
     @State private var text = ""
     @State private var error: String?
-    @State private var mode = "followers"
     @State private var reporting: SocialAPI.Comment?
     @State private var reload = 0
+    @State private var sending = false
 
+    // Comments like Instagram (approved Dec 14): caption on top, avatar + bold @username + text + time, the input bar
+    // pinned at the bottom, long-press to delete or report. "Who can comment" lives in You → Privacy now.
     var body: some View {
         NavigationStack {
-            List {
-                if post.mine {
-                    Section(tr("Who can comment")) {
-                        Picker(tr("Who can comment"), selection: $mode) {
-                            Text(tr("Everyone")).tag("everyone"); Text(tr("Followers")).tag("followers")
-                            Text(tr("Close friends")).tag("close"); Text(tr("Off")).tag("off")
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if !post.caption.isEmpty {
+                        HStack(alignment: .top, spacing: 10) {
+                            Avatar(name: post.displayName, size: 36)
+                            (Text(post.username).font(Typo.bodyBold) + Text("  ") + Text(post.caption).font(Typo.body)).foregroundStyle(Brand.ink)
                         }
-                        .pickerStyle(.segmented)
-                        .onChange(of: mode) { _, m in Task { _ = await SocialAPI.setPostComments(post.id, m) } }
+                        Divider()
                     }
-                }
-                Section {
-                    if list.isEmpty { Text(tr("No comments yet.")).foregroundStyle(Brand.muted) }
+                    if list.isEmpty { Text(tr("No comments yet.")).font(Typo.body).foregroundStyle(Brand.muted) }
                     ForEach(list) { c in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(c.displayName).font(Typo.label.weight(.bold))
-                            Text(c.text).font(Typo.body)
+                        HStack(alignment: .top, spacing: 10) {
+                            Avatar(name: c.displayName, size: 36)
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 4) {
+                                    Text(c.username).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                                    if c.official { OfficialBadge() }
+                                    Text(ShortAgo.text(c.at)).font(Typo.small).foregroundStyle(Brand.muted)
+                                }
+                                Text(c.text).font(Typo.body).foregroundStyle(Brand.ink)
+                            }
+                            Spacer(minLength: 0)
                         }
-                        .swipeActions {
+                        .contentShape(Rectangle())
+                        .contextMenu {
                             if c.canDelete {
                                 Button(tr("Delete"), role: .destructive) { Task { _ = await SocialAPI.deleteComment(c.id); reload += 1 } }
-                            } else {
-                                Button(tr("Report")) { reporting = c }
                             }
+                            if !c.mine { Button(tr("Report")) { reporting = c } }
                         }
                     }
                 }
-                if post.canComment && mode != "off" {
-                    Section {
-                        TextField(tr("Add a comment"), text: $text, axis: .vertical)
-                            .lineLimit(1...4)
-                            .onChange(of: text) { _, t in if t.count > 300 { text = String(t.prefix(300)) } }
-                        if let error { Text(error).font(Typo.small).foregroundStyle(Brand.down) }
-                        Button(tr("Post comment")) {
-                            error = nil
-                            let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                            Task {
-                                if case .ok = await SocialAPI.addComment(post.id, t) { text = ""; reload += 1 } else { error = tr("Couldn't post that comment.") }
-                            }
+                .padding(18)
+            }
+            .background(Brand.page)
+            .safeAreaInset(edge: .bottom) { inputBar }
+            .navigationTitle(tr("Comments"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Close")) { dismiss() }.tint(Brand.blue) } }
+            .task(id: reload) { if case .ok(let l) = await SocialAPI.comments(post.id) { list = l } }
+            .sheet(item: $reporting) { c in ReportSheet { reason in Task { _ = await SocialAPI.reportComment(c.id, reason: reason) } } }
+        }
+    }
+
+    @ViewBuilder private var inputBar: some View {
+        if post.canComment {
+            VStack(spacing: 4) {
+                if let error { Text(error).font(Typo.small).foregroundStyle(Brand.down) }
+                HStack(spacing: 10) {
+                    Avatar(name: model.socialProfile?.displayName ?? "?", size: 32)
+                    TextField(tr("Add a comment…"), text: $text, axis: .vertical)
+                        .lineLimit(1...4)
+                        .onChange(of: text) { _, t in if t.count > 300 { text = String(t.prefix(300)) } }
+                    let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    Button(tr("Post")) {
+                        error = nil; sending = true
+                        Task {
+                            if case .ok = await SocialAPI.addComment(post.id, t) { text = ""; reload += 1 } else { error = tr("Couldn't post that comment.") }
+                            sending = false
                         }
-                        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
-                } else if !post.mine {
-                    Text(tr("Comments are limited on this post.")).font(Typo.small).foregroundStyle(Brand.muted)
+                    .font(Typo.bodyBold).foregroundStyle(t.isEmpty ? Brand.muted : Brand.blue)
+                    .disabled(t.isEmpty || sending)
                 }
             }
-            .navigationTitle(tr("Comments"))
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Close")) { dismiss() } } }
-            .task(id: reload) { if case .ok(let l) = await SocialAPI.comments(post.id) { list = l } }
-            .onAppear { mode = post.commentsMode ?? "followers" }
-            .sheet(item: $reporting) { c in ReportSheet { reason in Task { _ = await SocialAPI.reportComment(c.id, reason: reason) } } }
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            .background(.bar)
+        } else if !post.mine {
+            Text(tr("Comments are limited on this post.")).font(Typo.small).foregroundStyle(Brand.muted).padding(12).frame(maxWidth: .infinity).background(.bar)
         }
     }
 }
@@ -1474,7 +1510,7 @@ struct ProfileEditor: View {
         let trimmedGym = gym.trimmingCharacters(in: .whitespacesAndNewlines)
         let p = SocialAPI.Profile(username: username, displayName: String(name.trimmingCharacters(in: .whitespaces).prefix(40)), isPublic: isPublic,
                                   discoverable: discoverable, onBoards: onBoards, showProgram: showProgram, gym: trimmedGym.isEmpty ? nil : trimmedGym,
-                                  allowCopy: allowCopy)
+                                  allowCopy: allowCopy, commentsMode: model.socialProfile?.commentsMode ?? "followers")
         let r = await SocialAPI.setProfile(p)
         busy = false
         switch r {

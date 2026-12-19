@@ -439,8 +439,13 @@ struct PrivacyView: View {
                 }
                 if s.isPublic {
                     DuelSettingSection()
-                    Section {
-                        Text(tr("You choose who can comment each time you post. You can change it later from the post's menu.")).font(Typo.small).foregroundStyle(Brand.muted)
+                    Section(tr("WHO CAN COMMENT ON YOUR POSTS")) {
+                        Picker(tr("Who can comment"), selection: Binding(get: { s.commentsMode }, set: { var p = s; p.commentsMode = $0; save(p) })) {
+                            Text(tr("Everyone")).tag("everyone"); Text(tr("Followers")).tag("followers")
+                            Text(tr("Close friends")).tag("close"); Text(tr("Off")).tag("off")
+                        }
+                        .pickerStyle(.segmented)
+                        Text(tr("Applies to all your posts, old and new.")).font(Typo.small).foregroundStyle(Brand.muted)
                     }
                 }
                 // Who sees you training (your crew and people you both follow), alerts and close friends.

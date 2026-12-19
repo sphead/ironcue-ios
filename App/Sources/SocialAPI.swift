@@ -13,6 +13,8 @@ enum SocialAPI {
         var username: String; var displayName: String; var isPublic: Bool
         var discoverable = true; var onBoards = false; var showProgram = true; var gym: String? = nil
         var allowCopy = true
+        /// Who can comment on all your posts: everyone | followers | close | off.
+        var commentsMode = "followers"
         /// The official Ironcue account (set by the server only).
         var official = false
         /// Founding member number (set by the server only).
@@ -36,7 +38,7 @@ enum SocialAPI {
         /// Only on your own posts: who sees it and who can comment.
         var audience: String? = nil, commentsMode: String? = nil
     }
-    struct Comment: Hashable, Identifiable { let id: String, username: String, displayName: String, text: String, at: Int64, mine: Bool, canDelete: Bool }
+    struct Comment: Hashable, Identifiable { let id: String, username: String, displayName: String, text: String, at: Int64, mine: Bool, canDelete: Bool; var official = false }
     static let reactionKinds: [(String, String)] = [("strong", "💪"), ("fire", "🔥"), ("clap", "👏")]
     struct UserPage: Hashable {
         let username: String, displayName: String, mine: Bool, followers: Int, following: Int, isFollowing: Bool
@@ -121,7 +123,7 @@ enum SocialAPI {
     static func setProfile(_ p: Profile) async -> Outcome<Profile> {
         await call("PUT", "/v1/social/profile", ["username": p.username, "displayName": p.displayName, "public": p.isPublic,
                                                  "discoverable": p.discoverable, "onBoards": p.onBoards, "showProgram": p.showProgram, "gym": p.gym ?? "",
-                                                 "allowCopy": p.allowCopy]) {
+                                                 "allowCopy": p.allowCopy, "commentsMode": p.commentsMode]) {
             ($0["profile"] as? [String: Any]).flatMap(profile)
         }
     }
@@ -140,7 +142,7 @@ enum SocialAPI {
                 guard let id = c["id"] as? String else { return nil }
                 return Comment(id: id, username: c["username"] as? String ?? "", displayName: c["displayName"] as? String ?? "",
                                text: String((c["text"] as? String ?? "").prefix(300)), at: (c["at"] as? NSNumber)?.int64Value ?? 0,
-                               mine: c["mine"] as? Bool ?? false, canDelete: c["canDelete"] as? Bool ?? false)
+                               mine: c["mine"] as? Bool ?? false, canDelete: c["canDelete"] as? Bool ?? false, official: c["official"] as? Bool ?? false)
             }
         }
     }
@@ -484,8 +486,9 @@ enum SocialAPI {
         guard let u = o["username"] as? String else { return nil }
         return Profile(username: u, displayName: o["displayName"] as? String ?? u, isPublic: o["public"] as? Bool ?? false,
                        discoverable: o["discoverable"] as? Bool ?? true, onBoards: o["onBoards"] as? Bool ?? false,
-                       showProgram: o["showProgram"] as? Bool ?? true, gym: o["gym"] as? String, allowCopy: o["allowCopy"] as? Bool ?? true, official: o["official"] as? Bool ?? false,
-                       founder: founderNumber(o["founder"]))
+                       showProgram: o["showProgram"] as? Bool ?? true, gym: o["gym"] as? String, allowCopy: o["allowCopy"] as? Bool ?? true,
+                       commentsMode: ["everyone", "followers", "close", "off"].contains(o["commentsMode"] as? String ?? "") ? o["commentsMode"] as! String : "followers",
+                       official: o["official"] as? Bool ?? false, founder: founderNumber(o["founder"]))
     }
     private static func founderNumber(_ v: Any?) -> Int? { ((v as? NSNumber)?.intValue).flatMap { (1...1000).contains($0) ? $0 : nil } }
     private static func postKind(_ v: Any?) -> String {
