@@ -198,12 +198,12 @@ private struct CommunityHome: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
+                if model.socialProfile?.official == true { OfficialToolsCard(onPosted: { reload += 1 }) }
                 FriendRequestBanner()
                 TrainingNowStrip(onAdd: search, goToWorkout: goToWorkout)
                 DuelsCard(openUser: openUser)
                 StreakBoardCard(openUser: openUser, more: { open(.boards) })
                 me
-                if model.socialProfile?.official == true { OfficialToolsCard(onPosted: { reload += 1 }) }
                 tiles
                 if let t = posts.first(where: { $0.kind == "tip" && $0.official }) { tipCard(t) }
                 HStack {
@@ -2022,19 +2022,24 @@ struct OfficialToolsCard: View {
     @State private var tips = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                OfficialBadge()
-                Text(tr("Official tools")).font(Typo.bodyBold).foregroundStyle(Brand.blueInk)
+        // Restyled to the new design (canvas F18Official), shown near the top of Community.
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Image(systemName: "megaphone.fill").foregroundStyle(Brand.blue).frame(width: 40, height: 40).background(Brand.blueSoft, in: Circle())
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 4) { Text(tr("Official tools")).font(Typo.headline).foregroundStyle(Brand.ink); OfficialBadge() }
+                    Text(tr("Weekly tips post themselves once a week. Pin a post from your profile page.")).font(Typo.small).foregroundStyle(Brand.muted)
+                }
             }
-            Text(tr("Weekly tips post themselves once a week. Pin a post from your profile page.")).font(Typo.small).foregroundStyle(Brand.blueInk)
-            HStack {
-                Button(tr("New announcement")) { announcing = true }.buttonStyle(.borderedProminent)
-                Button(tr("Upcoming tips")) { tips = true }.buttonStyle(.bordered)
+            HStack(spacing: 8) {
+                Button(tr("New announcement")) { announcing = true }.buttonStyle(.borderedProminent).tint(Brand.blue)
+                Button(tr("Upcoming tips")) { tips = true }.buttonStyle(.bordered).tint(Brand.blue)
             }
+            .font(Typo.label)
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Brand.blueSoft, in: RoundedRectangle(cornerRadius: 16))
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
         .sheet(isPresented: $announcing) { AnnounceSheet(onPosted: onPosted) }
         .sheet(isPresented: $tips) { UpcomingTipsSheet() }
     }
@@ -2071,7 +2076,9 @@ private struct AnnounceSheet: View {
                             busy = false
                             switch r {
                             case .ok: onPosted(); dismiss()
-                            case .failed(let m, _): error = m
+                            case .failed(let m, let code):
+                                error = code == 403 ? tr("For safety, sign out and sign in again to post as Ironcue.")
+                                    : code == 429 ? tr("Up to 3 announcements a day. Try again tomorrow.") : m
                             }
                         }
                     }
