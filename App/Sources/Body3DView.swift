@@ -24,6 +24,9 @@ struct Body3DView: UIViewRepresentable {
     var fixed: [String: UIColor] = [:]
     var pulse: Set<String> = []
     var replay: Int = 0
+    /// Colours show at once when the view opens; only a change of `replay` fills them in one by one.
+    /// The screen after a workout passes true to fill in as it opens.
+    var fillOnOpen = false
     /// Bumped to turn to the front (even) or back (odd).
     var facing: Int = 0
     var highlight: String? = nil
@@ -68,7 +71,7 @@ struct Body3DView: UIViewRepresentable {
         c.onTap = onTap
         c.reduceMotion = reduceMotion
         c.setSlots(slots)
-        c.update(heat: heat, fixed: fixed.mapValues(BodyScene.rgb), pulse: pulse, replay: replay, highlight: highlight, accent: BodyScene.rgb(accent))
+        c.update(heat: heat, fixed: fixed.mapValues(BodyScene.rgb), pulse: pulse, replay: replay, fillOnOpen: fillOnOpen, highlight: highlight, accent: BodyScene.rgb(accent))
         if c.facing != facing { c.facing = facing; c.turn(toBack: facing % 2 == 1) }
         v.accessibilityLabel = label
     }
@@ -97,10 +100,10 @@ struct Body3DView: UIViewRepresentable {
             paint(phase: 0)
         }
 
-        func update(heat: [String: Double], fixed: [String: BodyMaps.RGB], pulse: Set<String>, replay: Int, highlight: String?, accent: BodyMaps.RGB) {
+        func update(heat: [String: Double], fixed: [String: BodyMaps.RGB], pulse: Set<String>, replay: Int, fillOnOpen: Bool, highlight: String?, accent: BodyMaps.RGB) {
             let changed = heat != self.heat || fixed != self.fixed || pulse != self.pulse || replay != self.replay || highlight != self.highlight || accent != self.accent
             guard changed else { paint(phase: 0); return }
-            let playFill = replay != self.replay
+            let playFill = replay != self.replay && (self.replay != -1 || fillOnOpen)
             self.heat = heat; self.fixed = fixed; self.pulse = pulse; self.highlight = highlight; self.accent = accent; self.replay = replay
             if playFill && !reduceMotion { revealed = 0; revealStart = CACurrentMediaTime() }
             startLinkIfNeeded()

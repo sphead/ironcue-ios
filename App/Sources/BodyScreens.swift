@@ -466,7 +466,7 @@ struct WorkoutReveal: View {
         let heat = BodyMaps.heat(per, target: 8)
         let top = muscleSets.filter { $0.1 > 0 }.sorted { $0.1 > $1.1 }.prefix(3)
         return VStack(spacing: 10) {
-            Body3DView(slots: [BodySlot(female: model.bodyFemale)], heat: heat, replay: 1, accent: UIColor(Brand.blue),
+            Body3DView(slots: [BodySlot(female: model.bodyFemale)], heat: heat, replay: 1, fillOnOpen: true, accent: UIColor(Brand.blue),
                        reduceMotion: reduceMotion, label: tr("Muscles you trained"))
                 .frame(height: 320)
             HStack(spacing: 8) {
