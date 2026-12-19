@@ -307,6 +307,7 @@ private enum YouPage: Hashable { case training, notifications, privacy, invite, 
 
 struct YouView: View {
     @Environment(AppModel.self) private var model
+    @State private var showMine: String?
     @State private var path: [YouPage] = []
     @AppStorage(AppTheme.key) private var theme = AppTheme.system.rawValue
 
@@ -385,24 +386,35 @@ struct YouView: View {
         let name = model.socialProfile?.displayName ?? model.profile?.displayName ?? tr("You")
         let sub = [model.socialProfile.map { "@\($0.username)" }, model.socialProfile.map { $0.isPublic ? tr("Public") : tr("Private") },
                    model.pro ? tr("Pro") : nil, tr("Level {0}", model.xpLevel.level)].compactMap { $0 }.joined(separator: " · ")
-        return Button { if model.account != nil { path.append(.profile) } else { path.append(.training) } } label: {
-            HStack(spacing: 14) {
-                Text(String(name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased()).font(Typo.jakarta(24, .heavy, relativeTo: .title2)).foregroundStyle(.white)
-                    .frame(width: 56, height: 56).background(Brand.blue, in: Circle())
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(name).font(Typo.headline).foregroundStyle(Brand.ink).lineLimit(1)
-                    Text(sub).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
+        // "My profile" (Dec 19): tap opens your public profile; the pencil edits it. No profile yet: set one up.
+        let username = model.socialProfile?.username
+        return HStack(spacing: 14) {
+            Button { if let username { showMine = username } else if model.account != nil { path.append(.profile) } else { path.append(.training) } } label: {
+                HStack(spacing: 14) {
+                    Text(String(name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased()).font(Typo.jakarta(24, .heavy, relativeTo: .title2)).foregroundStyle(.white)
+                        .frame(width: 56, height: 56).background(Brand.blue, in: Circle())
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name).font(Typo.headline).foregroundStyle(Brand.ink).lineLimit(1)
+                        Text(username == nil && model.account != nil ? tr("Set up my profile") : sub).font(Typo.small)
+                            .foregroundStyle(username == nil && model.account != nil ? Brand.blue : Brand.muted).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
                 }
-                Spacer()
-                Text(tr("Edit")).font(Typo.label).foregroundStyle(Brand.blue)
             }
-            .padding(16)
-            .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+            .buttonStyle(.plain)
+            .accessibilityLabel(name + ", " + sub)
+            .accessibilityHint(username != nil ? tr("Opens your public profile") : tr("Edit your profile"))
+            if model.account != nil {
+                Button { path.append(.profile) } label: {
+                    Image(systemName: "pencil").font(.title3).foregroundStyle(Brand.blue).frame(width: 44, height: 44)
+                }
+                .accessibilityLabel(tr("Edit your profile"))
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(name + ", " + sub)
-        .accessibilityHint(tr("Edit your profile"))
+        .padding(16)
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+        .sheet(item: Binding(get: { showMine.map { MineRef(id: $0) } }, set: { showMine = $0?.id })) { UserPageView(username: $0.id) }
     }
 }
 
@@ -622,3 +634,5 @@ struct ProgramPausedCard: View {
         }
     }
 }
+
+private struct MineRef: Identifiable { let id: String }
