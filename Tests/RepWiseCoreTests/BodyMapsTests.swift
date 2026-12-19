@@ -79,7 +79,7 @@ final class BodyMapsTests: EngineTestCase {
         let accent = BodyMaps.RGB(1, 0, 0)
         let p = BodyMaps.palette(heat: ["chest": 1], fixed: ["back": BodyMaps.ready], accent: accent, highlight: "core")
         let chest = BodyMaps.slots.firstIndex(of: "chest")!, back = BodyMaps.slots.firstIndex(of: "back")!, core = BodyMaps.slots.firstIndex(of: "core")!
-        XCTAssertEqual(p.count, 2); XCTAssertEqual(p[0].count, 16)
+        XCTAssertEqual(p.count, 4); XCTAssertEqual(p[0].count, 16); XCTAssertEqual(p[2][BodyMaps.slots.firstIndex(of: "legs")!], BodyMaps.graphite)
         close(p[0][chest], accent.times(0.92))
         XCTAssertEqual(p[0][1], BodyMaps.clay)
         close(p[0][back], BodyMaps.muscleRest.mix(BodyMaps.ready, 0.85))

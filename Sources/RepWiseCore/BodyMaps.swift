@@ -232,6 +232,10 @@ public enum BodyMaps {
     public static let clay = RGB(0.89, 0.86, 0.83)
     public static let muscleRest = RGB(0.81, 0.785, 0.77)
     public static let lineRest = RGB(0.60, 0.565, 0.55)
+    /// Untrained muscles: a faint line only.
+    public static let lineFaint = RGB(0.72, 0.695, 0.68)
+    /// The shorts and top (graphite, chosen Dec 19).
+    public static let graphite = RGB(0.33, 0.35, 0.42)
     /// Recovery colours (no green, approved Dec 13): blue ready, amber almost, red resting.
     public static let ready = RGB(0.376, 0.647, 0.98), almost = RGB(0.984, 0.749, 0.141), resting = RGB(0.882, 0.114, 0.282)
     /// "Behind" on the balance body.
@@ -250,20 +254,24 @@ public enum BodyMaps {
     /// `highlight` brightens one group (just tapped).
     public static func palette(heat: [String: Double], fixed: [String: RGB] = [:], accent: RGB, shown: Set<String>? = nil,
                                pulse: Set<String> = [], phase: Double = 0, highlight: String? = nil) -> [[RGB]] {
-        var fill = [RGB](repeating: clay, count: 16), line = [RGB](repeating: lineRest, count: 16)
+        // Rows: 0 skin, 1 line on skin, 2 clothing (shorts, top), 3 line on clothing. Untrained clothing stays graphite
+        // and its lines vanish; untrained skin gets only a faint line.
+        var fill = [RGB](repeating: clay, count: 16), line = [RGB](repeating: clay, count: 16)
+        var cloth = [RGB](repeating: graphite, count: 16), clothLine = [RGB](repeating: graphite, count: 16)
         for (i, g) in slots.enumerated() where i >= 3 {
             let visible = shown?.contains(g) ?? true
-            var c = muscleRest, l = lineRest
+            var c = muscleRest, l = lineFaint, on = true
             if visible, let f = fixed[g] {
                 c = muscleRest.mix(f, 0.85); l = f.times(0.55)
             } else if visible, let h = heat[g], h > 0 {
                 c = shade(accent, h); l = accent.times(0.55)
             } else if pulse.contains(g) {
                 c = muscleRest.mix(shade(accent, 0), min(1, max(0, phase)) * 0.7)
-            }
-            if highlight == g { c = c.mix(.white, 0.45) }
+            } else { on = false }
+            if highlight == g { c = c.mix(.white, 0.45); on = true }
             fill[i] = c; line[i] = l
+            cloth[i] = on ? c : graphite; clothLine[i] = on ? l : graphite
         }
-        return [fill, line]
+        return [fill, line, cloth, clothLine]
     }
 }

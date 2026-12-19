@@ -13,8 +13,8 @@ struct BodySlot: Hashable {
 
 /// The 3D muscle bodies (Meshy man and woman, faces smoothed; approved Dec 13). Drag left or right to turn them; up
 /// and down still scrolls the page. Worked muscles take your colour in three shades by sets; `fixed` colours a group
-/// outright (recovery, "behind"). Each group has a thin outline. Muscle groups traced from BodyParts3D (CC BY 4.0,
-/// credited in About). Same as Android (Body3D.kt).
+/// outright (recovery, "behind"). Each group has a thin line cut along its border. Bodies and
+/// muscle map are Ironcue's own (Meshy bodies Dec 19, map from body landmarks). Same as Android (Body3D.kt).
 ///
 /// Motions: groups fill in one by one when shown (and on `replay`); big groups with nothing yet pulse gently; a tap
 /// names the muscle; tilting the phone turns the bodies a little. Reduce Motion keeps it still.
@@ -281,10 +281,10 @@ final class BodyScene {
         return BodyMaps.RGB(Double(r), Double(g), Double(b))
     }
 
-    /// The 16 × 2 palette as a picture (row 0 = fill, row 1 = outline).
+    /// The 16 × 4 palette as a picture (rows: skin, line on skin, clothing, line on clothing).
     static func image(_ p: [[BodyMaps.RGB]]) -> CGImage? {
-        var px = [UInt8](repeating: 255, count: 16 * 2 * 4)
-        for (row, colours) in p.prefix(2).enumerated() {
+        var px = [UInt8](repeating: 255, count: 16 * 4 * 4)
+        for (row, colours) in p.prefix(4).enumerated() {
             for (i, c) in colours.prefix(16).enumerated() {
                 let o = (row * 16 + i) * 4
                 px[o] = UInt8(max(0, min(255, (c.r * 255).rounded())))
@@ -293,7 +293,7 @@ final class BodyScene {
             }
         }
         guard let provider = CGDataProvider(data: Data(px) as CFData) else { return nil }
-        return CGImage(width: 16, height: 2, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 64, space: CGColorSpaceCreateDeviceRGB(),
+        return CGImage(width: 16, height: 4, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 64, space: CGColorSpaceCreateDeviceRGB(),
                        bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue), provider: provider, decode: nil,
                        shouldInterpolate: false, intent: .defaultIntent)
     }
