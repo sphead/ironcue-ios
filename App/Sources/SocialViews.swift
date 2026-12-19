@@ -174,14 +174,7 @@ struct CommunityTab: View {
                 Button { search = true } label: { Image(systemName: "magnifyingglass").frame(width: 44, height: 44) }
                     .accessibilityLabel(tr("Search people and routines"))
             }
-            ToolbarItem(placement: .primaryAction) {
-                Button { inbox = true } label: {
-                    Image(systemName: model.activityUnseen > 0 ? "bell.badge.fill" : "bell")
-                        .symbolRenderingMode(.multicolor)
-                        .frame(width: 44, height: 44)
-                }
-                .accessibilityLabel(model.activityUnseen > 0 ? tr("Activity, {0} new", model.activityUnseen) : tr("Activity"))
-            }
+            ToolbarItem(placement: .primaryAction) { BellButton() }
         }
         ToolbarItem(placement: .primaryAction) { AccountButton() }
     }
@@ -1814,67 +1807,6 @@ struct PostComposer: View {
             .sheet(isPresented: $viewProfile) {
                 if let u = model.socialProfile?.username { UserPageView(username: u) }
             }
-        }
-    }
-}
-
-// MARK: - Activity inbox
-
-struct ActivityInboxView: View {
-    var openUser: (String) -> Void
-    var openChallenges: () -> Void
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            List {
-                if model.activity.isEmpty {
-                    EmptyStateCard(title: tr("Nothing new yet"),
-                                   message: tr("New followers, likes, requests to train together and challenge badges show up here."),
-                                   action: tr("Join a challenge"), onAction: openChallenges)
-                }
-                ForEach(model.activity) { i in
-                    Button {
-                        switch i.kind {
-                        case "badge": openChallenges()
-                        case "likes": if let u = model.socialProfile?.username { openUser(u) }
-                        default: if let u = i.username { openUser(u) }
-                        }
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: icon(i.kind)).foregroundStyle(i.kind == "likes" ? Brand.down : Brand.blue)
-                                .frame(width: 40, height: 40).background(Brand.blueSoft, in: Circle())
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(CommunityCheck.line(i)).font(Typo.body).foregroundStyle(Brand.ink)
-                                Text(Date(timeIntervalSince1970: Double(i.at) / 1000).formatted(date: .abbreviated, time: .shortened))
-                                    .font(Typo.small).foregroundStyle(Brand.muted)
-                            }
-                            if i.kind == "record", let pid = i.postId { KudosButton(postId: pid) }
-                        }
-                        .frame(minHeight: 44)
-                    }
-                    .buttonStyle(.plain)
-                }
-                Text(tr("Choose which of these also notify you in Account → Notifications.")).font(Typo.small).foregroundStyle(Brand.muted)
-                    .listRowSeparator(.hidden)
-            }
-            .listStyle(.plain)
-            .navigationTitle(tr("Activity"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Done")) { dismiss() } } }
-            .task { await model.loadActivity(); model.markActivitySeen() }
-            .refreshable { await model.loadActivity(); model.markActivitySeen() }
-        }
-    }
-
-    private func icon(_ kind: String) -> String {
-        switch kind {
-        case "follow": return "person.badge.plus"
-        case "likes": return "heart.fill"
-        case "badge", "record": return "trophy.fill"
-        case "comment": return "text.bubble.fill"
-        default: return "dumbbell.fill"
         }
     }
 }

@@ -116,6 +116,7 @@ struct CoachView: View {
                     Image(systemName: "bubble.left").font(.title3).foregroundStyle(Brand.ink).frame(width: 44, height: 44)
                 }
                 .accessibilityLabel(tr("Ask the coach"))
+                BellButton()
                 AccountButton()
             }
             .padding(.leading, 20).padding(.trailing, 12)

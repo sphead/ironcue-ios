@@ -1264,6 +1264,20 @@ final class AppModel {
     func loadActivity() async {
         if case .ok(let list) = await SocialAPI.activity() { activity = list }
     }
+
+    /// Live banners waiting to show (newest activity while the app is open), at most 3.
+    var banners: [SocialAPI.ActivityItem] = []
+    private var bannerSince = Int64(Date().timeIntervalSince1970 * 1000)
+
+    /// Checks for new activity while the app is open; new items become banners (not while you log a workout).
+    func pollActivity() async {
+        guard account != nil, socialProfile != nil else { return }
+        await loadActivity()
+        let fresh = activity.filter { $0.at > bannerSince }.sorted { $0.at < $1.at }
+        if let newest = fresh.last?.at { bannerSince = newest }
+        guard active == nil, !fresh.isEmpty else { return }
+        banners = Array((banners + fresh).suffix(3))
+    }
     func markActivitySeen() {
         guard let newest = activity.map(\.at).max() else { return }
         activitySeen = newest

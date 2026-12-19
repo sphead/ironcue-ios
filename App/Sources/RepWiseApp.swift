@@ -332,6 +332,7 @@ struct MainTabs: View {
     @State private var tab: MainTab = .home
     @State private var showPro = false
     @State private var showHistory = false
+    @State private var showActivity = false
     @State private var showAccount = false
     /// The new-terms prompt steps aside while someone exports or deletes their data.
     @State private var termsPaused = false
@@ -411,7 +412,17 @@ struct MainTabs: View {
         .sheet(isPresented: Binding(get: { friends.showRequests && model.celebration == nil }, set: { friends.showRequests = $0 })) {
             RequestsView()
         }
+        .sheet(isPresented: $showActivity) { ActivityInboxView(openChallenges: { showActivity = false; tab = .together }) }
+        .modifier(ActivityBannerHost())
+        .environment(\.openActivity, { showActivity = true })
         .environment(\.openAccount, { tab = .you })
+        // Live banners: check for new activity every 2 minutes while the app is open.
+        .task(id: model.socialProfile?.username) {
+            while !Task.isCancelled {
+                await model.pollActivity()
+                try? await Task.sleep(for: .seconds(120))
+            }
+        }
     }
 
     @ViewBuilder private var resumeBar: some View {

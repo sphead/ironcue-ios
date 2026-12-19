@@ -310,7 +310,7 @@ struct ProgramsTab: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if showsDone { ToolbarItem(placement: .cancellationAction) { Button(tr("Done")) { dismiss() } } }
-                else { ToolbarItem(placement: .primaryAction) { AccountButton() } }
+                else { ToolbarItem(placement: .primaryAction) { BellButton() }; ToolbarItem(placement: .primaryAction) { AccountButton() } }
             }
             .navigationDestination(isPresented: $showPro) { ProView() }
         }

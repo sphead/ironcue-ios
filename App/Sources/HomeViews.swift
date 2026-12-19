@@ -103,11 +103,8 @@ struct HomeView: View {
                     .font(Typo.small).foregroundStyle(Brand.muted)
             }
             Spacer()
-            Button(action: openYou) {
-                Text(String((first ?? "?").prefix(1)).uppercased()).font(Typo.headline).foregroundStyle(.white)
-                    .frame(width: 40, height: 40).background(Brand.blue, in: Circle())
-            }
-            .accessibilityLabel(tr("You"))
+            BellButton()
+            AccountButton()
         }
         .padding(.top, 14).padding(.leading, 4)
     }
@@ -316,7 +313,12 @@ struct YouView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(tr("You")).font(Typo.jakarta(28, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink).padding(.top, 14)
+                    HStack {
+                        Text(tr("You")).font(Typo.jakarta(28, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink)
+                        Spacer()
+                        BellButton()
+                    }
+                    .padding(.top, 14)
                     meCard
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                         tile("target", tr("Training"), model.profile.map { [$0.goal.label, tr("{0} days", $0.daysPerWeek)].joined(separator: " · ") } ?? tr("Goal, days, equipment")) { path.append(.training) }
