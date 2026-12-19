@@ -27,6 +27,8 @@ struct Body3DView: UIViewRepresentable {
     /// Colours show at once when the view opens; only a change of `replay` fills them in one by one.
     /// The screen after a workout passes true to fill in as it opens.
     var fillOnOpen = false
+    /// Tap zoom (approved Dec 19): the camera eases in on this group and the others dim. nil = whole bodies.
+    var focus: String? = nil
     /// Bumped to turn to the front (even) or back (odd).
     var facing: Int = 0
     var highlight: String? = nil
@@ -73,6 +75,7 @@ struct Body3DView: UIViewRepresentable {
         c.setSlots(slots)
         c.update(heat: heat, fixed: fixed.mapValues(BodyScene.rgb), pulse: pulse, replay: replay, fillOnOpen: fillOnOpen, highlight: highlight, accent: BodyScene.rgb(accent))
         if c.facing != facing { c.facing = facing; c.turn(toBack: facing % 2 == 1) }
+        c.setFocus(focus)
         v.accessibilityLabel = label
     }
 
@@ -93,6 +96,19 @@ struct Body3DView: UIViewRepresentable {
         private var link: CADisplayLink?
         private let motion = CMMotionManager()
         private var tilt: Float = 0
+        private var focus: String?, zoom: Float = 0
+        static let backGroups: Set<String> = ["upperback", "back", "glutes", "legsback", "armsback", "calves"]
+
+        func setFocus(_ g: String?) {
+            guard g != focus else { return }
+            let was = focus
+            focus = g
+            if slots.count == 1 {
+                if let g { turn(toBack: Self.backGroups.contains(g)) } else if was != nil { turn(toBack: facing % 2 == 1) }
+            }
+            if reduceMotion { zoom = g == nil ? 0 : 1 }
+            paint(phase: 0)
+        }
 
         func setSlots(_ s: [BodySlot]) {
             guard s.map({ [$0.female, $0.back] }) != slots.map({ [$0.female, $0.back] }) else { slots = s; return }
@@ -144,7 +160,12 @@ struct Body3DView: UIViewRepresentable {
         private func paint(phase: Double) {
             let shown = revealed >= BodyMaps.groups.count ? nil : Set(BodyScene.order.prefix(revealed))
             for (i, s) in slots.enumerated() where i < body.materials.count {
-                let p = BodyMaps.palette(heat: s.heat ?? heat, fixed: fixed, accent: accent, shown: shown, pulse: pulse, phase: phase, highlight: highlight)
+                var p = BodyMaps.palette(heat: s.heat ?? heat, fixed: fixed, accent: accent, shown: shown, pulse: pulse, phase: phase, highlight: highlight)
+                if let f = focus {
+                    // The others dim while one muscle is zoomed.
+                    let dim = BodyMaps.RGB(0.12, 0.13, 0.16)
+                    for row in [0, 2] { for j in 3..<min(16, BodyMaps.slots.count) where BodyMaps.slots[j] != f { p[row][j] = p[row][j].mix(dim, 0.6) } }
+                }
                 body.materials[i].diffuse.contents = BodyScene.image(p)
             }
         }
@@ -192,6 +213,9 @@ struct Body3DView: UIViewRepresentable {
                 }
             }
             body.turn(angle + tilt)
+            let want: Float = focus == nil ? 0 : 1
+            zoom = reduceMotion ? want : zoom + (want - zoom) * 0.14
+            body.aim(focus: focus, zoom: zoom)
         }
     }
 }
@@ -256,6 +280,25 @@ final class BodyScene {
         let d = max(height / 2 / t, width / 2 / (t * aspect))
         camera.position = SCNVector3(0, 0.9, d)
         camera.look(at: SCNVector3(0, 0.88, 0))
+        base = SCNVector3(0, 0.9, d)
+    }
+
+    private var base = SCNVector3(0, 0.9, 4)
+    private var focusPt = SCNVector3(0, 0.88, 0)
+
+    /// The camera: whole bodies, or eased in on a group's centre (the body that shows it).
+    func aim(focus: String?, zoom: Float) {
+        if let g = focus, let slot = BodyMaps.slots.firstIndex(of: g) {
+            let wantBack = Body3DView.Coordinator.backGroups.contains(g)
+            if let n = nodes.first(where: { $0.back == wantBack }) ?? nodes.first, slot < n.model.centre.count, let c = n.model.centre[slot] {
+                focusPt = n.node.convertPosition(SCNVector3(c.x, c.y, c.z), to: nil)
+            }
+        }
+        let z = zoom * zoom * (3 - 2 * zoom)
+        let cx = focusPt.x * z, cy = 0.88 + (focusPt.y - 0.88) * z
+        let ez = base.z + (focusPt.z + base.z * 0.34 - base.z) * z
+        camera.position = SCNVector3(cx, cy + 0.02 * (1 - z), ez)
+        camera.look(at: SCNVector3(cx, cy, focusPt.z * z))
     }
 
     func group(node: SCNNode, face: Int) -> String? {
@@ -307,6 +350,8 @@ final class BodyScene {
         let geometry: SCNGeometry
         let region: [UInt8]
         let index: [UInt16]
+        /// Centre of each muscle group (by slot), where the camera goes when it is tapped.
+        var centre: [SIMD3<Float>?] = []
         private init(geometry: SCNGeometry, region: [UInt8], index: [UInt16]) { self.geometry = geometry; self.region = region; self.index = index }
         private static var cache: [Bool: Model] = [:]
 
@@ -336,6 +381,12 @@ final class BodyScene {
             }
             let index: [UInt16] = idxD.withUnsafeBytes { Array($0.bindMemory(to: UInt16.self)) }
             let model = Model(geometry: geo, region: region, index: index)
+            var sum = [SIMD4<Float>](repeating: .zero, count: 16)
+            posD.withUnsafeBytes { p in
+                let f = p.bindMemory(to: Float.self)
+                for i in 0..<n { sum[Int(region[i])] += SIMD4(f[i * 3], f[i * 3 + 1], f[i * 3 + 2], 1) }
+            }
+            model.centre = sum.map { $0.w > 0 ? SIMD3($0.x / $0.w, $0.y / $0.w, $0.z / $0.w) : nil }
             cache[female] = model
             return model
         }

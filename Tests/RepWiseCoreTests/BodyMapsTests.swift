@@ -110,4 +110,12 @@ final class BodyMapsTests: EngineTestCase {
         XCTAssertTrue(again.queueNext(ids[7])); XCTAssertTrue(again.upNext.isEmpty)
         XCTAssertTrue(again.activeWorkout!.sets.contains { $0.exerciseId == ids[7] })
     }
+
+    func testFocusCard() {
+        let h: Int64 = 3_600_000, now: Int64 = 100 * 86_400_000
+        XCTAssertEqual(BodyMaps.focus("chest", [], muscleOf: muscleOf, now: now).recovered, 100)
+        let f = BodyMaps.focus("chest", [set(1, now - 12 * h), LoggedSet(exerciseId: 1, workoutId: 1, weightKg: 80, reps: 5, rir: nil, startedAt: now - 12 * h)], muscleOf: muscleOf, now: now)
+        XCTAssertEqual(f.recovered, 50); XCTAssertEqual(f.daysAgo, 0); XCTAssertEqual(f.top?.kg, 80); XCTAssertEqual(f.top?.reps, 5)
+        XCTAssertEqual(BodyMaps.focus("chest", [set(1, now - 30 * h)], muscleOf: muscleOf, now: now).recovered, 100)
+    }
 }

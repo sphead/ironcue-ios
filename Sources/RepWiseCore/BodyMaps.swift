@@ -109,6 +109,26 @@ public enum BodyMaps {
         return Int(max(0, (t + need - now + 3_599_999) / 3_600_000))
     }
 
+    /// What the data card shows for a tapped muscle: % recovered (100 = ready), days since last trained, and the
+    /// heaviest set on an exercise for it in the last 30 days (exercise id, kg, reps). Same as Android.
+    public struct Focus: Equatable, Sendable {
+        public let recovered: Int; public let daysAgo: Int?; public let top: (id: Int64, kg: Double, reps: Int)?
+        public static func == (a: Focus, b: Focus) -> Bool {
+            a.recovered == b.recovered && a.daysAgo == b.daysAgo && a.top?.id == b.top?.id && a.top?.kg == b.top?.kg && a.top?.reps == b.top?.reps
+        }
+    }
+
+    public static func focus(_ g: String, _ sets: [LoggedSet], muscleOf: [Int64: Muscle], now: Int64) -> Focus {
+        let hits = sets.filter { $0.startedAt <= now && (muscleOf[$0.exerciseId].map { MuscleWeek.bodyGroups($0).contains(g) } ?? false) }
+        guard let t = hits.map(\.startedAt).max() else { return Focus(recovered: 100, daysAgo: nil, top: nil) }
+        let n = hits.filter { $0.startedAt > t - 43_200_000 }.count
+        let need = Double(min(72, 24 + 4 * max(0, n - 3))) * 3_600_000
+        let pct = Int(min(100, max(0, Double(now - t) / need * 100)).rounded(.down))
+        let recent = hits.filter { $0.startedAt > now - 30 * 86_400_000 && $0.weightKg > 0 }
+        let best = recent.max { ($0.weightKg, $0.reps) < ($1.weightKg, $1.reps) }
+        return Focus(recovered: pct, daysAgo: Int((now - t) / 86_400_000), top: best.map { ($0.exerciseId, $0.weightKg, $0.reps) })
+    }
+
     /// The groups to suggest today: big ones that are ready, in this order.
     public static func bestToday(_ r: [String: Recovery]) -> [String] {
         ["back", "legs", "chest", "shoulders", "glutes", "legsback"].filter { r[$0] == .ready }
