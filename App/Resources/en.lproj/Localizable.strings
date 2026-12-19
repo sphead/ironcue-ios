@@ -7,3 +7,13 @@
 "PUSH_JOIN_ACCEPTED_BODY" = "Tap to start training together.";
 "PUSH_FRIEND_JOINED_TITLE" = "%@ joined your workout";
 "PUSH_FRIEND_JOINED_BODY" = "You're training together now.";
+"PUSH_COMMENT_TITLE" = "%@ commented on your workout";
+"PUSH_COMMENT_BODY" = "Tap to read it.";
+"PUSH_REPLY_TITLE" = "%@ also commented";
+"PUSH_REPLY_BODY" = "Tap to see the conversation.";
+"PUSH_REACTION_TITLE" = "%@ reacted to your workout";
+"PUSH_REACTION_BODY" = "Tap to see it.";
+"PUSH_FOLLOW_TITLE" = "%@ started following you";
+"PUSH_FOLLOW_BODY" = "Tap to see their profile.";
+"PUSH_ANNOUNCE_TITLE" = "Ironcue";
+"PUSH_ANNOUNCE_BODY" = "There is news. Tap to read it.";

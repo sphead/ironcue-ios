@@ -628,6 +628,7 @@ struct PostDetailView: View {
     var onUser: () -> Void = {}
     var onCopy: () -> Void = {}
     var onChanged: () -> Void = {}
+    var startComments = false
     @State private var showComments = false
 
     /// "37 min · 15 sets · Back 7 · Biceps 5" (and "Added later" / watch).
@@ -684,6 +685,7 @@ struct PostDetailView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Done")) { dismiss() } } }
             .sheet(isPresented: $showComments, onDismiss: onChanged) { CommentsSheet(post: post) }
+            .onAppear { if startComments { showComments = true } }
         }
     }
 }

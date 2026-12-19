@@ -123,7 +123,7 @@ enum CommunityCheck {
 final class NotificationTaps: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationTaps()
 
-    enum Target: Equatable { case community, session(String) }
+    enum Target: Equatable { case community, session(String), post(String, Bool), user(String) }
     /// The latest tap not yet handled by the screens (main thread only).
     @MainActor static var pending: Target?
     @MainActor private static var ready = false
@@ -139,6 +139,8 @@ final class NotificationTaps: NSObject, UNUserNotificationCenterDelegate {
         switch t {
         case .community: NotificationCenter.default.post(name: CommunityCheck.openCommunity, object: nil)
         case .session(let id): NotificationCenter.default.post(name: Push.openFriendSession, object: id)
+        case .post(let id, let comments): NotificationCenter.default.post(name: Push.openTarget, object: AppModel.OpenTarget(postId: id, username: nil, comments: comments))
+        case .user(let u): NotificationCenter.default.post(name: Push.openTarget, object: AppModel.OpenTarget(postId: nil, username: u))
         }
     }
 
@@ -151,6 +153,11 @@ final class NotificationTaps: NSObject, UNUserNotificationCenterDelegate {
         if info["kind"] is String, let session = info["session"] as? String, IroncueAPI.validId(session) {
             target = .session(session)
         }
+        // Community news: open that post (comments open for a comment or reply), or the new follower's profile.
+        if let kind = info["kind"] as? String {
+            if let post = info["postId"] as? String, IroncueAPI.validId(post) { target = .post(post, kind == "comment" || kind == "reply") }
+            else if kind == "follow", let u = info["username"] as? String, u.range(of: "^[A-Za-z0-9_.-]{3,40}$", options: .regularExpression) != nil { target = .user(u) }
+        }
         DispatchQueue.main.async {
             if let target { MainActor.assumeIsolated { Self.deliver(target) } }
             completionHandler()
@@ -160,7 +167,11 @@ final class NotificationTaps: NSObject, UNUserNotificationCenterDelegate {
     /// While the app is open, only friends' messages show as banners (a request to join can't wait).
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        let options: UNNotificationPresentationOptions = notification.request.content.userInfo["kind"] is String ? [.banner, .sound] : []
+        // Community news shows as our own banner while the app is open (and refreshes the bell); friends' messages stay system banners.
+        let info = notification.request.content.userInfo
+        let social = ["comment", "reply", "reaction", "follow", "announce"].contains(info["kind"] as? String ?? "")
+        if social { DispatchQueue.main.async { NotificationCenter.default.post(name: Push.socialArrived, object: nil) } }
+        let options: UNNotificationPresentationOptions = (info["kind"] is String && !social) ? [.banner, .sound] : []
         DispatchQueue.main.async { completionHandler(options) }
     }
 }

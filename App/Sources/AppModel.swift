@@ -1276,6 +1276,9 @@ final class AppModel {
 
     /// Live banners waiting to show (newest activity while the app is open), at most 3.
     var banners: [SocialAPI.ActivityItem] = []
+    /// What a notification opens: one post (with its comments) or one profile. Set by a push tap, a banner or an Activity row.
+    struct OpenTarget: Identifiable { let id = UUID(); var postId: String?; var username: String?; var comments = false }
+    var openTarget: OpenTarget?
     private var bannerSince = Int64(Date().timeIntervalSince1970 * 1000)
 
     /// Checks for new activity while the app is open; new items become banners (not while you log a workout).

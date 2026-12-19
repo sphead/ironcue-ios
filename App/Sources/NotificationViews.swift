@@ -43,6 +43,42 @@ struct ReminderInviteCard: View {
 }
 
 /// Account → Notifications rows (inside a List section).
+/// Phone notifications for community news: one switch per kind (saved on the server, which does the sending).
+struct CommunityPushRows: View {
+    @State private var prefs: [String: Bool]?
+    @State private var busy = false
+
+    private func row(_ title: String, _ sub: String, _ key: String) -> some View {
+        Toggle(isOn: Binding(get: { prefs?[key] ?? false }, set: { on in
+            let before = prefs
+            prefs?[key] = on; busy = true
+            Task {
+                if case .ok(let p) = await SocialAPI.setPushPref(key, on) { prefs = p } else { prefs = before }
+                busy = false
+            }
+        })) {
+            VStack(alignment: .leading, spacing: 2) { Text(title); Text(sub).font(Typo.small).foregroundStyle(Brand.muted) }
+        }
+        .disabled(busy)
+    }
+
+    var body: some View {
+        Group {
+            if prefs != nil {
+                Section(tr("COMMUNITY")) {
+                    row(tr("Comments and replies"), tr("When someone comments on your workout or after you."), "comments")
+                    row(tr("Reactions"), tr("When someone reacts to your workout."), "reactions")
+                    row(tr("New followers"), tr("When someone starts following you."), "follows")
+                    row(tr("Training together"), tr("Invites and requests to train together."), "invites")
+                    row(tr("Ironcue announcements"), tr("News from Ironcue."), "announce")
+                    row(tr("Quiet hours"), tr("Hold community news from 22:00 to 07:00."), "quiet")
+                }
+            }
+        }
+        .task { if case .ok(let p) = await SocialAPI.pushPrefs() { prefs = p } }
+    }
+}
+
 struct NotificationSettingsRows: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL

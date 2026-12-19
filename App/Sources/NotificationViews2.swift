@@ -135,7 +135,9 @@ struct ActivityInboxView: View {
         let u: String?
         switch i.kind {
         case "badge": openChallenges(); return
-        case "likes", "comment": u = model.socialProfile?.username
+        case "likes", "comment", "record", "post":
+            if let id = i.postId { model.openTarget = AppModel.OpenTarget(postId: id, username: nil, comments: i.kind == "comment"); return }
+            u = i.username
         default: u = i.username
         }
         guard let u else { return }
@@ -166,6 +168,7 @@ struct ActivityInboxView: View {
                     Text(ShortAgo.text(i.at)).font(Typo.small).foregroundStyle(Brand.muted)
                 }
                 Spacer(minLength: 0)
+                if !i.muscles.isEmpty { ActivityThumb(muscles: i.muscles) }
                 if i.kind == "follow", let u = i.username {
                     let on = followed.contains(u)
                     Button(on ? tr("Following") : tr("Follow back")) {
@@ -200,6 +203,7 @@ struct ActivityBannerHost: ViewModifier {
                         Text(CommunityCheck.line(i)).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
                     }
                     Spacer(minLength: 0)
+                    if !i.muscles.isEmpty { ActivityThumb(muscles: i.muscles) }
                 }
                 .padding(.horizontal, 14).padding(.vertical, 12)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
@@ -211,7 +215,12 @@ struct ActivityBannerHost: ViewModifier {
                     if v.translation.height < -20 { dismiss() }
                     withAnimation(.spring(duration: 0.25)) { drag = 0 }
                 })
-                .onTapGesture { dismiss(); openActivity() }
+                .onTapGesture {
+                    dismiss()
+                    if let id = i.postId, ["comment", "likes", "record", "post"].contains(i.kind) { model.openTarget = AppModel.OpenTarget(postId: id, username: nil, comments: i.kind == "comment") }
+                    else if i.kind == "follow", let u = i.username { model.openTarget = AppModel.OpenTarget(postId: nil, username: u) }
+                    else { openActivity() }
+                }
                 .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isButton)
@@ -226,4 +235,51 @@ struct ActivityBannerHost: ViewModifier {
     }
 
     private func dismiss() { if !model.banners.isEmpty { model.banners.removeFirst() } }
+}
+
+
+/// The small picture on a notification row: the workout's top muscles as bars, the most worked one named.
+struct ActivityThumb: View {
+    let muscles: [String]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 2) {
+                ForEach(Array(muscles.prefix(3).enumerated()), id: \.offset) { k, _ in
+                    Capsule().fill(Brand.blue.opacity([1, 0.6, 0.3][k])).frame(height: 5)
+                }
+            }
+            Spacer(minLength: 0)
+            Text(muscleLabel(muscles[0])).font(.system(size: 9, weight: .semibold)).foregroundStyle(Brand.muted).lineLimit(1)
+        }
+        .padding(6).frame(width: 44, height: 44)
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Brand.line))
+        .accessibilityHidden(true)
+    }
+}
+
+/// Opens what a notification is for: that post with its comments, or that profile.
+struct OpenedTargetSheet: View {
+    let target: AppModel.OpenTarget
+    @Environment(AppModel.self) private var model
+    @State private var post: SocialAPI.Post?
+    @State private var missing = false
+
+    var body: some View {
+        Group {
+            if let u = target.username, target.postId == nil {
+                UserPageView(username: u)
+            } else if let p = post {
+                PostDetailView(post: p, onUser: { model.openTarget = AppModel.OpenTarget(postId: nil, username: p.username) }, startComments: target.comments)
+            } else if missing {
+                ContentUnavailableView(tr("This post is no longer available."), systemImage: "bubble.left")
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .task {
+            guard let id = target.postId else { return }
+            if case .ok(let p) = await SocialAPI.onePost(id) { post = p } else { missing = true }
+        }
+    }
 }

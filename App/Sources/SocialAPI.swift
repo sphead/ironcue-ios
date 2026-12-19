@@ -138,6 +138,18 @@ enum SocialAPI {
         return await call(on ? "PUT" : "DELETE", "/v1/social/posts/\(postId)/reactions/\(emoji)", nil) { _ in () }
     }
     /// Save (bookmark) a post or unsave it; only you see your saved posts.
+    /// One post by id (what a notification opens).
+    static func onePost(_ id: String) async -> Outcome<Post> {
+        guard validPostId(id) else { return .failed(message("", code: 404), code: 404) }
+        return await call("GET", "/v1/social/post/\(id)", nil) { o in (o["post"] as? [String: Any]).flatMap(post) }
+    }
+    /// Which phone notifications are on: comments, reactions, follows, invites, announce, quiet.
+    static func pushPrefs() async -> Outcome<[String: Bool]> {
+        await call("GET", "/v1/push/prefs", nil) { o in (o["prefs"] as? [String: Any])?.compactMapValues { $0 as? Bool } }
+    }
+    static func setPushPref(_ key: String, _ on: Bool) async -> Outcome<[String: Bool]> {
+        await call("PUT", "/v1/push/prefs", [key: on]) { o in (o["prefs"] as? [String: Any])?.compactMapValues { $0 as? Bool } }
+    }
     static func save(_ postId: String, _ on: Bool) async -> Outcome<Void> {
         guard validPostId(postId) else { return .failed(message("", code: 404), code: 404) }
         return await call(on ? "PUT" : "DELETE", "/v1/social/posts/\(postId)/save", nil) { _ in () }
@@ -282,7 +294,7 @@ enum SocialAPI {
         var id: String { "\(kind)-\(at)-\(postId ?? "")-\(username ?? "")" }
         let kind: String, at: Int64
         var username: String? = nil, displayName: String? = nil, postId: String? = nil, title: String? = nil
-        var count = 0, names: [String] = [], challengeId: String? = nil
+        var count = 0, names: [String] = [], challengeId: String? = nil, muscles: [String] = []
     }
     static func activity(since: Int64? = nil) async -> Outcome<[ActivityItem]> {
         await call("GET", "/v1/social/activity" + (since.map { "?since=\($0)" } ?? ""), nil) { o in
@@ -290,7 +302,8 @@ enum SocialAPI {
                 guard let kind = i["kind"] as? String, ["follow", "likes", "badge", "post", "record", "comment"].contains(kind) else { return nil }
                 return ActivityItem(kind: kind, at: (i["at"] as? NSNumber)?.int64Value ?? 0, username: i["username"] as? String,
                                     displayName: i["displayName"] as? String, postId: i["postId"] as? String, title: i["title"] as? String,
-                                    count: int(i["count"]), names: i["names"] as? [String] ?? [], challengeId: i["challengeId"] as? String)
+                                    count: int(i["count"]), names: i["names"] as? [String] ?? [], challengeId: i["challengeId"] as? String,
+                                    muscles: i["muscles"] as? [String] ?? [])
             }
         }
     }

@@ -7,3 +7,13 @@
 "PUSH_JOIN_ACCEPTED_BODY" = "Toca para empezar a entrenar juntos.";
 "PUSH_FRIEND_JOINED_TITLE" = "%@ se unió a tu entrenamiento";
 "PUSH_FRIEND_JOINED_BODY" = "Ya están entrenando juntos.";
+"PUSH_COMMENT_TITLE" = "%@ comentó tu entrenamiento";
+"PUSH_COMMENT_BODY" = "Toca para leerlo.";
+"PUSH_REPLY_TITLE" = "%@ también comentó";
+"PUSH_REPLY_BODY" = "Toca para ver la conversación.";
+"PUSH_REACTION_TITLE" = "%@ reaccionó a tu entrenamiento";
+"PUSH_REACTION_BODY" = "Toca para verlo.";
+"PUSH_FOLLOW_TITLE" = "%@ empezó a seguirte";
+"PUSH_FOLLOW_BODY" = "Toca para ver su perfil.";
+"PUSH_ANNOUNCE_TITLE" = "Ironcue";
+"PUSH_ANNOUNCE_BODY" = "Hay novedades. Toca para leer.";

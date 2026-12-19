@@ -38,6 +38,8 @@ enum Push {
     }
 
     static let openFriendSession = Notification.Name("ironcue.openFriendSession")
+    static let openTarget = Notification.Name("ironcue.openTarget")
+    static let socialArrived = Notification.Name("ironcue.socialArrived")
 }
 
 /// Receives the push token from iOS.

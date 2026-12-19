@@ -350,7 +350,7 @@ struct YouView: View {
             .navigationDestination(for: YouPage.self) { p in
                 switch p {
                 case .training: if let prof = model.profile { ProfileForm(isOnboarding: false, initial: prof) }
-                case .notifications: Form { NotificationSettingsRows() }.navigationTitle(tr("Notifications"))
+                case .notifications: Form { CommunityPushRows(); NotificationSettingsRows() }.navigationTitle(tr("Notifications"))
                 case .privacy: PrivacyView(editProfile: { path.append(.profile) })
                 case .invite: InviteView()
                 case .plates: PlateCalculatorView()
