@@ -344,26 +344,26 @@ final class BodyScene {
                        shouldInterpolate: false, intent: .defaultIntent)
     }
 
-    /// A body file (ICB2): vertex count, index count, positions, normals, palette coordinates (u = group slot,
-    /// v = fill or outline), 16-bit indices. Loaded once and shared.
+    /// A body file (ICB3): vertex count, index count, positions, normals, palette coordinates (u = group slot,
+    /// v = fill or outline), 32-bit indices. Loaded once and shared.
     final class Model {
         let geometry: SCNGeometry
         let region: [UInt8]
-        let index: [UInt16]
+        let index: [UInt32]
         /// Centre of each muscle group (by slot), where the camera goes when it is tapped.
         var centre: [SIMD3<Float>?] = []
-        private init(geometry: SCNGeometry, region: [UInt8], index: [UInt16]) { self.geometry = geometry; self.region = region; self.index = index }
+        private init(geometry: SCNGeometry, region: [UInt8], index: [UInt32]) { self.geometry = geometry; self.region = region; self.index = index }
         private static var cache: [Bool: Model] = [:]
 
         static func load(female: Bool) -> Model? {
             if let m = cache[female] { return m }
             let name = female ? "female" : "male"
             guard let url = Bundle.main.url(forResource: name, withExtension: "bin", subdirectory: "Body3D") ?? Bundle.main.url(forResource: name, withExtension: "bin"),
-                  let data = try? Data(contentsOf: url), data.count > 12, data.prefix(4) == Data("ICB2".utf8) else { return nil }
+                  let data = try? Data(contentsOf: url), data.count > 12, data.prefix(4) == Data("ICB3".utf8) else { return nil }
             let n = Int(data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 4, as: UInt32.self) })
             let m = Int(data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 8, as: UInt32.self) })
-            let need = 12 + n * 32 + m * 2
-            guard n > 0, n <= 65_536, m > 0, m % 3 == 0, data.count >= need else { return nil }
+            let need = 12 + n * 32 + m * 4
+            guard n > 0, n <= 400_000, m > 0, m % 3 == 0, data.count >= need else { return nil }
             let posD = data.subdata(in: 12..<(12 + n * 12))
             let nrmD = data.subdata(in: (12 + n * 12)..<(12 + n * 24))
             let uvD = data.subdata(in: (12 + n * 24)..<(12 + n * 32))
@@ -372,14 +372,14 @@ final class BodyScene {
                 SCNGeometrySource(data: d, semantic: sem, vectorCount: n, usesFloatComponents: true, componentsPerVector: comps,
                                   bytesPerComponent: 4, dataOffset: 0, dataStride: comps * 4)
             }
-            let element = SCNGeometryElement(data: idxD, primitiveType: .triangles, primitiveCount: m / 3, bytesPerIndex: 2)
+            let element = SCNGeometryElement(data: idxD, primitiveType: .triangles, primitiveCount: m / 3, bytesPerIndex: 4)
             let geo = SCNGeometry(sources: [src(posD, .vertex, 3), src(nrmD, .normal, 3), src(uvD, .texcoord, 2)], elements: [element])
             var region = [UInt8](repeating: 1, count: n)
             uvD.withUnsafeBytes { p in
                 let f = p.bindMemory(to: Float.self)
                 for i in 0..<n { region[i] = UInt8(max(0, min(15, Int(f[i * 2] * 16)))) }
             }
-            let index: [UInt16] = idxD.withUnsafeBytes { Array($0.bindMemory(to: UInt16.self)) }
+            let index: [UInt32] = idxD.withUnsafeBytes { Array($0.bindMemory(to: UInt32.self)) }
             let model = Model(geometry: geo, region: region, index: index)
             var sum = [SIMD4<Float>](repeating: .zero, count: 16)
             posD.withUnsafeBytes { p in
