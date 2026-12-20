@@ -61,6 +61,8 @@ struct ActivityInboxView: View {
     @State private var user: String?
     @State private var seenAtOpen: Int64 = 0
     @State private var followed: Set<String> = []
+    /// The post or profile a tapped row opens. Shown from here: iOS can't open a second sheet from the root while this list is up.
+    @State private var target: AppModel.OpenTarget?
 
     private var filters: [String] { [tr("All"), tr("Reactions"), tr("Comments"), tr("Followers"), tr("Training")] }
 
@@ -117,6 +119,7 @@ struct ActivityInboxView: View {
                 }
             }
             .navigationDestination(item: $user) { UserPageView(username: $0) }
+            .sheet(item: $target) { OpenedTargetSheet(target: $0) }
             .task {
                 seenAtOpen = model.activitySeen
                 await model.loadActivity()
@@ -136,7 +139,7 @@ struct ActivityInboxView: View {
         switch i.kind {
         case "badge": openChallenges(); return
         case "likes", "comment", "record", "post":
-            if let id = i.postId { model.openTarget = AppModel.OpenTarget(postId: id, username: nil, comments: i.kind == "comment"); return }
+            if let id = i.postId { target = AppModel.OpenTarget(postId: id, username: nil, comments: i.kind == "comment"); return }
             u = i.username
         default: u = i.username
         }
@@ -291,8 +294,10 @@ struct OpenTargetHost: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onReceive(NotificationCenter.default.publisher(for: Push.openTarget)) { n in
+                // Close the Activity list first; a new sheet can't open while another is showing or closing.
                 close()
-                model.openTarget = n.object as? AppModel.OpenTarget
+                let t = n.object as? AppModel.OpenTarget
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { model.openTarget = t }
             }
             .onReceive(NotificationCenter.default.publisher(for: Push.socialArrived)) { _ in Task { await model.pollActivity() } }
             .sheet(item: Binding(get: { model.openTarget }, set: { model.openTarget = $0 })) { t in OpenedTargetSheet(target: t) }
