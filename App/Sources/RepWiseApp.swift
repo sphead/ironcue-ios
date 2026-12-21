@@ -365,6 +365,8 @@ struct MainTabs: View {
         }
         // Tab switch: a light tick (the system tab bar can't animate its icons).
         .sensoryFeedback(.selection, trigger: tab)
+        // The tab bar shrinks while you scroll down and comes back when you scroll up.
+        .shrinkingTabBar()
         // Your profile is loaded at start, so You, Home and the coach show your name straight away.
         .task { if model.account != nil && model.socialProfile == nil { await model.loadSocial() } }
         // Load both bodies once at start, so muscle colours show at once when a body screen opens.

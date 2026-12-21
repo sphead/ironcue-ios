@@ -27,7 +27,7 @@ struct ProgressTabsView: View {
             }
             .padding(16)
         }
-        .background(Brand.page)
+        .tabPage()
     }
 }
 

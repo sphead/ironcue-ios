@@ -47,7 +47,7 @@ struct HomeView: View {
                 }
                 .padding(.horizontal, 16).padding(.bottom, 24)
             }
-            .background(Brand.page)
+            .tabPage()
             .toolbar(.hidden, for: .navigationBar)
             .task {
                 // This week's tip: from the Following feed, checked at most once a day.
@@ -214,7 +214,7 @@ struct TrainView: View {
                 }
                 .padding(.horizontal, 16).padding(.bottom, 24)
             }
-            .background(Brand.page)
+            .tabPage()
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $recent) { id in WorkoutDetailView(workoutId: id) }
             .sheet(isPresented: $programs) { ProgramsTab(onStarted: { programs = false }, startOnRoutines: false, showsDone: true, single: true) }
@@ -343,7 +343,7 @@ struct YouView: View {
                     Spacer()
                 }
             }
-            .background(Brand.page)
+            .tabPage()
             .toolbar(.hidden, for: .navigationBar)
             // Load your profile here too, so You never stays empty until Community has been opened.
             .task { if model.account != nil { await model.loadSocial() } }
