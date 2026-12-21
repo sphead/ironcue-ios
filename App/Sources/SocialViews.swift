@@ -124,7 +124,7 @@ struct CommunityTab: View {
                     SignedOutCard()
                 }
             }
-            .background(Brand.page)
+            .tabPage()
             .navigationTitle(tr("Community"))
             .navigationBarTitleDisplayMode(.large)
             .toolbar { toolbarItems }
