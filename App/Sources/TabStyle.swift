@@ -34,6 +34,10 @@ extension View {
     func tabPage() -> some View { modifier(RiseIn()).background(TabPageBackground()) }
     /// The tab bar gets smaller while scrolling down (iOS 26 and later).
     @ViewBuilder func shrinkingTabBar() -> some View {
+        #if compiler(>=6.2)
         if #available(iOS 26.0, *) { self.tabBarMinimizeBehavior(.onScrollDown) } else { self }
+        #else
+        self
+        #endif
     }
 }
