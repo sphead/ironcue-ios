@@ -14,6 +14,7 @@ struct HomeView: View {
     @State private var showPlan = false
     @State private var routines = false
     @State private var balance = false
+    @State private var showPro = false
     @State private var askReminders = !Notifier.settings.asked
     @State private var tip = TipCache.current
 
@@ -72,7 +73,8 @@ struct HomeView: View {
             }
             .sheet(isPresented: $routines) { ProgramsTab(onStarted: { routines = false; goToWorkout() }, startOnRoutines: true, showsDone: true, single: true) }
             .navigationDestination(isPresented: $balance) {
-                ScrollView { MuscleBalanceCard().padding(16) }
+                ScrollView { MuscleBalanceCard { showPro = true }.padding(16) }
+                    .sheet(isPresented: $showPro) { NavigationStack { ProView() } }
                     .background(Brand.page).navigationTitle(tr("Muscle balance")).navigationBarTitleDisplayMode(.inline)
             }
             .navigationDestination(isPresented: $showPlan) {
