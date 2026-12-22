@@ -977,7 +977,7 @@ struct UserPageView: View {
                         }
                     }
                     .padding(.vertical, 4)
-                    if !p.official { Small(tr("Rings: one for each week. Thick means a lot of training; thin and grey is a week off.")) }
+                    if !p.official { Small(p.mine && p.weeks.allSatisfy { $0 == 0 } ? tr("Your first ring starts this week. The more you train, the thicker it gets.") : tr("Rings: one for each week. Thick means a lot of training; thin and grey is a week off.")) }
                     if !p.mine, let prog = programName(p.programId) { Rows([Line("dumbbell.fill", prog, tr("The program they follow"), action: openPrograms).any()]) }
                     if let pinnedPost = p.pinned {
                         StoryPostRow(post: pinnedPost, onUser: {}, onChanged: { reload += 1 }, onCopy: { copying = pinnedPost },

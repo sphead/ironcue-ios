@@ -273,7 +273,7 @@ struct HeatFill: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         GeometryReader { g in
-            LinearGradient(stops: [.init(color: Color(hex: 0xE0662B).opacity(0), location: 0), .init(color: Color(hex: 0xD9552C), location: 0.1), .init(color: Color(hex: 0xB92D3A), location: 0.45), .init(color: Color(hex: 0x8C1F30), location: 1)], startPoint: .top, endPoint: .bottom)
+            LinearGradient(stops: [.init(color: Color(hex: 0xE0662B).opacity(0), location: 0), .init(color: Color(hex: 0xD9552C).opacity(0.94), location: 0.3), .init(color: Color(hex: 0xB92D3A), location: 0.55), .init(color: Color(hex: 0x8C1F30), location: 1)], startPoint: .top, endPoint: .bottom)
                 .frame(height: g.size.height * CGFloat(min(max(part, 0), 1)))
                 .frame(maxHeight: .infinity, alignment: .bottom)
                 .animation(reduceMotion ? nil : .easeOut(duration: 1), value: part)
@@ -416,9 +416,10 @@ struct Skyline: View {
 struct RecordBanners: View {
     struct Banner: Identifiable { let id: Int64, name: String, value: String, unit: String, day: String }
     let banners: [Banner]
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
         VStack(spacing: 0) {
-            Capsule().fill(Color(hex: 0x3B3C45)).frame(height: 10).padding(.horizontal, -18)
+            Capsule().fill(Color(hex: scheme == .dark ? 0x6A6C78 : 0x3B3C45)).frame(height: 10).padding(.horizontal, -18)
             HStack(alignment: .top, spacing: 10) {
                 ForEach(Array(banners.prefix(3).enumerated()), id: \.element.id) { i, b in
                     VStack(spacing: 2) {
@@ -428,7 +429,7 @@ struct RecordBanners: View {
                         Text(b.day).font(Typo.jakarta(12.5, .bold)).padding(.top, 14)
                     }
                     .foregroundStyle(.white).padding(.horizontal, 6).padding(.top, 14).padding(.bottom, 52).frame(maxWidth: .infinity)
-                    .background(i == 1 ? LinearGradient(colors: [Color(hex: 0x2B2C33), Color(hex: 0x17181C)], startPoint: .top, endPoint: .bottom) : LinearGradient(colors: [Color(hex: 0xAA3847), Color(hex: 0x8C2435)], startPoint: .top, endPoint: .bottom))
+                    .background(i == 1 ? LinearGradient(colors: [Color(hex: scheme == .dark ? 0x565864 : 0x2B2C33), Color(hex: scheme == .dark ? 0x3A3B44 : 0x17181C)], startPoint: .top, endPoint: .bottom) : LinearGradient(colors: [Color(hex: 0xAA3847), Color(hex: 0x8C2435)], startPoint: .top, endPoint: .bottom))
                     .clipShape(Tail())
                     .accessibilityElement(children: .combine)
                 }
