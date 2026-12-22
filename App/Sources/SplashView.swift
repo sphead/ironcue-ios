@@ -32,6 +32,8 @@ private final class SplashArt: @unchecked Sendable {
 /// Splash (approved Dec 22): three hammer hits turn raw iron into the logo, the name appears, then the app opens through
 /// the logo's hexagon. 3.1 s, same pictures and timing as Android. With Reduce Motion it's the finished logo and a short fade.
 struct SplashView: View {
+    /// One still moment, for checking the look.
+    var at: Double? = nil
     let onDone: () -> Void
     static let black = Color(red: 0x0B/255, green: 0x0B/255, blue: 0x0D/255)
     private static let rose = Color(red: 0xF0/255, green: 0x63/255, blue: 0x7A/255)
@@ -44,7 +46,7 @@ struct SplashView: View {
 
     var body: some View {
         TimelineView(.animation(paused: start == nil || reduceMotion)) { tl in
-            let t = reduceMotion ? Self.open - 0.01 : min(max(0, start.map { tl.date.timeIntervalSince($0) } ?? 0), Self.end)
+            let t = at ?? (reduceMotion ? Self.open - 0.01 : min(max(0, start.map { tl.date.timeIntervalSince($0) } ?? 0), Self.end))
             GeometryReader { geo in scene(t, geo.size, ready: start != nil) }
         }
         .opacity(fade ? 0 : 1)
@@ -59,6 +61,7 @@ struct SplashView: View {
                 try? await Task.sleep(for: .milliseconds(420))
             } else {
                 await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in art.start { c.resume() } }
+                if at != nil { try? await Task.sleep(for: .seconds(4)); start = Date(); return }
                 start = Date()
                 let tap = UIImpactFeedbackGenerator(style: .medium)
                 tap.prepare()

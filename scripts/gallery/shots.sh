@@ -4,20 +4,21 @@ set -u
 APP=build/Build/Products/Debug-iphonesimulator/Ironcue.app; ID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist"); OUT=${OUT:-shots}; mkdir -p "$OUT"
 /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" "$APP/Info.plist" 2>/dev/null; /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$APP/Info.plist"
 python3 scripts/gallery/fake_api.py 2> "$OUT/api.log" & API=$!
-for i in $(seq 30); do curl -sf http://127.0.0.1:8787/test/full && break; sleep 1; done
+for i in $(seq 30); do curl -sf http://127.0.0.1:8787/test/solo && break; sleep 1; done; THEME=${THEME:-dark}
 TOKEN=$(python3 -c "import json;print(json.load(open('scripts/gallery/people.json'))['token'])"); USER_ID=$(python3 -c "import json;print(json.load(open('scripts/gallery/people.json'))['userId'])")
 DEV=$(xcrun simctl create shots "iPhone 16"); xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b >/dev/null
-xcrun simctl ui "$DEV" appearance dark; xcrun simctl install "$DEV" "$APP"
+xcrun simctl ui "$DEV" appearance $THEME; xcrun simctl install "$DEV" "$APP"
 shot() { # name, end?, wait
   xcrun simctl launch --terminate-running-process "$DEV" "$ID" -gallery "$1" -galleryEnd "$2" -galleryToken "$TOKEN" -galleryUser "$USER_ID" -AppleLanguages "(en)" -AppleLocale en_CA >/dev/null || echo "LAUNCH FAILED $1"
   sleep "$3"; f="$OUT/$1$([ "$2" = YES ] && echo -end).png"; xcrun simctl io "$DEV" screenshot "$f" >/dev/null 2>&1
   xcrun simctl spawn "$DEV" launchctl list | grep -q "$ID" || echo "CRASHED $1"
   sips -Z 900 -s format jpeg "$f" --out "${f%.png}.jpg" >/dev/null && rm "$f"
 }
-shot home NO 25
-for p in ${PAGES:-home train progress history community you today workout finish programs quiz routine picker howto own avoid plates ask strength records badges badge level founder goals goal-new muscles recovery month balance review share-week detail settings training look health data help account delete body privacy notifications pro invite edit-profile crew crew-manage welcome recap compete challenges boards friends requests together duel compare make search saved shared report person bell post comments copy join offline}; do
-  case $p in home|progress|community|exercise) w=18;; *) w=7;; esac; shot "$p" NO $w
-  case $p in home|train|progress|history|community|you|today|records|badges|goals|balance|review|detail|training|data|privacy|notifications|pro|invite|edit-profile|crew|crew-manage|compete|challenges|boards|friends|compare|person|post|copy|muscles) shot "$p" YES 7;; esac
+shot new-home NO 25
+for p in ${PAGES:-new-home new-you new-history new-community home train progress history community you today workout finish programs quiz routine picker howto own avoid plates ask strength records badges badge level founder goals goal-new muscles recovery month balance review share-week detail settings training look health data help account delete body privacy notifications pro invite edit-profile crew crew-manage welcome recap compete challenges boards friends requests together duel compare make search saved shared report person bell post comments copy join offline celebrate one-set rest composer signin splash-1 splash-2 splash-3 kit1 kit2}; do
+  case $p in new-*) ;; *) curl -sf http://127.0.0.1:8787/test/full >/dev/null;; esac
+  case $p in home|progress|community|exercise|one-set|rest|celebrate) w=18;; *) w=7;; esac; shot "$p" NO $w
+  case $p in home|train|progress|history|community|you|today|records|badges|goals|balance|review|detail|training|data|privacy|notifications|pro|invite|edit-profile|crew|crew-manage|compete|challenges|boards|friends|compare|person|post|copy|muscles|celebrate|composer|kit1|kit2|exercise|records) shot "$p" YES 7;; esac
 done
 kill $API
 ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i ironcue | head

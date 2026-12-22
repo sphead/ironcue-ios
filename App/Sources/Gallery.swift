@@ -25,11 +25,23 @@ struct GalleryRoot: View {
                 model.signedIn(Account(userId: UserDefaults.standard.string(forKey: "galleryUser") ?? "", name: "Sam", email: nil))
                 model.acceptTerms(); model.completeHealthCheck(clearanceAdvised: false)
                 if model.profile == nil { model.saveQuickProfile(QuickAnswers(goal: .hypertrophy, daysPerWeek: 4, equipment: .fullGym, experience: .intermediate)) }
-                if model.history.isEmpty { model.addSampleWorkouts() }
+                if model.history.isEmpty, !(Gallery.name ?? "").hasPrefix("new-") { model.addSampleWorkouts() }
                 model.setPro(true)
                 await partner.refresh(); await friends.refresh(); await model.loadSocial(); await model.loadChallenges(); await model.loadDuels(); await model.loadOwnChallenges(); await model.loadActivity(); _ = await model.loadInvite()
                 if case .ok(let l) = await SocialAPI.feed(discover: false) { post = l.first { $0.kind == "workout" } ?? l.first }
                 if ["workout", "one-set"].contains(Gallery.name ?? "") && model.active == nil { model.startPlannedWorkout() }
+                let n = Gallery.name ?? ""
+                UserDefaults.standard.set(["one-set", "rest", "celebrate"].contains(n), forKey: "workoutFocus")
+                if ["one-set", "rest", "celebrate"].contains(n) {
+                    if model.active == nil { model.startPlannedWorkout() }
+                    let sets = (model.active?.sets ?? []).sorted { ($0.order, $0.index) < ($1.order, $1.index) }
+                    for (i, s) in sets.prefix(n == "celebrate" ? sets.count : sets.count / 2).enumerated() where !s.completed {
+                        var t = s; t.weightKg = (s.targetWeightKg ?? 20) + (i == 0 ? 2.5 : 0); t.reps = s.targetReps ?? 8; model.logSet(t)
+                    }
+                    FocusWorkout.startResting = n == "rest"
+                    if n == "one-set" { model.skipRest() }
+                    if n == "celebrate" { model.finishWorkout() }
+                }
                 ready = true
             }
     }
@@ -111,6 +123,25 @@ struct GalleryRoot: View {
         case "copy": return post.map { AnyView(CopyWorkoutSheet(post: $0, goToWorkout: {})) } ?? AnyView(Text("no post"))
         case "join": return friends.trainingNow.compactMap { $0.live?.session }.first.map { AnyView(JoinFriendSheet(session: $0, onJoined: {})) } ?? AnyView(Text("nobody"))
         case "offline": return nav(RedPage("Offline") { OfflineCard {}; Skeleton() })
+        case "new-home": return AnyView(MainTabs())
+        case "new-you": return AnyView(YouView())
+        case "new-history": return AnyView(ProgressHub(showHistory: .constant(true)))
+        case "new-community": return AnyView(CommunityTab())
+        case "one-set", "rest": return AnyView(WorkoutView(goToCoach: {}))
+        case "celebrate": return model.celebration.map { AnyView(CelebrationSheet(celebration: $0)) } ?? AnyView(Text("none"))
+        case "signin": return AnyView(SignInView())
+        case "composer": return model.history.first.flatMap { model.postSummary(for: $0.workout.id) }.map { AnyView(PostComposer(summary: $0)) } ?? AnyView(Text("none"))
+        case "splash-1": return AnyView(SplashView(at: 0.3) {})
+        case "splash-2": return AnyView(SplashView(at: 0.98) {})
+        case "splash-3": return AnyView(SplashView(at: 2.45) {})
+        case "kit1": return AnyView(ScrollView { VStack(spacing: 12) {
+            BreakNumber(old: "110", new: "115", size: 120, at: 0.5); BreakNumber(old: "110", new: "115", size: 120, at: 1.05); BreakNumber(old: "110", new: "115", size: 120, at: 2.4)
+            RedCard { CrackedNumber(text: "135", cracks: 12, size: 120) }; RedCard { LevelPour(level: 14, part: 0.6, size: 120) }
+        }.padding(18) }.background(TabPageBackground()))
+        case "kit2": return AnyView(ScrollView { VStack(spacing: 12) {
+            RedCard { TiltBar(left: 3, right: 5) }; RedCard { DuelLane(part: 0.62); JarView(filled: 7, total: 12) }
+            HStack { CrewPlateView(parts: [1, 0.4, 1]); HalvesView(joined: true) }.frame(height: 170)
+        }.padding(18) }.background(TabPageBackground()))
         default: return AnyView(Text("?" + n))
         }
     }

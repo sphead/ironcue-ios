@@ -59,7 +59,7 @@ private struct Block: Identifiable {
     var id: Int { order }
 }
 
-private struct FocusWorkout: View {
+struct FocusWorkout: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(AppModel.self) private var model
     @Environment(FriendsModel.self) private var friends
@@ -83,7 +83,12 @@ private struct FocusWorkout: View {
     /// The exercise you're on, shared by both views: changing the view never moves you to another exercise.
     @State private var onOrder: Int?
     /// One-set view: the big rest ring after a set, until you skip it, edit, or the rest ends.
+    #if TEST_TOOLS
+    static var startResting = false
+    @State private var restView = FocusWorkout.startResting
+    #else
     @State private var restView = false
+    #endif
     @State private var showPicker = false
     @State private var confirmFinish = false
     @State private var saveRoutine = false

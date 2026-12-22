@@ -161,6 +161,8 @@ struct RingsView: View {
 struct BreakNumber: View {
     let old: String, new: String
     var size: CGFloat = 150
+    /// One still moment, for checking the look.
+    var at: Double? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var start: Date?
     @State private var over = false
@@ -168,12 +170,12 @@ struct BreakNumber: View {
 
     var body: some View {
         TimelineView(.animation(paused: over || start == nil)) { tl in
-            let t = over ? Self.end : start.map { tl.date.timeIntervalSince($0) } ?? 0
+            let t = at ?? (over ? Self.end : start.map { tl.date.timeIntervalSince($0) } ?? 0)
             Canvas { c, s in draw(&c, s, t) }
         }
         .frame(height: size * 1.35)
         .onAppear {
-            guard !over else { return }
+            guard !over, at == nil else { return }
             if IronArt.still(reduceMotion) { over = true; return }
             start = Date()
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.end) { over = true }
