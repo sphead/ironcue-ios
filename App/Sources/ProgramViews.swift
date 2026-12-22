@@ -815,7 +815,7 @@ struct ProgramCube: View {
             }
             .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 12)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(LinearGradient(colors: [tint.opacity(0.22), .clear], startPoint: .top, endPoint: .bottom))
+            .background(LinearGradient(colors: [Brand.blue.opacity(0.26), .clear], startPoint: .top, endPoint: .bottom))
             .background(Brand.card)
             .clipShape(RoundedRectangle(cornerRadius: 18))
             .overlay(RoundedRectangle(cornerRadius: 18).stroke(active ? Brand.blue : Brand.line, lineWidth: active ? 2 : 1))
