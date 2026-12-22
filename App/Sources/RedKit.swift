@@ -53,6 +53,7 @@ struct Segments<T: Hashable>: View {
                 let on = v == selected
                 Button { onSelect(v) } label: {
                     Text(label).font(Typo.bodyBold).foregroundStyle(on ? Brand.blueInk : Brand.muted)
+                        .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.75)
                         .frame(maxWidth: .infinity, minHeight: 46)
                         .background(on ? Brand.blueSoft : .clear, in: RoundedRectangle(cornerRadius: 12))
                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(on ? Brand.blueBorder : .clear))
@@ -125,6 +126,11 @@ enum BarbellArt {
             return img.preparingForDisplay() ?? img
         }.value
     }
+    /// Read at once: share pictures are drawn in one go and can't wait for a picture to load.
+    static func now(_ name: String) -> UIImage {
+        Bundle.main.url(forResource: "bar_" + name, withExtension: "webp").flatMap { try? Data(contentsOf: $0) }.flatMap { UIImage(data: $0) } ?? UIImage()
+    }
+    static let night = LinearGradient(colors: [Color(hex: 0x5A1626), Color(hex: 0x16090D)], startPoint: .topLeading, endPoint: .bottomTrailing)
     /// Plates shown last time (this app run), so they only slide on when something changed.
     @MainActor static var shown = 0
 }
@@ -272,5 +278,18 @@ struct QuietButton: View {
                 .frame(maxWidth: .infinity, minHeight: 48).background(Brand.line, in: RoundedRectangle(cornerRadius: 16))
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// The bar loaded for a weight, with the plates on each side in words.
+struct LoadedBar: View {
+    let kg: Double
+    var body: some View {
+        let side = Plates.load(kg).perSide
+        VStack(spacing: 6) {
+            BarbellPicture(name: String(format: "l%02d", min(side.count, 4) * 9)).frame(maxWidth: .infinity).frame(height: 130)
+            Text(side.isEmpty ? tr("Just the bar") : tr("Each side: {0}", side.map { $0.truncatingRemainder(dividingBy: 1) == 0 ? String(Int($0)) : String($0) }.joined(separator: " + ")))
+                .font(Typo.body).foregroundStyle(Brand.muted).frame(maxWidth: .infinity)
+        }
     }
 }

@@ -58,18 +58,31 @@ struct DuelsCard: View {
                     Button(tr("Cancel")) { Task { await model.answerDuel(d.id, "cancel") } }
                 }
             } else {
-                let top = Double(max(d.mine, d.theirs, 1))
-                bar(tr("You"), d.mine, Double(d.mine) / top, Brand.blue, d.metric)
-                bar(d.displayName, d.theirs, Double(d.theirs) / top, pink, d.metric)
+                let total = Double(d.mine + d.theirs)
+                let part: Double = total == 0 ? 0.5 : min(0.96, max(0.04, Double(d.mine) / total))
+                HStack {
+                    side(model.socialProfile?.displayName ?? tr("You"), model.socialProfile?.username, d.mine, tr("You"))
+                    Text("VS").font(Typo.number(28)).foregroundStyle(Brand.link)
+                    side(d.displayName, d.username, d.theirs, d.displayName)
+                }
+                GeometryReader { g in
+                    HStack(spacing: 4) {
+                        Capsule().fill(Brand.blue).frame(width: max(0, (g.size.width - 4) * part))
+                        Capsule().fill(Color(hex: 0x7C4DBC))
+                    }
+                }
+                .frame(height: 9).accessibilityHidden(true)
             }
         }
     }
 
-    private func bar(_ name: String, _ v: Int, _ f: Double, _ c: Color, _ metric: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack { Text(name).font(Typo.small).lineLimit(1); Spacer(); Text(metricLabel(metric, v)).font(Typo.small.weight(.bold)) }
-            ProgressView(value: min(max(f, 0), 1)).tint(c)
+    private func side(_ name: String, _ user: String?, _ n: Int, _ label: String) -> some View {
+        VStack(spacing: 2) {
+            Avatar(name: name, size: 52, username: user)
+            Text("\(n)").font(Typo.number(48)).foregroundStyle(Brand.ink)
+            Text(label).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
         }
+        .frame(maxWidth: .infinity)
     }
 }
 

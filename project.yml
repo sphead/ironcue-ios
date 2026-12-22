@@ -86,6 +86,8 @@ targets:
       - path: Shared
         excludes:
           - "*.entitlements"
+      - path: App/Resources/Bar/bar_low.webp
+        buildPhase: resources
     entitlements:
       path: Widget/IroncueWidget.entitlements
       properties:

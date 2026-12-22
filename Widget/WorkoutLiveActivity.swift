@@ -2,7 +2,8 @@ import ActivityKit
 import SwiftUI
 import WidgetKit
 
-private let blue = Color(red: 0x25 / 255, green: 0x63 / 255, blue: 0xEB / 255)
+private let red = Color(red: 0xB8 / 255, green: 0x2A / 255, blue: 0x43 / 255)
+private let rose = Color(red: 0xF0 / 255, green: 0x63 / 255, blue: 0x7A / 255)
 
 /// The workout on the lock screen: current set, rest countdown, and Done / +30 s / Skip.
 struct WorkoutLiveActivity: Widget {
@@ -28,7 +29,7 @@ struct WorkoutLiveActivity: Widget {
                     }
                 }
             } compactLeading: {
-                Image(systemName: "dumbbell.fill").foregroundStyle(blue)
+                Image(systemName: "dumbbell.fill").foregroundStyle(rose)
             } compactTrailing: {
                 if let end = ctx.state.restEndsAt, end > Date() {
                     Text(timerInterval: Date()...end, countsDown: true).monospacedDigit().frame(maxWidth: 44)
@@ -36,7 +37,7 @@ struct WorkoutLiveActivity: Widget {
                     Text(ctx.state.canLog ? "•" : "✓")
                 }
             } minimal: {
-                Image(systemName: "dumbbell.fill").foregroundStyle(blue)
+                Image(systemName: "dumbbell.fill").foregroundStyle(rose)
             }
         }
     }
@@ -49,6 +50,7 @@ private struct LockScreenWorkout: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
+                Image(systemName: "dumbbell.fill").font(.caption).foregroundStyle(rose)
                 Text(title).font(.caption.weight(.bold)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
                 Spacer()
                 if let end = state.restEndsAt, end > Date() {
@@ -59,6 +61,7 @@ private struct LockScreenWorkout: View {
             }
             Text(state.exercise).font(.headline).foregroundStyle(.white).lineLimit(1)
             Text(state.detail).font(.subheadline).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
+            if let end = state.restEndsAt, end > Date() { ProgressView(timerInterval: Date()...end, countsDown: true) { EmptyView() } currentValueLabel: { EmptyView() }.tint(red) }
             ActionRow(state: state)
         }
         .padding(14)
@@ -74,7 +77,7 @@ private struct ActionRow: View {
                 Button(intent: WorkoutActivityIntent(.done)) {
                     Text(NSLocalizedString("Log set", comment: "")).frame(maxWidth: .infinity)
                 }
-                .tint(blue)
+                .buttonStyle(.borderedProminent).tint(red)
             }
             if let end = state.restEndsAt, end > Date() {
                 Button(intent: WorkoutActivityIntent(.add30)) { Text("+30 s").frame(maxWidth: .infinity) }

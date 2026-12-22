@@ -48,7 +48,7 @@ struct CommunityPushRows: View {
     @State private var prefs: [String: Bool]?
     @State private var busy = false
 
-    private func row(_ title: String, _ sub: String, _ key: String) -> some View {
+    private func row(_ icon: String, _ title: String, _ sub: String, _ key: String) -> some View {
         Toggle(isOn: Binding(get: { prefs?[key] ?? false }, set: { on in
             let before = prefs
             prefs?[key] = on; busy = true
@@ -57,7 +57,10 @@ struct CommunityPushRows: View {
                 busy = false
             }
         })) {
-            VStack(alignment: .leading, spacing: 2) { Text(title); Text(sub).font(Typo.small).foregroundStyle(Brand.muted) }
+            HStack(spacing: 14) {
+                IconTile(icon: icon)
+                VStack(alignment: .leading, spacing: 2) { Text(title).font(Typo.bodyBold); Text(sub).font(Typo.small).foregroundStyle(Brand.muted) }
+            }
         }
         .disabled(busy)
     }
@@ -66,12 +69,12 @@ struct CommunityPushRows: View {
         Group {
             if prefs != nil {
                 Section(tr("COMMUNITY")) {
-                    row(tr("Comments and replies"), tr("When someone comments on your workout or after you."), "comments")
-                    row(tr("Reactions"), tr("When someone reacts to your workout."), "reactions")
-                    row(tr("New followers"), tr("When someone starts following you."), "follows")
-                    row(tr("Training together"), tr("Invites and requests to train together."), "invites")
-                    row(tr("Ironcue announcements"), tr("News from Ironcue."), "announce")
-                    row(tr("Quiet hours"), tr("Hold community news from 22:00 to 07:00."), "quiet")
+                    row("bubble.left", tr("Comments and replies"), tr("When someone comments on your workout or after you."), "comments")
+                    row("hand.thumbsup", tr("Reactions"), tr("When someone reacts to your workout."), "reactions")
+                    row("person.badge.plus", tr("New followers"), tr("When someone starts following you."), "follows")
+                    row("person.2", tr("Training together"), tr("Invites and requests to train together."), "invites")
+                    row("megaphone", tr("Ironcue announcements"), tr("News from Ironcue."), "announce")
+                    row("moon", tr("Quiet hours"), tr("Hold community news from 22:00 to 07:00."), "quiet")
                 }
             }
         }
@@ -96,7 +99,7 @@ struct NotificationSettingsRows: View {
                     }
                 }
             }
-            toggle(tr("Training-day reminders"), tr("A nudge on the days you train"), \.reminders)
+            toggle("bell", tr("Training-day reminders"), tr("A nudge on the days you train"), \.reminders)
             if s.reminders {
                 HStack(spacing: 6) {
                     ForEach(1...7, id: \.self) { d in
@@ -118,19 +121,19 @@ struct NotificationSettingsRows: View {
                 }
                 DatePicker(tr("Time"), selection: timeBinding, displayedComponents: .hourAndMinute)
             }
-            toggle(tr("Weekly recap"), tr("Sunday evening: workouts, sets and how your week went"), \.weeklyRecap)
-            toggle(tr("Monday plan"), tr("Monday morning: your workouts for the week, and your streak"), \.weekPlan)
-            toggle(tr("Check in after a break"), tr("If you haven't trained for {0} days", Notifier.comebackDays), \.comeback)
-            toggle(tr("Rest timer alert"), tr("When your rest ends and Ironcue is in the background"), \.restDone)
+            toggle("chart.bar", tr("Weekly recap"), tr("Sunday evening: workouts, sets and how your week went"), \.weeklyRecap)
+            toggle("calendar", tr("Monday plan"), tr("Monday morning: your workouts for the week, and your streak"), \.weekPlan)
+            toggle("arrow.uturn.backward", tr("Check in after a break"), tr("If you haven't trained for {0} days", Notifier.comebackDays), \.comeback)
+            toggle("timer", tr("Rest timer alert"), tr("When your rest ends and Ironcue is in the background"), \.restDone)
             VStack(alignment: .leading, spacing: 2) {
                 Text(tr("Community")).font(Typo.bodyBold)
                 Text(tr("Ironcue checks a few times a day, so these can arrive a few hours late. Never between 9 pm and 8 am."))
                     .font(Typo.small).foregroundStyle(Brand.muted)
             }
-            communityToggle(tr("New followers"), tr("When someone follows you"), \.follows)
-            communityToggle(tr("Likes"), tr("Grouped: \"Maya and 4 others liked your Push day\""), \.likes)
-            communityToggle(tr("Challenges"), tr("Badges you earn and a nudge near the end of the month"), \.challenges)
-            communityToggle(tr("Posts from people you follow"), tr("Off by default: it can get busy"), \.posts)
+            communityToggle("person.badge.plus", tr("New followers"), tr("When someone follows you"), \.follows)
+            communityToggle("heart", tr("Likes"), tr("Grouped: \"Maya and 4 others liked your Push day\""), \.likes)
+            communityToggle("trophy", tr("Challenges"), tr("Badges you earn and a nudge near the end of the month"), \.challenges)
+            communityToggle("square.stack", tr("Posts from people you follow"), tr("Off by default: it can get busy"), \.posts)
         }
         .task {
             let denied = await isDenied()
@@ -142,7 +145,7 @@ struct NotificationSettingsRows: View {
         await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
     }
 
-    private func toggle(_ title: String, _ subtitle: String, _ key: WritableKeyPath<NotifySettings, Bool>) -> some View {
+    private func toggle(_ icon: String, _ title: String, _ subtitle: String, _ key: WritableKeyPath<NotifySettings, Bool>) -> some View {
         Toggle(isOn: Binding(
             get: { s[keyPath: key] },
             set: { on in
@@ -157,14 +160,17 @@ struct NotificationSettingsRows: View {
                 }
             }
         )) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(Typo.body).foregroundStyle(Brand.ink)
-                Text(subtitle).font(Typo.small).foregroundStyle(Brand.muted)
+            HStack(spacing: 14) {
+                IconTile(icon: icon)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                    Text(subtitle).font(Typo.small).foregroundStyle(Brand.muted)
+                }
             }
         }
     }
 
-    private func communityToggle(_ title: String, _ subtitle: String, _ key: WritableKeyPath<CommunityNotify, Bool>) -> some View {
+    private func communityToggle(_ icon: String, _ title: String, _ subtitle: String, _ key: WritableKeyPath<CommunityNotify, Bool>) -> some View {
         Toggle(isOn: Binding(
             get: { c[keyPath: key] },
             set: { on in
@@ -173,9 +179,12 @@ struct NotificationSettingsRows: View {
                 if on { Task { permitted = await Notifier.requestPermission(); CommunityCheck.schedule() } }
             }
         )) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(Typo.body).foregroundStyle(Brand.ink)
-                Text(subtitle).font(Typo.small).foregroundStyle(Brand.muted)
+            HStack(spacing: 14) {
+                IconTile(icon: icon)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                    Text(subtitle).font(Typo.small).foregroundStyle(Brand.muted)
+                }
             }
         }
     }

@@ -56,7 +56,9 @@ struct QuickSetupView: View {
                             Segments(options: [(false, tr("No")), (true, tr("Yes"))], selected: health) { health = $0; error = nil }
                             if health == true {
                                 VStack(alignment: .leading, spacing: 8) {
-                                    Text(tr("Please talk to a doctor first")).font(Typo.bodyBold)
+                        Image(systemName: "heart").font(.system(size: 32, weight: .semibold)).foregroundStyle(Brand.link)
+                            .frame(width: 84, height: 84).overlay(Circle().stroke(Color(hex: 0xFFB454), lineWidth: 5)).frame(maxWidth: .infinity).accessibilityHidden(true)
+                        Text(tr("Please talk to a doctor first")).font(Typo.title).frame(maxWidth: .infinity)
                                     Text(tr("Based on your answers, get medical clearance before starting a strength program or training hard. Show your doctor what you plan to do. Until then, keep effort light and stop if you feel unwell.")).font(Typo.small)
                                     CheckRow(text: tr("I understand and will talk to a doctor before training hard."), checked: $understood)
                                 }

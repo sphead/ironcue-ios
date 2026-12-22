@@ -278,23 +278,15 @@ struct ExercisePage: View {
             : w.map { Units.w($0) } ?? tr("Your pick")
         let sub: String = (exercise.timed || exercise.repsOnly || w == 0) ? tr("{0} sets", n.sets.count)
             : (perHand ? tr("each") + " · " : "") + "\(n.sets.count) × \(repText)"
-        return VStack(alignment: .leading, spacing: 4) {
-            Text(tr("COACH'S NEXT")).font(Typo.caps).foregroundStyle(Color(hex: 0xDBE6FF))
+        return RedCard(hot: true) {
+            Text(tr("COACH'S NEXT")).font(Typo.small.weight(.heavy)).foregroundStyle(Brand.link)
             HStack(alignment: .lastTextBaseline, spacing: 8) {
-                Text(big).font(Typo.number(42)).foregroundStyle(.white)
-                Text(sub).font(Typo.body).foregroundStyle(Color(hex: 0xDBE6FF))
+                Text(big).font(Typo.number(56)).foregroundStyle(Brand.ink)
+                Text(sub).font(Typo.body).foregroundStyle(Brand.muted)
             }
-            Text(plainLanguage(n.reason)).font(Typo.body).foregroundStyle(Color(hex: 0xDBE6FF))
+            if exercise.equipType == .barbell, let kg = w, kg > 0 { LoadedBar(kg: kg) }
+            Text(plainLanguage(n.reason)).font(Typo.body).foregroundStyle(Brand.muted)
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            ZStack {
-                Color.black
-                LinearGradient(colors: [Brand.blue.opacity(0.65), Brand.blue], startPoint: .topLeading, endPoint: .bottomTrailing)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 20))
-        )
     }
 
     // MARK: progress

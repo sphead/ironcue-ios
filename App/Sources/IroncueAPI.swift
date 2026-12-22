@@ -18,13 +18,14 @@ enum IroncueAPI {
     struct CrewSync: Hashable { let split: String; let days: [Int]; let anchor: String; let by: String? }
     /// The Ironcue program a crew follows together.
     struct CrewProgram: Hashable { let id: String; let daysPerWeek: Int; let startedAt: Int64; let by: String? }
-    struct Member: Hashable, Identifiable { let id: String; let name: String; let since: Int64 }
+    /// `target`, `back`: only for people who chose to show them to the crew.
+    struct Member: Hashable, Identifiable { let id: String; let name: String; let since: Int64; var target: Int? = nil; var back = false }
     /// A training partner is a crew of two; with a Pro owner a crew can have up to 6.
     struct Crew: Hashable, Identifiable {
         let id: String; let ownerId: String; let createdAt: Int64
         var weeklyGoal: Int; var sync: CrewSync?
         /// Everyone, you included, oldest member first.
-        let members: [Member]; let maxMembers: Int
+        var members: [Member]; let maxMembers: Int
         var program: CrewProgram? = nil
         /// The owner has Pro (bigger crew): members can follow Pro programs together.
         var ownerPro: Bool = false
@@ -158,7 +159,8 @@ enum IroncueAPI {
         }
         let members = (o["members"] as? [[String: Any]] ?? []).compactMap { m -> Member? in
             guard let mid = m["id"] as? String else { return nil }
-            return Member(id: mid, name: m["name"] as? String ?? "", since: (m["since"] as? NSNumber)?.int64Value ?? 0)
+            return Member(id: mid, name: m["name"] as? String ?? "", since: (m["since"] as? NSNumber)?.int64Value ?? 0,
+                          target: (m["target"] as? NSNumber).map(\.intValue).flatMap { (1...7).contains($0) ? $0 : nil }, back: m["back"] as? Bool ?? false)
         }
         var program: CrewProgram?
         if let p = o["program"] as? [String: Any], let pid = p["id"] as? String {
@@ -211,6 +213,10 @@ enum IroncueAPI {
 
     static func setWeeklyGoal(_ t: String, goal: Int) async -> Result<Void> {
         await call("PUT", "/v1/crew/goal", t, ["weeklyGoal": goal]) { _ in () }
+    }
+    /// Shows the crew your workouts left this week and that you're back after a break; nil hides them.
+    static func setCrewStatus(_ t: String, target: Int?) async -> Result<Void> {
+        await call("PUT", "/v1/crew/status", t, ["target": target.map { $0 as Any } ?? NSNull()]) { _ in () }
     }
 
     static func putActivity(_ t: String, _ summary: [String: Any]) async -> Result<Void> {

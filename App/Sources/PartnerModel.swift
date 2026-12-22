@@ -230,6 +230,18 @@ final class PartnerModel {
         }
     }
 
+    func setCrewStatus(_ target: Int?) {
+        guard var c = crew else { return }
+        let old = c
+        if let i = c.members.firstIndex(where: { $0.id == myId }) { c.members[i].target = target; if target == nil { c.members[i].back = false } }
+        crew = c
+        act { t in
+            if case .ok = await IroncueAPI.setCrewStatus(t, target: target) { return }
+            self.crew = old
+            self.failed()
+        }
+    }
+
     func setWeeklyGoal(_ goal: Int) {
         guard var c = crew else { return }
         let old = c
