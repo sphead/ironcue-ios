@@ -304,6 +304,7 @@ struct StoryCard: View {
                 Text(tr("Training live with friends on Ironcue, wherever we are.")).font(Typo.jakarta(15)).foregroundStyle(.white.opacity(0.85))
                     .multilineTextAlignment(.center).padding(.top, 50)
             case .record(let r):
+                Image(uiImage: BarbellArt.now("face")).resizable().scaledToFit().frame(width: 330, height: 200).padding(.bottom, 14)
                 Text(tr("PERSONAL RECORD")).font(Typo.jakarta(15, .heavy)).foregroundStyle(Color(hex: 0xFFD5DB))
                 Text(r.name).font(Typo.jakarta(32, .heavy)).foregroundStyle(.white).multilineTextAlignment(.center).padding(.top, 10)
                 Text(r.bodyweightOnly ? tr("{0} reps", r.reps) : "\(Fmt.number(Units.toDisplay(r.weightKg))) \(Units.label) × \(r.reps)")
@@ -312,7 +313,7 @@ struct StoryCard: View {
                     Text(tr("Estimated max {0}", Units.w(r.bestMaxKg))).font(Typo.jakarta(18)).foregroundStyle(.white.opacity(0.9)).padding(.top, 6)
                 }
                 Text(dayText(r.at)).font(Typo.jakarta(14)).foregroundStyle(Color(hex: 0xFFD5DB)).padding(.top, 14)
-                Text(tr("Planned by my coach in Ironcue")).font(Typo.jakarta(15)).foregroundStyle(.white.opacity(0.85)).padding(.top, 60)
+                Text(tr("Planned by my coach in Ironcue")).font(Typo.jakarta(15)).foregroundStyle(.white.opacity(0.85)).padding(.top, 24)
             }
             Spacer()
             HStack(alignment: .bottom) {
@@ -326,7 +327,7 @@ struct StoryCard: View {
         }
         .padding(.horizontal, 28)
         .frame(width: 360, height: 640)
-        .background(LinearGradient(colors: [Color(hex: 0xE5405A), Color(hex: 0x9A1A30)], startPoint: .topLeading, endPoint: .bottomTrailing))
+        .background(BarbellArt.night)
         .environment(\.colorScheme, .light)
     }
 }

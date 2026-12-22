@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - Badges: earned from what you've logged; nothing extra is stored. Same rules as Android Achievements.kt.
 
-public enum BadgeKind: String, CaseIterable, Sendable { case workouts, streak, volume, records, plateClub = "plate_club" }
+public enum BadgeKind: String, CaseIterable, Sendable { case workouts, streak, volume, records, plateClub = "plate_club", explorer, legDays = "leg_days", chinUp = "chin_up", comeback, year }
 
 /// One badge. `threshold` is workouts, streak weeks, kg lifted, PR count, or plates per side.
 public struct BadgeDef: Hashable, Sendable {
@@ -23,7 +23,9 @@ public struct BadgeDef: Hashable, Sendable {
     /// Big text inside the hex medal.
     public func medal(lbs: Bool = Units.lbs) -> String {
         switch kind {
-        case .workouts, .records, .plateClub: return "\(threshold)"
+        case .workouts, .records, .plateClub, .explorer, .legDays, .chinUp: return "\(threshold)"
+        case .comeback: return tr("{0} wk", threshold / 7)
+        case .year: return tr("1 yr")
         case .streak: return tr("{0} wk", threshold)
         case .volume: return lbs ? "\(Int64((Double(threshold) * Units.lbPerKg / 1000).rounded()))k" : "\(threshold / 1000)t"
         }
@@ -36,6 +38,11 @@ public struct BadgeDef: Hashable, Sendable {
         case .volume: return lbs ? tr("{0} lb lifted", pounds()) : tr("{0} tonnes lifted", threshold / 1000)
         case .records: return threshold == 1 ? tr("First personal record") : tr("{0} personal records", threshold)
         case .plateClub: return tr("{0}-plate club", threshold)
+        case .explorer: return tr("Explorer")
+        case .legDays: return tr("Leg day")
+        case .chinUp: return tr("First chin-up")
+        case .comeback: return tr("Comeback")
+        case .year: return tr("One year")
         }
     }
 
@@ -48,6 +55,11 @@ public struct BadgeDef: Hashable, Sendable {
         case .records: return threshold == 1 ? tr("You beat one of your own bests.") : tr("You've beaten your own bests {0} times.", threshold)
         case .plateClub: return tr("You lifted {0} on a barbell: {1} big plates on each side.",
                                    Units.w(Achievements.plateClubKg(Int(threshold), lbs: lbs)), threshold)
+        case .explorer: return tr("You've logged {0} different exercises.", threshold)
+        case .legDays: return tr("You've finished {0} leg workouts.", threshold)
+        case .chinUp: return tr("You logged your first chin-up.")
+        case .comeback: return tr("You came back after {0} weeks off.", threshold / 7)
+        case .year: return tr("You've trained with Ironcue for a year.")
         }
     }
 }
@@ -71,6 +83,7 @@ public struct Trophies: Sendable {
 }
 
 public enum Achievements {
+    private static let chinUps: Set<String> = ["Chin-Up", "Chin Ups", "Weighted Chin Ups"]
     public static let all: [BadgeDef] = {
         var a: [BadgeDef] = []
         for (i, n) in [1, 10, 25, 50, 100, 250, 500].enumerated() { a.append(BadgeDef(kind: .workouts, threshold: Int64(n), tier: i)) }
@@ -78,6 +91,8 @@ public enum Achievements {
         for (i, n) in [10_000, 50_000, 100_000, 250_000, 500_000, 1_000_000].enumerated() { a.append(BadgeDef(kind: .volume, threshold: Int64(n), tier: i)) }
         for (i, n) in [1, 10, 25, 50, 100].enumerated() { a.append(BadgeDef(kind: .records, threshold: Int64(n), tier: i)) }
         for (i, n) in [1, 2, 3, 4].enumerated() { a.append(BadgeDef(kind: .plateClub, threshold: Int64(n), tier: i + 1)) }
+        a += [BadgeDef(kind: .explorer, threshold: 25, tier: 0), BadgeDef(kind: .legDays, threshold: 10, tier: 1), BadgeDef(kind: .chinUp, threshold: 1, tier: 2),
+              BadgeDef(kind: .comeback, threshold: 14, tier: 0), BadgeDef(kind: .year, threshold: 365, tier: 4)]
         return a
     }()
 
@@ -98,6 +113,9 @@ public enum Achievements {
         var count = 0.0, volume = 0.0, records = 0.0, heaviestBarbell = 0.0, bestStreak = 0.0
         var perWeek: [Int64: Int] = [:]
         var before: [LoggedSet] = []
+        var tried = Set<Int64>(), legDays = 0.0, lastAt: Int64?
+        let legs: Set<Muscle> = [.quads, .hamstrings, .glutes, .calves], dayMs: Int64 = 86_400_000
+        let firstAt = workouts.first?.0 ?? 0
 
         func award(_ kind: BadgeKind, _ value: Double, _ at: Int64) {
             for d in all where d.kind == kind && earned[d.id] == nil {
@@ -125,6 +143,15 @@ public enum Achievements {
             award(.records, records, at)
             award(.streak, bestStreak, at)
             award(.plateClub, heaviestBarbell, at)
+            tried.formUnion(w.map(\.exerciseId))
+            // A leg workout: at least half of its sets train legs.
+            if w.filter({ s in infos[s.exerciseId].map { legs.contains($0.muscle) } ?? false }).count * 2 >= w.count { legDays += 1 }
+            award(.explorer, Double(tried.count), at)
+            award(.legDays, legDays, at)
+            if w.contains(where: { s in s.reps > 0 && chinUps.contains(infos[s.exerciseId]?.name ?? "") }) { award(.chinUp, 1, at) }
+            if let l = lastAt { award(.comeback, Double((at - l) / dayMs), at) }
+            award(.year, Double((at - firstAt) / dayMs), at)
+            lastAt = at
             before += w
         }
 
@@ -136,6 +163,10 @@ public enum Achievements {
             case .records: return BadgeProgress(def: d, current: records, target: Double(d.threshold))
             case .streak: return BadgeProgress(def: d, current: bestStreak, target: Double(d.threshold))
             case .plateClub: return BadgeProgress(def: d, current: heaviestBarbell, target: plateClubKg(Int(d.threshold), lbs: lbs))
+            case .explorer: return BadgeProgress(def: d, current: Double(tried.count), target: Double(d.threshold))
+            case .legDays: return BadgeProgress(def: d, current: legDays, target: Double(d.threshold))
+            // Surprises: not listed as something to work toward (nobody should stop training for a badge).
+            case .chinUp, .comeback, .year: return nil
             }
         }
         return Trophies(earned: earned.values.sorted { $0.earnedAt > $1.earnedAt }, next: next)

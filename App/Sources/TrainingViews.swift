@@ -376,7 +376,7 @@ struct ShareCardView: View {
         }
         .padding(28)
         .frame(width: 360, height: 450, alignment: .topLeading)
-        .background(Brand.blue)
+        .background(BarbellArt.night)
     }
 }
 
@@ -425,6 +425,7 @@ struct ProView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                BarbellPicture(name: "low").frame(maxWidth: .infinity).frame(height: 180)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(model.pro ? tr("You have Pro") : tr("Ironcue Pro")).font(Typo.jakarta(30, .heavy)).foregroundStyle(Brand.ink)
                     Text(tr("Plans, charts and forecasts that grow with you.")).font(Typo.body).foregroundStyle(Brand.muted)

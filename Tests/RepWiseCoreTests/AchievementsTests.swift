@@ -29,6 +29,21 @@ final class AchievementsTests: XCTestCase {
         XCTAssertEqual(next.fraction, 0.2, accuracy: 1e-9)
     }
 
+    func testComebackLegDaysChinUpAndYear() {
+        let more = infos.merging([3: ExerciseInfo(id: 3, name: "Squat", muscle: .quads, equipType: .barbell, isCompound: true, incrementKg: 2.5),
+                                  4: ExerciseInfo(id: 4, name: "Chin-Up", muscle: .back, equipType: .bodyweight, isCompound: true, incrementKg: 1)]) { a, _ in a }
+        func one(_ id: Int64, _ ex: Int64, _ at: Int64, reps: Int = 5) -> [LoggedSet] { [LoggedSet(exerciseId: ex, workoutId: id, weightKg: 60, reps: reps, rir: 2, startedAt: at)] }
+        func ids(_ s: [LoggedSet]) -> Set<String> { Set(Achievements.compute(s, infos: more, weeklyGoal: 3, lbs: false, offsetMs: utc).earned.map(\.def.id)) }
+        XCTAssertFalse(ids(one(1, 1, start) + one(2, 1, start + 13 * day)).contains("comeback-14"))
+        XCTAssertTrue(ids(one(1, 1, start) + one(2, 1, start + 14 * day)).contains("comeback-14"))
+        XCTAssertFalse(ids((0..<9).flatMap { one($0 + 1, 3, start + $0 * day) }).contains("leg_days-10"))
+        XCTAssertTrue(ids((0..<10).flatMap { one($0 + 1, 3, start + $0 * day) }).contains("leg_days-10"))
+        XCTAssertFalse(ids(one(1, 4, start, reps: 0)).contains("chin_up-1"))
+        XCTAssertTrue(ids(one(1, 4, start)).contains("chin_up-1"))
+        XCTAssertFalse(ids(one(1, 1, start) + one(2, 1, start + 364 * day)).contains("year-365"))
+        XCTAssertTrue(ids(one(1, 1, start) + one(2, 1, start + 365 * day)).contains("year-365"))
+    }
+
     func testStreakNeedsTheWeeklyGoalEveryWeek() {
         let s = (0..<4).flatMap { w -> [LoggedSet] in
             workout(10 + Int64(w) * 2, start + Int64(w) * 7 * day, 60) + workout(11 + Int64(w) * 2, start + Int64(w) * 7 * day + 2 * day, 60)

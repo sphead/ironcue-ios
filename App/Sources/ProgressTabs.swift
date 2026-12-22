@@ -244,7 +244,6 @@ private struct BarThenAndNow: View {
     var body: some View {
         if let (lift, months) = pick {
             let i = min(at ?? months.count - 1, months.count - 1)
-            let load = Plates.load(months[i].kg)
             VStack(alignment: .leading, spacing: 12) {
                 if let g = MonthlyBar.gain(months) {
                     Text(tr("You're lifting {0} more than in {1}", Units.w(g), name(months[0], short: false)))
@@ -260,9 +259,7 @@ private struct BarThenAndNow: View {
                         Text(Units.num(months[i].kg)).font(Typo.number(52)).foregroundStyle(Brand.ink)
                         Text(Units.label).font(Typo.body).foregroundStyle(Brand.muted)
                     }
-                    BarbellPicture(name: String(format: "l%02d", min(load.perSide.count, 4) * 9)).frame(maxWidth: .infinity).frame(height: 130)
-                    Text(load.perSide.isEmpty ? tr("Just the bar") : tr("Each side: {0}", load.perSide.map { $0.truncatingRemainder(dividingBy: 1) == 0 ? String(Int($0)) : String($0) }.joined(separator: " + ")))
-                        .font(Typo.body).foregroundStyle(Brand.muted).frame(maxWidth: .infinity)
+                    LoadedBar(kg: months[i].kg)
                     if months.count > 1 {
                         Segments(options: months.indices.map { ($0, name(months[$0], short: true)) }, selected: i) { at = $0 }
                     }

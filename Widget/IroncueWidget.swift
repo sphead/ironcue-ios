@@ -40,39 +40,28 @@ struct TodayProvider: TimelineProvider {
 struct TodayWidgetView: View {
     let entry: TodayEntry
     @Environment(\.widgetFamily) private var family
-    private let pale = Color(red: 0xC9 / 255, green: 0xDA / 255, blue: 0xFF / 255)
+    private let rose = Color(red: 0xF0 / 255, green: 0x63 / 255, blue: 0x7A / 255)
+    private let muted = Color(red: 0xA8 / 255, green: 0xA9 / 255, blue: 0xB2 / 255)
+    private static let bar: UIImage? = Bundle.main.url(forResource: "bar_low", withExtension: "webp").flatMap { try? Data(contentsOf: $0) }.flatMap { UIImage(data: $0) }
 
     var body: some View {
         let s = entry.snapshot
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(s.label).font(.system(size: 11, weight: .bold)).foregroundStyle(pale).lineLimit(1)
-                Text(s.title).font(.system(size: family == .systemSmall ? 18 : 22, weight: .heavy)).foregroundStyle(.white).lineLimit(2)
-                if !s.muscles.isEmpty { Text(s.muscles).font(.system(size: 12)).foregroundStyle(pale).lineLimit(1) }
-                if family == .systemSmall, s.target > 0 {
-                    Spacer(minLength: 0)
-                    Text("\(s.workouts)/\(s.target) \(s.weekText)").font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
-                }
-            }
-            if family != .systemSmall, s.target > 0 {
-                Spacer(minLength: 0)
-                ZStack {
-                    Circle().stroke(.white.opacity(0.25), lineWidth: 8)
-                    Circle().trim(from: 0, to: min(1, Double(s.workouts) / Double(max(1, s.target))))
-                        .stroke(.white, style: StrokeStyle(lineWidth: 8, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                    VStack(spacing: 0) {
-                        Text("\(s.workouts)/\(s.target)").font(.system(size: 17, weight: .heavy)).foregroundStyle(.white)
-                        Text(s.weekText).font(.system(size: 9, weight: .semibold)).foregroundStyle(pale)
-                    }
-                }
-                .frame(width: 76, height: 76)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(s.workouts)/\(s.target) \(s.weekText)")
-            }
+        let small = family == .systemSmall
+        VStack(alignment: .leading, spacing: 4) {
+            if small { Spacer(minLength: 0) }
+            Text(s.label).font(.system(size: 11, weight: .bold)).foregroundStyle(rose).lineLimit(1)
+            Text(s.title).font(.system(size: small ? 18 : 22, weight: .heavy)).foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.8)
+            if !small, !s.muscles.isEmpty { Text(s.muscles).font(.system(size: 12)).foregroundStyle(muted).lineLimit(1) }
+            if s.target > 0 { Text("\(s.workouts)/\(s.target) \(s.weekText)").font(.system(size: 13, weight: .semibold)).foregroundStyle(muted) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .containerBackground(Color(red: 0x25 / 255, green: 0x63 / 255, blue: 0xEB / 255), for: .widget)
+        .padding(.trailing, small ? 0 : 110)
+        .containerBackground(for: .widget) {
+            ZStack(alignment: small ? .topTrailing : .trailing) {
+                Color(red: 0x16 / 255, green: 0x17 / 255, blue: 0x1B / 255)
+                if let bar = Self.bar { Image(uiImage: bar).resizable().scaledToFit().frame(width: small ? 130 : 190).offset(x: small ? 24 : 30, y: small ? -10 : 0) }
+            }
+        }
     }
 }
 

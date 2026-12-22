@@ -915,8 +915,6 @@ private func homeFirstName(_ name: String) -> String { name.split(separator: " "
 
 /// This week together: one ring filling toward the goal (a colour per person), who trained each day, streak and challenge.
 struct CrewHeroCard: View {
-    @State private var ringShown = 0.0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let crew: IroncueAPI.Crew
     let myId: String?
     let progress: CrewProgress
@@ -927,15 +925,18 @@ struct CrewHeroCard: View {
         let order = crewOrder(crew, myId)
         let p = progress
         VStack(spacing: 10) {
-            HStack(spacing: -10) {
-                ForEach(Array(order.prefix(5).enumerated()), id: \.element.id) { i, m in CrewAvatar(name: m.name, color: crewColor(i)) }
+            HStack {
+                Text(tr("THIS WEEK")).font(Typo.small.weight(.heavy)).foregroundStyle(Brand.link)
+                Spacer()
+                Text(tr("{0} of {1} together this week", p.total, p.weeklyGoal)).font(Typo.small).foregroundStyle(Brand.muted)
             }
-            Text(order.map { "\($0.id == myId ? tr("You") : firstName($0.name)) \(p.perMember[$0.id] ?? 0)" }.joined(separator: " · "))
-                .font(Typo.small).foregroundStyle(Brand.muted)
-            ring(order).frame(width: 150, height: 150)
-                .onAppear { ringShown = 1 }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(tr("{0} of {1} sessions together this week", p.total, p.weeklyGoal))
+            BarbellPicture(name: "crew").frame(maxWidth: .infinity).frame(height: 160)
+            HStack(alignment: .top, spacing: 4) {
+                ForEach(Array(order.prefix(6).enumerated()), id: \.element.id) { i, m in person(i, m) }
+            }
+            if let b = order.first(where: { $0.back && $0.id != myId }) {
+                Text(tr("{0} is back after a break. Say welcome back!", firstName(b.name))).font(Typo.bodyBold).foregroundStyle(Brand.link)
+            }
             days(order)
             HStack(spacing: 8) {
                 chip("\(p.streakWeeks)", flame: p.streakWeeks, p.streakWeeks == 0 ? tr("weeks in a row · hit {0} to start", p.weeklyGoal) : tr("weeks in a row"))
@@ -956,30 +957,16 @@ struct CrewHeroCard: View {
         .padding(.vertical, 6)
     }
 
-    private func ring(_ order: [IroncueAPI.Member]) -> some View {
-        let p = progress
-        let goal = Double(max(p.weeklyGoal, 1))
-        var start = 0.0
-        let segs: [(Double, Double, Color)] = order.enumerated().compactMap { i, m in
-            let n = Double(p.perMember[m.id] ?? 0)
-            guard n > 0, start < 1 else { return nil }
-            let end = min(1, start + n / goal)
-            defer { start = end }
-            return (start, end, crewColor(i))
+    private func person(_ i: Int, _ m: IroncueAPI.Member) -> some View {
+        let n = progress.perMember[m.id] ?? 0
+        let left: Int? = m.target.map { $0 - n }
+        let line: String = left.map { $0 <= 0 ? tr("Done") : tr("{0} to go", $0) } ?? (n == 1 ? tr("1 workout") : tr("{0} workouts", n))
+        return VStack(spacing: 3) {
+            CrewAvatar(name: m.name, color: crewColor(i), size: 46)
+            Text(m.id == myId ? tr("You") : firstName(m.name)).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1)
+            Text(line).font(Typo.small).foregroundStyle((left ?? 1) <= 0 ? Brand.up : Brand.muted).lineLimit(1).minimumScaleFactor(0.8)
         }
-        return ZStack {
-            Circle().stroke(Brand.line, lineWidth: 14)
-            // Crew ring: each person's part sweeps in when the page opens.
-            ForEach(Array(segs.enumerated()), id: \.offset) { i, s in
-                Circle().trim(from: s.0, to: s.0 + (s.1 - s.0) * ringShown).stroke(s.2, style: StrokeStyle(lineWidth: 14, lineCap: .round)).rotationEffect(.degrees(-90))
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.8).delay(0.15 + Double(i) * 0.35), value: ringShown)
-            }
-            VStack(spacing: 0) {
-                Text("\(p.total)/\(p.weeklyGoal)").font(Typo.number(34)).foregroundStyle(Brand.ink)
-                Text(tr("sessions this week")).font(Typo.small).foregroundStyle(Brand.muted)
-            }
-        }
-        .padding(7)
+        .frame(maxWidth: .infinity)
     }
 
     private func days(_ order: [IroncueAPI.Member]) -> some View {
@@ -1146,6 +1133,13 @@ struct CrewManageView: View {
                     }
                 }
                 Toggle(tr("Share my workouts with the crew"), isOn: Binding(get: { pm.shareSummaries }, set: { pm.shareSummaries = $0 }))
+                Toggle(isOn: Binding(get: { c.members.first { $0.id == pm.myId }?.target != nil },
+                                     set: { pm.setCrewStatus($0 ? min(7, max(1, model.profile?.daysPerWeek ?? 3)) : nil) })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(tr("Show my workouts left"))
+                        Text(tr("And that I'm back after a break. Off until you turn it on.")).font(Typo.small).foregroundStyle(Brand.muted)
+                    }
+                }
                 NavigationLink { List { CrewProgramSection(crew: c) }.navigationTitle(tr("Plan together")) } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(tr("Plan together")).font(Typo.body)

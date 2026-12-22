@@ -1148,11 +1148,8 @@ private struct BoardsSection: View {
 
     var body: some View {
         List {
-            Picker("", selection: $improvers) {
-                Text(tr("Most consistent")).tag(false)
-                Text(tr("Biggest improvers")).tag(true)
-            }
-            .pickerStyle(.segmented).listRowSeparator(.hidden)
+            Segments(options: [(false, tr("Most consistent")), (true, tr("Biggest improvers"))], selected: improvers) { improvers = $0 }
+                .listRowSeparator(.hidden)
             Picker(tr("Who"), selection: $scope) {
                 Text(tr("Everyone")).tag("everyone")
                 Text(tr("Following")).tag("following")
@@ -1248,16 +1245,16 @@ private struct BoardsSection: View {
     /// The top 3: second, first, third, on steps of different heights.
     private func podiumView(_ top: [SocialAPI.BoardEntry]) -> some View {
         HStack(alignment: .bottom, spacing: 8) {
-            ForEach([(1, CGFloat(72)), (0, CGFloat(96)), (2, CGFloat(56))], id: \.0) { i, h in
+            ForEach([(1, CGFloat(96)), (0, CGFloat(132)), (2, CGFloat(74))], id: \.0) { i, h in
                 let e = top[i]
                 Button { openUser(e.username) } label: {
                     VStack(spacing: 4) {
                         Avatar(name: e.displayName, size: i == 0 ? 52 : 42, username: e.username)
                         Text(e.mine ? tr("You") : e.displayName).font(Typo.label).foregroundStyle(Brand.ink).lineLimit(1)
                         Text(value(e.value)).font(Typo.small).foregroundStyle(Brand.muted)
-                        Text("\(e.rank)").font(Typo.title).foregroundStyle(i == 0 ? Color.white : Brand.blueInk)
+                        Text("\(e.rank)").font(Typo.number(40)).foregroundStyle(i == 0 ? Color.white : Brand.blueInk)
                             .frame(maxWidth: .infinity, minHeight: h)
-                            .background(i == 0 ? Brand.blue : Brand.blueSoft, in: UnevenRoundedRectangle(topLeadingRadius: 12, topTrailingRadius: 12))
+                            .background(i == 0 ? Brand.blue : Brand.blueSoft, in: UnevenRoundedRectangle(topLeadingRadius: 18, topTrailingRadius: 18))
                     }
                 }
                 .buttonStyle(.plain)
@@ -1869,16 +1866,9 @@ struct PostComposer: View {
                             if badgeCount > 0 { Toggle(tr("Badges ({0} earned in this workout)", badgeCount), isOn: $showBadges) }
                         }
                         Text(tr("Who can see this")).font(Typo.label).foregroundStyle(Brand.muted)
-                        Picker(tr("Who can see this"), selection: $audience) {
-                            Text(tr("Everyone")).tag("everyone"); Text(tr("Followers")).tag("followers"); Text(tr("Close friends")).tag("close")
-                        }
-                        .pickerStyle(.segmented)
+                        Segments(options: [("everyone", tr("Everyone")), ("followers", tr("Followers")), ("close", tr("Close friends"))], selected: audience) { audience = $0 }
                         Text(tr("Who can comment")).font(Typo.label).foregroundStyle(Brand.muted)
-                        Picker(tr("Who can comment"), selection: $commentsMode) {
-                            Text(tr("Everyone")).tag("everyone"); Text(tr("Followers")).tag("followers")
-                            Text(tr("Close friends")).tag("close"); Text(tr("Off")).tag("off")
-                        }
-                        .pickerStyle(.segmented)
+                        Segments(options: [("everyone", tr("Everyone")), ("followers", tr("Followers")), ("close", tr("Close friends")), ("off", tr("Off"))], selected: commentsMode) { commentsMode = $0 }
                         Label(audience == "followers" ? tr("Only your followers see this. No body or health data.")
                               : audience == "close" ? tr("Only your close friends see this. No body or health data.")
                               : tr("Public · anyone on Ironcue can see this. No body or health data."), systemImage: "globe")
