@@ -242,6 +242,20 @@ final class PartnerModel {
         }
     }
 
+    /// The week to look back on, when it's time (Sunday evening to Tuesday).
+    func weekRecap(now: Int64 = nowMillis()) -> CrewWeekRecap? {
+        guard let c = crew, let monday = CrewRecap.week(now: now) else { return nil }
+        return CrewRecap.make(sessions: feed.map { .init(userId: $0.userId, startedAt: $0.startedAt, record: $0.records.first) },
+                              members: crewOrder(c, myId).map { .init(id: $0.id, target: $0.target) }, weeklyGoal: c.weeklyGoal, monday: monday, since: c.createdAt)
+    }
+
+    /// "Send a cheer to everyone". True when the server took it.
+    func cheerCrew() async -> Bool {
+        guard let t = token else { return false }
+        if case .ok = await IroncueAPI.cheerCrew(t) { return true }
+        return false
+    }
+
     func setWeeklyGoal(_ goal: Int) {
         guard var c = crew else { return }
         let old = c

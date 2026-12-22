@@ -17,3 +17,5 @@
 "PUSH_FOLLOW_BODY" = "Touche pour voir son profil.";
 "PUSH_ANNOUNCE_TITLE" = "Ironcue";
 "PUSH_ANNOUNCE_BODY" = "Il y a du nouveau. Touche pour lire.";
+"PUSH_CREW_CHEER_TITLE" = "%@ a encouragé ton équipe";
+"PUSH_CREW_CHEER_BODY" = "Vois comment s'est passée votre semaine ensemble.";

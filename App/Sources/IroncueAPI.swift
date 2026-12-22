@@ -206,6 +206,8 @@ enum IroncueAPI {
         }
     }
 
+    /// Cheers the whole crew (once a day; the server decides).
+    static func cheerCrew(_ t: String) async -> Result<Void> { await call("POST", "/v1/crew/cheer", t, [:]) { _ in () } }
     static func leaveCrew(_ t: String) async -> Result<Void> { await call("POST", "/v1/crew/leave", t, [:]) { _ in () } }
 
     /// Owner only.

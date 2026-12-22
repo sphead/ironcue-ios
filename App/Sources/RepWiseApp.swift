@@ -45,6 +45,8 @@ struct RootView: View {
     @State private var pendingLevel: Xp.Level?
     @State private var wonBadge: BadgeRef?
     @State private var levelUp = false
+    @State private var recap: RecapRef?
+    @AppStorage("crew_recap_week") private var recapSeen = ""
     @Environment(AppModel.self) private var model
     @State private var splashDone = false
     @State private var gaveUpOnBackup = false
@@ -57,6 +59,12 @@ struct RootView: View {
     @Environment(PartnerModel.self) private var partner
     @Environment(FriendsModel.self) private var friends
     @Environment(\.requestReview) private var requestReview
+
+    private func offerRecap() {
+        guard splashDone, recap == nil, model.active == nil, model.celebration == nil, wonBadge == nil, !levelUp, let r = partner.weekRecap() else { return }
+        let ref = RecapRef(recap: r)
+        if ref.id != recapSeen { recap = ref }
+    }
 
     var body: some View {
         ZStack {
@@ -135,6 +143,10 @@ struct RootView: View {
         }
         .sheet(item: $wonBadge, onDismiss: { if pendingLevel != nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { levelUp = true } } }) { r in BadgeSheet(b: r.badge) }
         .sheet(isPresented: $levelUp, onDismiss: { pendingLevel = nil }) { if let l = pendingLevel { LevelUpView(level: l) } }
+        // The crew's week, once, from Sunday evening to Tuesday, when nothing else is on the screen.
+        .onChange(of: partner.feed.count) { _, _ in offerRecap() }
+        .onChange(of: scenePhase) { _, p in if p == .active { offerRecap() } }
+        .sheet(item: $recap, onDismiss: {}) { r in CrewRecapView(r: r.recap).onDisappear { recapSeen = r.id } }
         // Founding member: shown once, after the workout's own celebration is closed.
         .sheet(isPresented: Binding(get: { model.founderCelebration != nil && model.celebration == nil },
                                     set: { if !$0 { model.founderCelebration = nil } })) {

@@ -790,7 +790,7 @@ struct UserPageView: View {
     }
 
     private var core: some View {
-            List {
+            ScrollView { LazyVStack(alignment: .leading, spacing: 12) {
                 if let p = page {
                     if p.official {
                         HStack(spacing: 10) {
@@ -802,11 +802,11 @@ struct UserPageView: View {
                             Spacer()
                         }
                         .padding(14).background(Brand.blue, in: RoundedRectangle(cornerRadius: 16))
-                        .listRowSeparator(.hidden)
+                        
                     }
                     VStack(alignment: .leading, spacing: 12) {
                         if p.mine { LifterCard(p: p, program: programName(p.programId)) } else { HStack(spacing: 14) {
-                            Avatar(name: p.displayName, size: 64, username: p.username)
+                            Avatar(name: p.displayName, size: 84, username: p.username)
                             VStack(alignment: .leading, spacing: 2) {
                                 NameLine(name: p.displayName, official: p.official, font: Typo.title)
                                 let sub = [p.level.map { tr("Level {0}", $0) }, programName(p.programId)].compactMap { $0 }.joined(separator: " · ")
@@ -834,46 +834,26 @@ struct UserPageView: View {
                         }
                         if p.mine, let onBadges { BadgeShelf(all: onBadges) }
                         if !p.mine {
-                            HStack {
-                                if p.isFollowing {
-                                    Button(tr("Following")) { Task { _ = await SocialAPI.follow(username, false); reload += 1 } }.buttonStyle(.bordered)
-                                } else {
-                                    Button(tr("Follow")) { Task { _ = await SocialAPI.follow(username, true); reload += 1 } }.buttonStyle(.borderedProminent)
-                                }
-                                if programName(p.programId) != nil {
-                                    Button(tr("See program"), action: openPrograms).buttonStyle(.bordered)
-                                }
-                            }
-                            HStack {
-                                Button(tr("Duel")) { duelWith = true }.buttonStyle(.bordered)
-                                Button(tr("Compare")) { comparing = true }.buttonStyle(.bordered)
+                            HStack(spacing: 10) {
+                                BigButton(p.isFollowing ? tr("Following") : tr("Follow"), quiet: p.isFollowing) { Task { _ = await SocialAPI.follow(username, !p.isFollowing); reload += 1 } }
+                                BigButton(tr("Duel"), quiet: true) { duelWith = true }
+                                BigButton(tr("Compare"), quiet: true) { comparing = true }
                             }
                             .sheet(isPresented: $duelWith) { StartDuelSheet(username: username, displayName: p.displayName) }
                             .sheet(isPresented: $comparing) { CompareSheet(username: username) }
                         }
                     }
                     .padding(.vertical, 4)
+                    if !p.mine, let prog = programName(p.programId) { Rows([Line("dumbbell.fill", prog, tr("The program they follow"), action: openPrograms).any()]) }
                     if !p.mine, !p.topLifts.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(tr("TOP LIFTS")).font(Typo.caps).foregroundStyle(Brand.muted)
-                            HStack(spacing: 8) {
-                                ForEach(p.topLifts, id: \.self) { l in
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(tr(l.name).uppercased()).font(Typo.caps).foregroundStyle(Color(red: 0.96, green: 0.72, blue: 0.24)).lineLimit(1)
-                                        Text(Units.w(l.kg)).font(Typo.number(20)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
-                                        Text("× \(l.reps)").font(Typo.small).foregroundStyle(Brand.muted)
-                                    }
-                                    .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(Color(red: 0.16, green: 0.14, blue: 0.07), in: RoundedRectangle(cornerRadius: 14))
-                                }
-                            }
-                        }
+                        Caption(tr("Top lifts"))
+                        Rows(p.topLifts.map { l in Line("dumbbell.fill", tr(l.name), nil) { Text("\(Units.w(l.kg)) × \(l.reps)").font(Typo.bodyBold).foregroundStyle(Brand.ink) }.any() })
                     }
                     if let pinnedPost = p.pinned {
                         StoryPostRow(post: pinnedPost, onUser: {}, onChanged: { reload += 1 }, onCopy: { copying = pinnedPost },
                                      onOpen: { opened = pinnedPost }, onPin: pinAction(p, pinnedPost), pinned: true, avg30: average30(p))
                     }
-                    Segments(options: [(true, tr("Grid")), (false, tr("List"))], selected: grid) { grid = $0 }.listRowSeparator(.hidden)
+                    Segments(options: [(true, tr("Grid")), (false, tr("List"))], selected: grid) { grid = $0 }
                     if grid {
                         // Profile grid (approved Dec 14): one tile per workout; tap to open it.
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
@@ -881,7 +861,7 @@ struct UserPageView: View {
                                 Button { opened = post } label: { PostTile(post: post) }.buttonStyle(.plain)
                             }
                         }
-                        .listRowSeparator(.hidden)
+                        
                     } else {
                         ForEach(p.posts.filter { $0.id != p.pinned?.id }) { post in
                             StoryPostRow(post: post, onUser: {}, onChanged: { reload += 1 }, onCopy: { copying = post },
@@ -889,10 +869,11 @@ struct UserPageView: View {
                         }
                     }
                 } else {
-                    Text(error ?? tr("Loading…")).foregroundStyle(Brand.muted)
+                    if let error { EmptyBox(tr("Can't open this profile"), error) } else { Skeleton() }
                 }
             }
-            .listStyle(.plain)
+            .padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 28) }
+            .background(TabPageBackground())
             .task(id: reload) {
                 switch await SocialAPI.user(username) {
                 case .ok(let p): page = p
@@ -928,7 +909,7 @@ struct UserPageView: View {
 
     private func stat(_ v: String, _ l: String) -> some View {
         VStack(spacing: 1) {
-            Text(v).font(.system(size: 17, weight: .bold))
+            Text(v).font(Typo.number(34))
             Text(l).font(Typo.small).foregroundStyle(Brand.muted)
         }
         .frame(maxWidth: .infinity)
@@ -971,109 +952,72 @@ struct PostComposer: View {
     private var badgeCount: Int { ((summary["badges"] as? [Any]) ?? []).count }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    if postedId != nil || undone {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text(undone ? tr("Post removed.") : tr("Your workout is on your profile.")).font(Typo.bodyBold)
-                                .foregroundStyle(undone ? Brand.ink : Brand.blueInk)
-                            if !undone {
-                                HStack {
-                                    Button(tr("View on profile")) { viewProfile = true }.buttonStyle(.borderedProminent)
-                                    if undoLeft > 0 {
-                                        Button(tr("Undo ({0})", undoLeft)) {
-                                            guard let id = postedId else { return }
-                                            Task { _ = await SocialAPI.deletePost(id); undone = true; postedId = nil }
-                                        }
-                                        .buttonStyle(.bordered)
-                                    }
-                                }
-                            }
-                            Button(tr("Done")) { dismiss() }
-                        }
-                        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(undone ? Brand.card : Brand.blueSoft, in: RoundedRectangle(cornerRadius: 16))
-                    } else {
-                        Text(tr("Preview")).font(Typo.label).foregroundStyle(Brand.muted)
-                        if let p = SocialAPI.previewPost(shown, username: model.socialProfile?.username ?? "you",
-                                                         displayName: model.socialProfile?.displayName ?? tr("You"),
-                                                         caption: caption.trimmingCharacters(in: .whitespacesAndNewlines)) {
-                            StoryPostRow(post: p, onUser: {}, onChanged: {}, onCopy: {}, preview: true)
-                                .padding(14)
-                                .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-                                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
-                        }
-                        VStack(alignment: .trailing, spacing: 4) {
-                            TextField(tr("Caption (optional)"), text: $caption, axis: .vertical)
-                                .lineLimit(2...4)
-                                .padding(12)
-                                .background(Brand.card, in: RoundedRectangle(cornerRadius: 12))
-                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.line))
-                                .onChange(of: caption) { _, v in if v.count > 140 { caption = String(v.prefix(140)) } }
-                            Text("\(caption.count)/140").font(Typo.small).foregroundStyle(Brand.muted)
-                        }
-                        Card {
-                            Text(tr("Show on the post")).font(Typo.bodyBold)
-                            Toggle(tr("Exercises and best sets"), isOn: $showExercises)
-                            if hasRecords { Toggle(tr("Records"), isOn: $showRecords) }
-                            if hasMuscles { Toggle(tr("Muscle chart"), isOn: $showMuscles) }
-                            if badgeCount > 0 { Toggle(tr("Badges ({0} earned in this workout)", badgeCount), isOn: $showBadges) }
-                        }
-                        Text(tr("Who can see this")).font(Typo.label).foregroundStyle(Brand.muted)
-                        Segments(options: [("everyone", tr("Everyone")), ("followers", tr("Followers")), ("close", tr("Close friends"))], selected: audience) { audience = $0 }
-                        Text(tr("Who can comment")).font(Typo.label).foregroundStyle(Brand.muted)
-                        Segments(options: [("everyone", tr("Everyone")), ("followers", tr("Followers")), ("close", tr("Close friends")), ("off", tr("Off"))], selected: commentsMode) { commentsMode = $0 }
-                        Label(audience == "followers" ? tr("Only your followers see this. No body or health data.")
-                              : audience == "close" ? tr("Only your close friends see this. No body or health data.")
-                              : tr("Public · anyone on Ironcue can see this. No body or health data."), systemImage: "globe")
-                            .font(Typo.small).foregroundStyle(Brand.muted)
-                        if let error { Text(error).font(Typo.small).foregroundStyle(Brand.down) }
-                    }
-                }
-                .padding(16)
+        FullPage(postedId != nil ? tr("Posted") : tr("Post to the community")) {
+            if postedId != nil || undone { posted } else { form }
+        } bottom: {
+            if postedId == nil && !undone {
+                BigButton(busy ? tr("Posting…") : tr("Post"), enabled: !busy) { send() }
+                if let share { ShareCardButton(summary: share) }
             }
-            .background(Brand.page)
-            .safeAreaInset(edge: .bottom) {
-                if postedId == nil && !undone {
-                    VStack(spacing: 8) {
-                        Button {
-                            busy = true; error = nil
-                            Task {
-                                let r = await SocialAPI.createPost(shown, caption: caption.trimmingCharacters(in: .whitespacesAndNewlines), audience: audience, comments: commentsMode)
-                                busy = false
-                                switch r {
-                                case .ok(let id): postedId = id
-                                case .failed(let m, _): error = m
-                                }
-                            }
-                        } label: {
-                            Text(busy ? tr("Posting…") : tr("Post")).font(Typo.bodyBold).frame(maxWidth: .infinity, minHeight: 50)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(busy)
-                        if let share {
-                            ShareCardButton(summary: share)
-                        }
-                    }
-                    .padding(16)
-                    .background(.bar)
+        }
+        .task(id: postedId) {
+            guard postedId != nil else { return }
+            undoLeft = 10
+            while undoLeft > 0 {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                if Task.isCancelled { return }
+                undoLeft -= 1
+            }
+        }
+        .sheet(isPresented: $viewProfile) { if let u = model.socialProfile?.username { UserPageView(username: u) } }
+    }
+
+    @ViewBuilder private var posted: some View {
+        RingIcon(icon: undone ? "arrow.uturn.backward" : "checkmark", color: undone ? Brand.muted : Brand.up).frame(maxWidth: .infinity)
+        MiddleTitle(undone ? tr("Post removed.") : tr("Your workout is on your profile."))
+        if !undone {
+            BigButton(tr("View on profile")) { viewProfile = true }
+            if undoLeft > 0 {
+                BigButton(tr("Undo ({0})", undoLeft), quiet: true) {
+                    guard let id = postedId else { return }
+                    Task { _ = await SocialAPI.deletePost(id); undone = true; postedId = nil }
                 }
             }
-            .navigationTitle(postedId != nil ? tr("Posted") : tr("Post to the community"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Close")) { dismiss() } } }
-            .task(id: postedId) {
-                guard postedId != nil else { return }
-                undoLeft = 10
-                while undoLeft > 0 {
-                    try? await Task.sleep(nanoseconds: 1_000_000_000)
-                    if Task.isCancelled { return }
-                    undoLeft -= 1
-                }
-            }
-            .sheet(isPresented: $viewProfile) {
-                if let u = model.socialProfile?.username { UserPageView(username: u) }
+        }
+        LineButton(tr("Done")) { dismiss() }
+    }
+
+    @ViewBuilder private var form: some View {
+        if let p = SocialAPI.previewPost(shown, username: model.socialProfile?.username ?? "you", displayName: model.socialProfile?.displayName ?? tr("You"),
+                                         caption: caption.trimmingCharacters(in: .whitespacesAndNewlines)) {
+            StoryPostRow(post: p, onUser: {}, onChanged: {}, onCopy: {}, preview: true)
+        }
+        TextField(tr("Caption (optional)"), text: Binding(get: { caption }, set: { caption = String($0.prefix(140)) }), axis: .vertical).lineLimit(2...4).box()
+        Small("\(caption.count)/140")
+        Rows([
+            SwitchLine(nil, tr("Exercises and best sets"), nil, on: showExercises) { showExercises = $0 }.any(),
+            hasMuscles ? SwitchLine(nil, tr("Muscle chart"), nil, on: showMuscles) { showMuscles = $0 }.any() : nil,
+            hasRecords ? SwitchLine(nil, tr("Records"), nil, on: showRecords) { showRecords = $0 }.any() : nil,
+            badgeCount > 0 ? SwitchLine(nil, tr("Badges ({0} earned in this workout)", badgeCount), nil, on: showBadges) { showBadges = $0 }.any() : nil,
+        ])
+        Caption(tr("Who can see this"))
+        Segments(options: [("everyone", tr("Everyone")), ("followers", tr("Followers")), ("close", tr("Close friends"))], selected: audience) { audience = $0 }
+        Small(audience == "followers" ? tr("Only your followers see this. No body or health data.")
+              : audience == "close" ? tr("Only your close friends see this. No body or health data.")
+              : tr("Public · anyone on Ironcue can see this. No body or health data."))
+        Caption(tr("Who can comment"))
+        Segments(options: [("everyone", tr("Everyone")), ("followers", tr("Followers")), ("close", tr("Close friends")), ("off", tr("Off"))], selected: commentsMode) { commentsMode = $0 }
+        if let error { Small(error, Brand.down) }
+    }
+
+    private func send() {
+        busy = true; error = nil
+        Task {
+            let r = await SocialAPI.createPost(shown, caption: caption.trimmingCharacters(in: .whitespacesAndNewlines), audience: audience, comments: commentsMode)
+            busy = false
+            switch r {
+            case .ok(let id): postedId = id
+            case .failed(let m, _): error = m
             }
         }
     }
@@ -1131,56 +1075,27 @@ struct PickToFollowSheet: View {
     @State private var busy = false
 
     var body: some View {
-        NavigationStack {
-            List {
-                Text(tr("Their workouts show up in your feed. You can unfollow any time.")).font(Typo.small).foregroundStyle(Brand.muted)
-                if loading { ProgressView().frame(maxWidth: .infinity) }
-                ForEach(people) { p in
-                    Button {
-                        if picked.contains(p.username) { picked.remove(p.username) } else { picked.insert(p.username) }
-                    } label: {
-                        HStack(spacing: 10) {
-                            Avatar(name: p.displayName, username: p.username)
-                            VStack(alignment: .leading, spacing: 2) {
-                                NameLine(name: p.displayName, official: p.official)
-                                Text(reasonText(p)).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
-                            }
-                            Spacer()
-                            Image(systemName: picked.contains(p.username) ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(picked.contains(p.username) ? Brand.blue : Brand.muted).font(.system(size: 22))
-                        }
-                        .frame(minHeight: 52)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(picked.contains(p.username) ? .isSelected : [])
-                }
+        FullPage(tr("Pick 3 people to follow")) {
+            Small(tr("Their workouts show up in your feed. You can unfollow any time."))
+            if loading { Skeleton() }
+            if !people.isEmpty {
+                Rows(people.map { p in
+                    let on = picked.contains(p.username)
+                    return PersonLine(p.displayName, reasonText(p), username: p.username, action: { if on { picked.remove(p.username) } else { picked.insert(p.username) } }) { Tick(on: on) }.accessibilityAddTraits(on ? .isSelected : []).any()
+                })
             }
-            .listStyle(.plain)
-            .navigationTitle(tr("Pick 3 people to follow"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(tr("Skip")) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(picked.count == 1 ? tr("Follow 1") : tr("Follow {0}", picked.count)) {
-                        busy = true
-                        Task {
-                            for u in picked { _ = await SocialAPI.follow(u, true) }
-                            busy = false
-                            dismiss()
-                        }
-                    }
-                    .disabled(busy || picked.isEmpty)
-                }
+        } bottom: {
+            BigButton(picked.count == 1 ? tr("Follow 1") : tr("Follow {0}", picked.count), enabled: !busy && !picked.isEmpty) {
+                busy = true
+                Task { for u in picked { _ = await SocialAPI.follow(u, true) }; busy = false; dismiss() }
             }
-            .task {
-                UserDefaults.standard.set(true, forKey: "pickToFollowShown")
-                if case .ok(let list) = await SocialAPI.suggestions() {
-                    people = Array(list.prefix(8))
-                    picked = Set(list.prefix(3).map(\.username))
-                }
-                loading = false
-                if people.isEmpty { dismiss() }
-            }
+            LineButton(tr("Skip")) { dismiss() }
+        }
+        .task {
+            UserDefaults.standard.set(true, forKey: "pickToFollowShown")
+            if case .ok(let list) = await SocialAPI.suggestions() { people = Array(list.prefix(8)); picked = Set(list.prefix(3).map(\.username)) }
+            loading = false
+            if people.isEmpty { dismiss() }
         }
     }
 }

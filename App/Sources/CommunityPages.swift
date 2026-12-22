@@ -1305,3 +1305,50 @@ private struct Lane: View {
         }
     }
 }
+
+// MARK: - The crew's week
+
+struct RecapRef: Identifiable { let recap: CrewWeekRecap; var id: String { "\(Int(recap.monday.timeIntervalSince1970))" } }
+
+/// "Full bar!": the crew's bar, how everyone did, weeks in a row, and a cheer for everyone.
+struct CrewRecapView: View {
+    let r: CrewWeekRecap
+    @Environment(PartnerModel.self) private var pm
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var sent = false
+
+    var body: some View {
+        FullPage(tr("Your crew's week")) {
+            BarbellPicture(name: "crew").frame(maxWidth: .infinity).frame(height: 190)
+            MiddleTitle(r.full ? tr("Full bar!") : r.reached ? tr("Goal reached!") : tr("Your week together"),
+                        r.full ? tr("Everyone hit their goal.") + " " + tr("{0} workouts together", r.total) + "." : tr("{0} of {1} workouts together", r.total, r.goal))
+            Rows(Array(r.rows.enumerated()).map { i, row in line(i, row).any() })
+            if r.streakWeeks > 0 {
+                NoteBox("flag.fill", r.streakWeeks == 1 ? tr("1 week on goal") : tr("{0} weeks in a row on goal", r.streakWeeks), r.streakWeeks < 4 ? tr("4 in a row earns the crew badge.") : nil)
+            }
+        } actions: {
+            ShareLink(item: tr("Our crew did {0} workouts together this week.", r.total) + " " + tr("Tracked with Ironcue · ironcue.app")) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel(tr("Share"))
+        } bottom: {
+            BigButton(sent ? tr("Cheer sent") : tr("Send a cheer to everyone"), enabled: !sent) { sent = true; Task { sent = await pm.cheerCrew() } }
+            BigButton(tr("Same goal next week"), quiet: true) { dismiss() }
+        }
+        .onAppear { model.noteCrewWeeks(r.streakWeeks) }
+    }
+
+    private func line(_ i: Int, _ row: RecapRow) -> some View {
+        let m = pm.crew?.members.first { $0.id == row.id }
+        let sub: String = {
+            if let rec = row.record { return tr("{0} record", tr(rec)) }
+            if m?.back == true && row.id != pm.myId { return tr("Back after a break") }
+            return row.done == 1 ? tr("1 workout") : tr("{0} workouts", row.done)
+        }()
+        return HStack(spacing: 12) {
+            CrewAvatar(name: m?.name ?? "?", color: crewColor(i), size: 44)
+            VStack(alignment: .leading, spacing: 2) { Text(row.id == pm.myId ? tr("You") : firstName(m?.name ?? "")).font(Typo.bodyBold).foregroundStyle(Brand.ink); Small(sub) }
+            Spacer(minLength: 0)
+            if row.hit { MiniPlate(text: "\(row.done)", gold: row.record != nil) } else { Small("\(row.done)") }
+        }
+        .padding(.vertical, 8).frame(minHeight: 64)
+    }
+}
