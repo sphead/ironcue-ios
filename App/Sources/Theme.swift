@@ -28,11 +28,13 @@ extension Color {
 /// for warnings never change. Each preset is checked for contrast (white on the main colour, ink on the soft colour,
 /// links on cards, dark text on the workout accent: 4.5:1 or more). Same values as Android Theme.kt.
 enum AccentPreset: String, CaseIterable, Identifiable {
-    case blue, teal, purple, orange, green, rose
+    /// The Ironcue red (approved Dec 21) is what everyone gets unless they picked a colour.
+    case iron, blue, teal, purple, orange, green, rose
     var id: String { rawValue }
 
     var label: String {
         switch self {
+        case .iron: return tr("Iron red")
         case .blue: return tr("Blue")
         case .teal: return tr("Teal")
         case .purple: return tr("Purple")
@@ -45,6 +47,7 @@ enum AccentPreset: String, CaseIterable, Identifiable {
     /// main, soft (light/dark), border (light/dark), ink (light/dark), link (light/dark), workout accent
     var values: (main: UInt32, soft: (UInt32, UInt32), border: (UInt32, UInt32), ink: (UInt32, UInt32), link: (UInt32, UInt32), focus: UInt32) {
         switch self {
+        case .iron: return (0xB82A43, (0xFFF1F3, 0x2C1A20), (0xEFB4C0, 0x7A2436), (0x8E1B31, 0xFFC2CB), (0xB3243E, 0xF0637A), 0xF0637A)
         case .blue: return (0x2563EB, (0xEEF2FF, 0x1C2742), (0xC7D2FE, 0x2E3D66), (0x1E3A8A, 0xC3D4FF), (0x1D4ED8, 0x8AB4FF), 0x6EA8FF)
         case .teal: return (0x0F766E, (0xF0FDFA, 0x132B2A), (0x99F6E4, 0x1F4A47), (0x134E4A, 0xA7F3E4), (0x0F766E, 0x5EEAD4), 0x2DD4BF)
         case .purple: return (0x7C3AED, (0xF5F3FF, 0x251C3D), (0xDDD6FE, 0x3E2E66), (0x4C1D95, 0xDDD6FE), (0x6D28D9, 0xC4B5FD), 0xA78BFA)
@@ -62,7 +65,7 @@ enum AccentPreset: String, CaseIterable, Identifiable {
     var current: AccentPreset {
         didSet { UserDefaults.standard.set(current.rawValue, forKey: Self.key) }
     }
-    private init() { current = AccentPreset(rawValue: UserDefaults.standard.string(forKey: Self.key) ?? "") ?? .blue }
+    private init() { current = AccentPreset(rawValue: UserDefaults.standard.string(forKey: Self.key) ?? "") ?? .iron }
 }
 
 /// "Coach chat" palette: Coach, History, Progress, Account, onboarding (same values as Android Theme.kt).
@@ -74,12 +77,12 @@ enum Brand {
     static var blueBorder: Color { Color(light: a.values.border.0, dark: a.values.border.1) }
     static var blueInk: Color { Color(light: a.values.ink.0, dark: a.values.ink.1) }
     static var link: Color { Color(light: a.values.link.0, dark: a.values.link.1) }
-    static let page = Color(light: 0xF2F3F7, dark: 0x101216)
-    static let card = Color(light: 0xFFFFFF, dark: 0x1A1D23)
-    static let line = Color(light: 0xE9EBF0, dark: 0x2D3139)
-    static let divider = Color(light: 0xEEF0F4, dark: 0x252830)
-    static let ink = Color(light: 0x111827, dark: 0xF2F3F5)
-    static let muted = Color(light: 0x4B5563, dark: 0xA3A7AF)
+    static let page = Color(light: 0xF4F2F5, dark: 0x111216)
+    static let card = Color(light: 0xFFFFFF, dark: 0x1B1C21)
+    static let line = Color(light: 0xE4E1E7, dark: 0x2B2C33)
+    static let divider = Color(light: 0xECE9EE, dark: 0x26272E)
+    static let ink = Color(light: 0x17181C, dark: 0xF5F5F7)
+    static let muted = Color(light: 0x5B5D67, dark: 0xA8A9B2)
     static let up = Color(light: 0x15803D, dark: 0x4ADE80)
     /// Below target / behind (orange), readable on both themes.
     static let behind = Color(light: 0xC2410C, dark: 0xFB923C)
@@ -185,7 +188,7 @@ struct PrimaryButton: View {
                 .font(Typo.headline)
                 .frame(maxWidth: .infinity, minHeight: 56)
                 .foregroundStyle(.white)
-                .background(enabled ? Brand.blue : Brand.blue.opacity(0.35), in: RoundedRectangle(cornerRadius: 16))
+                .background(enabled ? Brand.blue : Brand.blue.opacity(0.35), in: RoundedRectangle(cornerRadius: 17))
         }
         .buttonStyle(SquishStyle())
         .disabled(!enabled)
@@ -286,8 +289,8 @@ struct Card<Content: View>: View {
         VStack(alignment: .leading, spacing: 10) { content }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
     }
 }
 
@@ -313,7 +316,7 @@ func fmtDuration(_ seconds: Int) -> String {
 }
 
 func dateText(_ ms: Int64, _ style: Date.FormatStyle = .dateTime.weekday(.abbreviated).month(.abbreviated).day()) -> String {
-    Date(timeIntervalSince1970: TimeInterval(ms) / 1000).formatted(style)
+    Date(timeIntervalSince1970: TimeInterval(ms) / 1000).formatted(style.locale(Locale(identifier: I18n.lang)))   // dates in the app's language
 }
 
 /// Testing tools (sample workouts, Pro test switch) exist only in builds compiled with the TEST_TOOLS flag

@@ -63,7 +63,7 @@ struct RootView: View {
             switch model.stage {
             case .loading: Brand.page.ignoresSafeArea()
             case .signIn: SignInView()
-            case .safety: ConsentView().setupStep(1, tr("Terms and safety"))
+            case .safety: ConsentView()
             // New user: the three questions (the health check is the last one). Retaking it later: the old screen.
             case .healthCheck:
                 if model.profile == nil { QuickSetupView() } else { HealthCheckView().setupStep(2, tr("Health check")) }
@@ -194,10 +194,10 @@ struct LogoMark: View {
     var size: CGFloat = 44
     var inverted = false
 
-    private static let sky = Color(red: 0x3B/255, green: 0x82/255, blue: 0xF6/255)
-    private static let deep = Color(red: 0x1D/255, green: 0x4E/255, blue: 0xD8/255)
-    private static let blue = Color(red: 0x25/255, green: 0x63/255, blue: 0xEB/255)
-    private static let pale = Color(red: 0x9D/255, green: 0xBB/255, blue: 0xFA/255)
+    private static let sky = Color(red: 0xE5/255, green: 0x40/255, blue: 0x5A/255)
+    private static let deep = Color(red: 0x9A/255, green: 0x1A/255, blue: 0x30/255)
+    private static let blue = Color(red: 0xB0/255, green: 0x1E/255, blue: 0x38/255)
+    private static let pale = Color(red: 0xF3/255, green: 0xA5/255, blue: 0xB2/255)
 
     var body: some View {
         Canvas { ctx, sz in

@@ -28,7 +28,7 @@ struct BackupChoiceView: View {
             .padding(20)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Brand.page)
+        .background(TabPageBackground())
     }
 }
 

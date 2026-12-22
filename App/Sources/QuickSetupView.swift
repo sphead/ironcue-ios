@@ -19,51 +19,41 @@ struct QuickSetupView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                ForEach(0..<3, id: \.self) { i in Capsule().fill(i <= page ? Brand.blue : Brand.line).frame(height: 5) }
+            HStack(spacing: 10) {
+                if page > 0 {
+                    Button { page -= 1; error = nil } label: { Image(systemName: "chevron.left").font(.headline).foregroundStyle(Brand.ink).frame(width: 36, height: 44) }
+                        .accessibilityLabel(tr("Back"))
+                }
+                StepLine(step: page + 1, of: 3)
+                Text(tr("{0} of 3", page + 1)).font(Typo.small).foregroundStyle(Brand.muted)
             }
-            .padding(.horizontal, 20).padding(.top, 16)
+            .padding(.leading, page > 0 ? 8 : 18).padding(.trailing, 18).padding(.top, 8).frame(minHeight: 52)
             ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(tr("{0} OF 3", page + 1)).font(Typo.caps).foregroundStyle(Brand.muted)
+                VStack(alignment: .leading, spacing: 12) {
                     switch page {
                     case 0:
                         title(tr("What's your main goal?"), tr("The coach plans around it. You can change it any time."))
-                        choice(tr("Get stronger"), tr("Heavier lifts, lower reps"), goal == .strength) { goal = .strength }
-                        choice(tr("Build muscle"), tr("More volume, moderate weights"), goal == .hypertrophy) { goal = .hypertrophy }
-                        choice(tr("Get fit and healthy"), tr("Lighter weights, more reps, a bit of everything"), goal == .endurance) { goal = .endurance }
+                        choice("dumbbell", tr("Get stronger"), tr("Heavier lifts, lower reps"), goal == .strength) { goal = .strength }
+                        choice("bolt", tr("Build muscle"), tr("More volume, moderate weights"), goal == .hypertrophy) { goal = .hypertrophy }
+                        choice("heart", tr("Get fit and healthy"), tr("Lighter weights, more reps, a bit of everything"), goal == .endurance) { goal = .endurance }
                     case 1:
                         title(tr("How often, and where?"), tr("Pick what fits a normal week."))
                         Text(tr("DAYS A WEEK")).font(Typo.caps).foregroundStyle(Brand.muted).padding(.top, 4)
-                        HStack(spacing: 8) {
-                            ForEach(2...6, id: \.self) { d in
-                                Button { days = d } label: {
-                                    Text("\(d)").font(Typo.title).foregroundStyle(days == d ? .white : Brand.ink)
-                                        .frame(maxWidth: .infinity, minHeight: 52)
-                                        .background(days == d ? Brand.blue : Brand.card, in: RoundedRectangle(cornerRadius: 14))
-                                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(days == d ? Brand.blue : Brand.line))
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityAddTraits(days == d ? .isSelected : [])
-                            }
-                        }
+                        Segments(options: (2...6).map { ($0, String($0)) }, selected: days) { days = $0 }
                         Text(tr("WHERE YOU TRAIN")).font(Typo.caps).foregroundStyle(Brand.muted).padding(.top, 8)
-                        choice(tr("At a gym"), tr("Barbells, dumbbells, machines, cables"), equipment == .fullGym) { equipment = .fullGym }
-                        choice(tr("At home with dumbbells"), tr("Adjustable dumbbells and a bench helps"), equipment == .dumbbells) { equipment = .dumbbells }
-                        choice(tr("At home, no equipment"), tr("Bodyweight; a pull-up bar helps"), equipment == .bodyweight) { equipment = .bodyweight }
+                        choice("dumbbell", tr("At a gym"), tr("Barbells, dumbbells, machines, cables"), equipment == .fullGym) { equipment = .fullGym }
+                        choice("house", tr("At home with dumbbells"), tr("Adjustable dumbbells and a bench helps"), equipment == .dumbbells) { equipment = .dumbbells }
+                        choice("figure.arms.open", tr("At home, no equipment"), tr("Bodyweight; a pull-up bar helps"), equipment == .bodyweight) { equipment = .bodyweight }
                     default:
                         title(tr("Have you lifted before?"), tr("So the first weights are about right."))
-                        choice(tr("New to it"), tr("Less than a year, or a long break"), experience == .beginner) { experience = .beginner }
-                        choice(tr("Some experience"), tr("1 to 3 years"), experience == .intermediate) { experience = .intermediate }
-                        choice(tr("Experienced"), tr("3+ years of steady training"), experience == .advanced) { experience = .advanced }
+                        choice("star", tr("New to it"), tr("Less than a year, or a long break"), experience == .beginner) { experience = .beginner }
+                        choice("chart.line.uptrend.xyaxis", tr("Some experience"), tr("1 to 3 years"), experience == .intermediate) { experience = .intermediate }
+                        choice("trophy", tr("Experienced"), tr("3+ years of steady training"), experience == .advanced) { experience = .advanced }
                         Text(tr("ONE SAFETY QUESTION")).font(Typo.caps).foregroundStyle(Brand.muted).padding(.top, 8)
                         VStack(alignment: .leading, spacing: 8) {
                             Text(tr("Does any of this apply to you?")).font(Typo.bodyBold).foregroundStyle(Brand.ink)
                             ForEach(LegalText.healthSigns, id: \.self) { Text("• " + $0).font(Typo.small).foregroundStyle(Brand.muted) }
-                            HStack(spacing: 8) {
-                                pill(tr("No"), health == false) { health = false }
-                                pill(tr("Yes"), health == true) { health = true }
-                            }
+                            Segments(options: [(false, tr("No")), (true, tr("Yes"))], selected: health) { health = $0; error = nil }
                             if health == true {
                                 VStack(alignment: .leading, spacing: 8) {
                                     Text(tr("Please talk to a doctor first")).font(Typo.bodyBold)
@@ -76,8 +66,8 @@ struct QuickSetupView: View {
                             Text(tr("Your answer isn't saved or sent anywhere; Ironcue only remembers whether it recommended seeing a doctor."))
                                 .font(Typo.caps).foregroundStyle(Brand.muted)
                         }
-                        .padding(14).background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
-                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+                        .padding(16).background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+                        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
                     }
                     if let error { Text(error).font(Typo.small).foregroundStyle(Brand.down) }
                 }
@@ -85,15 +75,13 @@ struct QuickSetupView: View {
             }
             VStack(spacing: 6) {
                 PrimaryButton(title: page < 2 ? tr("Continue") : tr("See my first workout"), action: next)
-                if page > 0 {
-                    Button(tr("Back")) { page -= 1; error = nil }.font(Typo.label).frame(minHeight: 44)
-                } else {
+                if page == 0 {
                     Text(tr("Next: days per week, then experience. Then your first workout.")).font(Typo.small).foregroundStyle(Brand.muted)
                 }
             }
             .padding(.horizontal, 16).padding(.bottom, 20)
         }
-        .background(Brand.page)
+        .background(TabPageBackground())
     }
 
     private func next() {
@@ -119,32 +107,7 @@ struct QuickSetupView: View {
         .padding(.bottom, 6)
     }
 
-    private func choice(_ t: String, _ s: String, _ selected: Bool, _ action: @escaping () -> Void) -> some View {
-        Button { action(); error = nil } label: {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(t).font(Typo.headline).foregroundStyle(Brand.ink)
-                    Text(s).font(Typo.small).foregroundStyle(Brand.muted)
-                }
-                Spacer()
-                Image(systemName: selected ? "largecircle.fill.circle" : "circle").foregroundStyle(selected ? Brand.blue : Brand.muted)
-            }
-            .padding(14)
-            .background(selected ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(selected ? Brand.blue : Brand.line, lineWidth: selected ? 1.5 : 1))
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private func pill(_ label: String, _ selected: Bool, _ action: @escaping () -> Void) -> some View {
-        Button { action(); error = nil } label: {
-            Text(label).font(Typo.bodyBold).foregroundStyle(selected ? .white : Brand.ink)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .background(selected ? Brand.blue : Brand.page, in: RoundedRectangle(cornerRadius: 12))
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(selected ? Brand.blue : Brand.line))
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+    private func choice(_ icon: String, _ t: String, _ s: String, _ selected: Bool, _ action: @escaping () -> Void) -> some View {
+        ChoiceCard(icon: icon, title: t, sub: s, selected: selected) { action(); error = nil }
     }
 }

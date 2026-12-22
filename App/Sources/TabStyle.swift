@@ -2,12 +2,13 @@ import SwiftUI
 
 /// The main tabs' page: the usual background with a soft accent glow at the top.
 struct TabPageBackground: View {
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
         ZStack(alignment: .top) {
             Brand.page
-            RadialGradient(colors: [Brand.blue.opacity(0.32), .clear],
-                           center: UnitPoint(x: 0.3, y: 0), startRadius: 0, endRadius: 320)
-                .frame(height: 300)
+            RadialGradient(colors: [Brand.blue.opacity(scheme == .dark ? 0.34 : 0.15), .clear],
+                           center: UnitPoint(x: 0.3, y: 0), startRadius: 0, endRadius: 360)
+                .frame(height: 360)
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)

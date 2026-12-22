@@ -12,14 +12,18 @@ struct HomeView: View {
     let openYou: () -> Void
     let openCommunity: () -> Void
     @State private var showPlan = false
+    @State private var routines = false
+    @State private var balance = false
     @State private var askReminders = !Notifier.settings.asked
     @State private var tip = TipCache.current
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 12) {
                     header
+                    // This week as a barbell: a plate for each workout. Edge to edge, like the design.
+                    if let g = model.weekGoal { BarbellHero(done: g.workouts, target: g.target).padding(.horizontal, -16) }
                     if model.legal.clearanceAdvised {
                         Text(tr("Reminder: your health check suggested talking to a doctor before training hard. Until you have, keep the effort light and stop if you feel unwell."))
                             .font(Typo.small).foregroundStyle(Brand.warnInk).padding(12)
@@ -29,6 +33,17 @@ struct HomeView: View {
                     ProRenewalCard()
                     ProgramPausedCard()
                     todayCard
+                    if !brandNew {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                if model.active == nil { QuickChip(icon: "plus", label: tr("Empty workout")) { model.startEmptyWorkout(); goToWorkout() } }
+                                QuickChip(icon: "list.bullet", label: tr("My routines")) { routines = true }
+                                QuickChip(icon: "figure.arms.open", label: tr("Muscle balance")) { balance = true }
+                            }
+                            .padding(.horizontal, 16).padding(.vertical, 1)
+                        }
+                        .padding(.horizontal, -16)
+                    }
                     if brandNew {
                         // A brand-new user sees only their first workout; the rest fills in as they train.
                         Text(tr("Log your sets. After each workout the coach picks your next weights. Progress and Community fill in as you train."))
@@ -54,6 +69,11 @@ struct HomeView: View {
                 // This week's tip: from the Following feed, checked at most once a day.
                 if model.account != nil && TipCache.dueForCheck, case .ok(let list) = await SocialAPI.feed(discover: false) { TipCache.save(list) }
                 tip = TipCache.current
+            }
+            .sheet(isPresented: $routines) { ProgramsTab(onStarted: { routines = false; goToWorkout() }, startOnRoutines: true, showsDone: true, single: true) }
+            .navigationDestination(isPresented: $balance) {
+                ScrollView { MuscleBalanceCard().padding(16) }
+                    .background(Brand.page).navigationTitle(tr("Muscle balance")).navigationBarTitleDisplayMode(.inline)
             }
             .navigationDestination(isPresented: $showPlan) {
                 CoachView(goToWorkout: { showPlan = false; goToWorkout() }, openPrograms: {}, embedded: true)
@@ -121,41 +141,25 @@ struct HomeView: View {
                 if let pv, !pv.locked, let weeks = pv.progress.weeks { return tr("TODAY · {0} · WEEK {1} OF {2}", pv.program.name.uppercased(), pv.progress.week, weeks) }
                 return tr("TODAY")
             }()
-            Text(label).font(Typo.caps).foregroundStyle(Brand.blue)
+            Text(label).font(Typo.caps).foregroundStyle(Brand.link)
             if let p = model.plan {
-                Text(p.items.isEmpty ? tr("Rest day") : p.title).font(Typo.jakarta(26, .heavy, relativeTo: .title)).foregroundStyle(Brand.ink)
+                Text(p.items.isEmpty ? tr("Rest day") : p.title).font(Typo.jakarta(30, .heavy, relativeTo: .title)).foregroundStyle(Brand.ink)
                 if !p.items.isEmpty {
                     Text([p.items.count == 1 ? tr("1 exercise") : tr("{0} exercises", p.items.count), tr("about {0} min", p.estimatedMinutes)].joined(separator: " · "))
                         .font(Typo.small).foregroundStyle(Brand.muted)
-                    VStack(spacing: 0) {
-                        ForEach(Array(p.items.prefix(3).enumerated()), id: \.offset) { i, item in
-                            HStack(spacing: 10) {
-                                ExerciseThumb(name: item.exercise.name, size: 38)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(item.exercise.name).font(Typo.label).foregroundStyle(Brand.ink).lineLimit(1)
-                                    Text(setsLine(item)).font(Typo.small).foregroundStyle(Brand.muted)
-                                }
-                                Spacer()
-                            }
-                            .padding(.vertical, 7)
-                            .overlay(alignment: .top) { if i > 0 { Rectangle().fill(Brand.line).frame(height: 1) } }
-                            .accessibilityElement(children: .combine)
+                    HStack(spacing: 8) {
+                        ForEach(Array(p.items.prefix(3).enumerated()), id: \.offset) { _, item in
+                            ExerciseThumb(name: item.exercise.name, size: 50).frame(width: 56, height: 56)
+                                .background(.white, in: RoundedRectangle(cornerRadius: 16))
+                                .clipShape(RoundedRectangle(cornerRadius: 16))
+                                .accessibilityElement().accessibilityLabel(item.exercise.name + ", " + setsLine(item))
+                        }
+                        if p.items.count > 3 {
+                            Text(verbatim: "+\(p.items.count - 3)").font(Typo.bodyBold).foregroundStyle(Brand.blueInk)
+                                .frame(width: 56, height: 56).background(Brand.blueSoft, in: RoundedRectangle(cornerRadius: 16))
                         }
                     }
-                    .padding(.top, 8)
-                    Button { showPlan = true } label: {
-                        HStack {
-                            Text(p.items.count > 3 ? (p.items.count == 4 ? tr("+ 1 more exercise") : tr("+ {0} more exercises", p.items.count - 3)) : tr("Change or swap"))
-                                .font(Typo.small).foregroundStyle(Brand.ink)
-                            Spacer()
-                            Text(tr("Full plan ›")).font(Typo.label).foregroundStyle(Brand.blue)
-                        }
-                        .padding(.horizontal, 12).frame(minHeight: 44)
-                        .background(Brand.page, in: RoundedRectangle(cornerRadius: 12))
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.top, 4)
-                    .accessibilityLabel(tr("See the full plan, change or swap"))
+                    .padding(.top, 10)
                 }
             } else {
                 HStack(spacing: 8) {
@@ -168,7 +172,15 @@ struct HomeView: View {
                 if model.active == nil { model.startPlannedWorkout() }
                 goToWorkout()
             }
-            .padding(.top, 12)
+            .padding(.top, 14)
+            if !(model.plan?.items.isEmpty ?? true) {
+                HStack {
+                    Button(tr("See the full plan")) { showPlan = true }.tint(Brand.link)
+                    Spacer()
+                    Button(tr("Change or swap")) { showPlan = true }.tint(Brand.muted)
+                }
+                .font(Typo.label).frame(minHeight: 44)
+            }
             if brandNew {
                 Button(tr("Or log your own")) { model.startEmptyWorkout(); goToWorkout() }
                     .font(Typo.label).foregroundStyle(Brand.ink).frame(maxWidth: .infinity, minHeight: 44)
