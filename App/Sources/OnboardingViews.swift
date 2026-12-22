@@ -19,7 +19,7 @@ struct SignInPanel: View {
     var body: some View {
         ZStack(alignment: .top) {
             TabPageBackground()
-            ForgeView(piece: .kb, stage: 0).frame(maxWidth: .infinity).frame(height: 300).padding(.top, 54)
+            ForgeView(piece: .kettlebell, stage: 0).frame(maxWidth: .infinity).frame(height: 300).padding(.top, 54)
             LinearGradient(stops: [.init(color: Brand.page.opacity(0), location: 0.28), .init(color: Brand.page, location: 0.52)], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
             HStack { Spacer(); LanguageButton() }.padding(.horizontal, 18).padding(.top, 6).zIndex(1)
