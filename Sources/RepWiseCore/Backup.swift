@@ -61,6 +61,8 @@ public struct Backup: Equatable, Sendable {
     public var deleted: Set<String>
     public var program: BProgram? = nil
     public var trial: BTrial? = nil
+    /// Finished programs' pieces.
+    public var shelf: [ShelfPiece] = []
 
     public static let format = "ironcue-backup"
     public static let formatVersion = 1
@@ -96,10 +98,12 @@ public enum BackupMerge {
         public var program: BProgram? = nil
         /// The trial already used (so a reinstall doesn't give a second one).
         public var trial: BTrial? = nil
+        /// Shelf pieces this phone doesn't have.
+        public var addShelf: [ShelfPiece] = []
 
         public var isEmpty: Bool {
             addExercises.isEmpty && addWorkouts.isEmpty && deleteWorkouts.isEmpty && addBody.isEmpty && deleteBody.isEmpty
-                && addFeedback.isEmpty && addRoutines.isEmpty && deleteRoutines.isEmpty && profile == nil && program == nil && trial == nil
+                && addFeedback.isEmpty && addRoutines.isEmpty && deleteRoutines.isEmpty && profile == nil && program == nil && trial == nil && addShelf.isEmpty
         }
     }
 
@@ -150,7 +154,8 @@ public enum BackupMerge {
         return Plan(addExercises: addExercises, addWorkouts: addWorkouts, deleteWorkouts: deleteWorkouts, addBody: addBody,
                     deleteBody: deleteBody, addFeedback: addFeedback, addRoutines: addRoutines, deleteRoutines: deleteRoutines,
                     profile: local.profile == nil ? remote.profile : nil, tombstones: trimTombstones(tomb),
-                    program: program, trial: local.trial == nil ? remote.trial : nil)
+                    program: program, trial: local.trial == nil ? remote.trial : nil,
+                    addShelf: { let have = Set(local.shelf.map(\.at)); return distinct(remote.shelf.filter { !have.contains($0.at) }, \.at) }())
     }
 
     /// Keeps the newest tombstones (by the time in their key) when there are too many.
@@ -179,6 +184,7 @@ public enum BackupCodec {
             ["id": p.id, "daysPerWeek": p.daysPerWeek, "startedAt": p.startedAt, "completed": p.completed, "together": p.together]
         } ?? NSNull()
         o["trial"] = b.trial.map { ["programId": $0.programId, "startedAt": $0.startedAt, "workouts": $0.workouts] as [String: Any] } ?? NSNull()
+        o["shelf"] = b.shelf.map { ["program": $0.program, "at": $0.at, "workouts": $0.workouts] as [String: Any] }
         o["exercises"] = b.exercises.map {
             ["name": $0.name, "muscle": $0.muscle, "equip": $0.equip, "compound": $0.compound, "incrementKg": $0.incrementKg, "custom": $0.custom] as [String: Any]
         }
@@ -262,6 +268,10 @@ public enum BackupCodec {
             trial: (o["trial"] as? [String: Any]).flatMap { t in
                 guard let id = t["programId"] as? String, let s = lng(t["startedAt"]) else { return nil }
                 return BTrial(programId: id, startedAt: s, workouts: int(t["workouts"]) ?? 0)
+            },
+            shelf: (o["shelf"] as? [[String: Any]] ?? []).prefix(100).compactMap { p in
+                guard let id = p["program"] as? String, !id.isEmpty, let at = lng(p["at"]) else { return nil }
+                return ShelfPiece(program: id, at: at, workouts: max(0, int(p["workouts"]) ?? 0))
             }
         )
     }
@@ -330,7 +340,8 @@ extension RepWiseStore {
             feedback: feedback, routines: routines,
             deleted: forUpload ? data.deleted.filter { !$0.hasPrefix("b:") } : data.deleted,
             program: data.program.map { BProgram(id: $0.id, daysPerWeek: $0.daysPerWeek, startedAt: $0.startedAt, completed: $0.completed, together: $0.together) },
-            trial: data.trial.map { BTrial(programId: $0.programId, startedAt: $0.startedAt, workouts: $0.workouts) })
+            trial: data.trial.map { BTrial(programId: $0.programId, startedAt: $0.startedAt, workouts: $0.workouts) },
+            shelf: data.shelf)
     }
 
     /// Applies a backup to this phone. Returns how many workouts were added.
@@ -389,6 +400,7 @@ extension RepWiseStore {
             if let p = plan.program {
                 data.program = ActiveProgram(id: p.id, daysPerWeek: p.daysPerWeek, startedAt: p.startedAt, completed: p.completed, together: p.together)
             }
+            if !plan.addShelf.isEmpty { data.shelf = Array((data.shelf + plan.addShelf).sorted { $0.at < $1.at }.suffix(100)) }
             if let t = plan.trial { data.trial = ProgramTrial(programId: t.programId, startedAt: t.startedAt, workouts: t.workouts) }
         }
         data.deleted = plan.tombstones

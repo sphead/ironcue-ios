@@ -131,11 +131,13 @@ public struct AppData: Codable, Sendable {
     public var upNext: [Int64] = []
     /// Counts some badges need (BadgeFacts, encoded).
     public var badgeFacts: String?
+    /// Finished programs' pieces, oldest first.
+    public var shelf: [ShelfPiece] = []
     public init() {}
 
     enum CodingKeys: String, CodingKey {
         case profile, workouts, feedback, account, signInSkipped, legal, nextId, customExercises, block, goals, pro, routines, body
-        case program, programWorkoutId, deleted, trial, upNext, badgeFacts
+        case program, programWorkoutId, deleted, trial, upNext, badgeFacts, shelf
     }
 
     public init(from decoder: Decoder) throws {
@@ -159,6 +161,7 @@ public struct AppData: Codable, Sendable {
         trial = try c.decodeIfPresent(ProgramTrial.self, forKey: .trial)
         upNext = Array((try c.decodeIfPresent([Int64].self, forKey: .upNext) ?? []).prefix(6))
         badgeFacts = try c.decodeIfPresent(String.self, forKey: .badgeFacts)
+        shelf = try c.decodeIfPresent([ShelfPiece].self, forKey: .shelf) ?? []
     }
 }
 
@@ -727,7 +730,10 @@ public final class RepWiseStore {
             if let program = ProgramCatalog.byId(p.id) {
                 let was = ProgramCatalog.progress(program, p), next = ProgramCatalog.progress(program, ProgramCatalog.advance(p))
                 if was.deload, next.finished || next.week != was.week { badgeCounts = badgeCounts.plus(.easyWeek, now: clock()) }
-                if next.finished, !was.finished { badgeCounts = badgeCounts.plus(.finisher, now: clock()) }
+                if next.finished, !was.finished {
+                    badgeCounts = badgeCounts.plus(.finisher, now: clock())
+                    data.shelf = Array((data.shelf + [ShelfPiece(program: p.id, at: clock(), workouts: p.completed + 1)]).suffix(100))
+                }
             }
             data.program = ProgramCatalog.advance(p)
             // A workout of the program on trial uses up one of the free trial workouts.
