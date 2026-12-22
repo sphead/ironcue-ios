@@ -424,7 +424,7 @@ struct YouView: View {
                 case .invite: InviteView()
                 case .plates: PlateCalculatorView()
                 case .profile: ProfileEditor(asPage: true)
-                case .badges: TrophiesView()
+                case .badges: BadgesView()
                 case .section(let s): AccountView(section: s)
                 }
             }

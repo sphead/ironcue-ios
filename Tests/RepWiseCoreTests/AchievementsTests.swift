@@ -62,6 +62,39 @@ final class AchievementsTests: XCTestCase {
         XCTAssertFalse(new.contains("workouts-1"))
     }
 
+    func testBadgesFromFacts() {
+        var f = BadgeFacts()
+        for i in 0..<4 { f = f.plus(.goodSport, now: start, id: "duel-\(i)") }
+        f = f.plus(.goodSport, now: start + 1, id: "duel-0")   // the same duel counts once
+        XCTAssertEqual(f.count(.goodSport), 4)
+        let before = Achievements.compute(workout(1, start, 60), infos: infos, weeklyGoal: 3, lbs: false, facts: f, offsetMs: utc)
+        XCTAssertFalse(before.earned.contains { $0.def.kind == .goodSport })
+        XCTAssertEqual(before.next.first { $0.def.kind == .goodSport }?.current, 4)
+        f = f.plus(.goodSport, now: start + day, id: "duel-9").atLeast(.crewGoal, 4, now: start).atLeast(.crewGoal, 1, now: start + day)
+        let after = Achievements.compute(workout(1, start, 60), infos: infos, weeklyGoal: 3, lbs: false, facts: f, offsetMs: utc)
+        XCTAssertEqual(after.earned.first { $0.def.kind == .goodSport }?.earnedAt, start + day)
+        XCTAssertEqual(f.count(.crewGoal), 4)
+        XCTAssertEqual(BadgeFacts.decode(f.encode()), f)
+        XCTAssertEqual(BadgeFacts.decode("streak=9@1;good_sport=-1@0;x|<b>:1"), BadgeFacts())
+        XCTAssertEqual(BadgeFacts.decode(nil), BadgeFacts())
+    }
+
+    func testBalancedNeedsEveryGroupFor30Days() {
+        var all: [Int64: ExerciseInfo] = [:]
+        for (i, m) in [Muscle.chest, .back, .shoulders, .biceps, .quads, .core].enumerated() {
+            all[Int64(10 + i)] = ExerciseInfo(id: Int64(10 + i), name: "E\(i)", muscle: m, equipType: .machine, isCompound: true, incrementKg: 2.5)
+        }
+        func sets(_ ids: [Int64], _ workouts: Int64 = 12) -> [LoggedSet] {
+            var out: [LoggedSet] = []
+            for w in 0..<workouts { for e in ids { for _ in 0..<6 { out.append(LoggedSet(exerciseId: e, workoutId: w + 1, weightKg: 20, reps: 8, rir: 2, startedAt: start + w * 2 * day)) } } }
+            return out
+        }
+        func has(_ s: [LoggedSet]) -> Bool { Achievements.compute(s, infos: all, weeklyGoal: 3, lbs: false, offsetMs: utc).earned.contains { $0.def.kind == .balanced } }
+        XCTAssertTrue(has(sets(Array(all.keys))))
+        XCTAssertFalse(has(sets(all.keys.filter { $0 != 14 })))   // never legs
+        XCTAssertFalse(has(sets(Array(all.keys), 7)))             // only 7 workouts
+    }
+
     func testPoundPlateClubUses45s() {
         XCTAssertEqual(Achievements.plateClubKg(1, lbs: true) * Units.lbPerKg, 135, accuracy: 1e-6)
         XCTAssertEqual(Achievements.plateClubKg(2, lbs: true) * Units.lbPerKg, 225, accuracy: 1e-6)

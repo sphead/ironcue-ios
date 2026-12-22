@@ -835,6 +835,23 @@ final class AppModel {
         updateLiveActivity()
     }
 
+    /// True once every warm-up set of an exercise was ticked in the workout that's open.
+    var warmedUp = false
+
+    func repeatWorkout(_ id: Int64) { store.repeatWorkout(id); refresh() }
+    func noteCrewWeeks(_ weeks: Int) { store.badgeFacts = store.badgeFacts.atLeast(.crewGoal, weeks, now: nowMs) }
+
+    /// Muscles a list of (English) exercise names works, for the small bodies on programs and days.
+    func heatOfNames(_ names: [String]) -> [String: Double] {
+        let want = Set(names.map { $0.lowercased() })
+        return heatOf(exercises.filter { want.contains((canonicalName($0.id) ?? $0.name).lowercased()) })
+    }
+
+    /// Exercises in today's plan that "avoid an area" would change.
+    func changedByAvoiding(_ joints: Set<Joint>) -> [String] {
+        joints.isEmpty ? [] : (plan?.items ?? []).filter { SessionPlanner.loadsAvoided($0.exercise, joints) }.map(\.exercise.name)
+    }
+
     func finishWorkout() {
         let summary = active.flatMap(partnerSummary)
         let finishing = active.map { ($0.id, $0.sets.filter(\.completed).count) }
@@ -851,7 +868,8 @@ final class AppModel {
             }.filter { !$0.isEmpty }
         }
         celebrationTogether = togetherWith
-        celebration = store.finishWorkout()
+        celebration = store.finishWorkout(warmedUp: warmedUp, trainedLive: !togetherWith.isEmpty)
+        warmedUp = false
         if let c = celebration {
             celebrationStory = Self.story(c.facts, togetherWith: togetherWith)
             if var s = summary {
@@ -1372,7 +1390,11 @@ final class AppModel {
     var ownChallenges: [SocialAPI.OwnChallenge]?
 
     func loadDuels() async {
-        if case .ok(let d) = await SocialAPI.duels() { duels = d; await pushScores() }
+        if case .ok(let d) = await SocialAPI.duels() {
+            duels = d
+            store.badgeFacts = d.list.filter { $0.status == "done" }.reduce(store.badgeFacts) { $0.plus(.goodSport, now: nowMs, id: $1.id) }
+            await pushScores()
+        }
     }
     func loadOwnChallenges() async {
         if case .ok(let l) = await SocialAPI.ownChallenges() { ownChallenges = l; await pushScores() }
@@ -1679,7 +1701,7 @@ final class AppModel {
     /// Every badge earned so far, plus progress toward the next one of each kind.
     var trophies: Trophies {
         Achievements.compute(completedSets, infos: Dictionary(exercises.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }),
-                             weeklyGoal: profile?.daysPerWeek ?? 3)
+                             weeklyGoal: profile?.daysPerWeek ?? 3, facts: store.badgeFacts)
     }
 
     /// Your best set on every exercise.

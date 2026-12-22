@@ -2,7 +2,8 @@ import Foundation
 
 // MARK: - Badges: earned from what you've logged; nothing extra is stored. Same rules as Android Achievements.kt.
 
-public enum BadgeKind: String, CaseIterable, Sendable { case workouts, streak, volume, records, plateClub = "plate_club", explorer, legDays = "leg_days", chinUp = "chin_up", comeback, year }
+public enum BadgeKind: String, CaseIterable, Sendable { case workouts, streak, volume, records, plateClub = "plate_club", explorer, legDays = "leg_days", chinUp = "chin_up", comeback, year,
+    warmedUp = "warmed_up", balanced, easyWeek = "easy_week", gymPartner = "gym_partner", crewGoal = "crew_goal", goodSport = "good_sport", finisher }
 
 /// One badge. `threshold` is workouts, streak weeks, kg lifted, PR count, or plates per side.
 public struct BadgeDef: Hashable, Sendable {
@@ -23,7 +24,9 @@ public struct BadgeDef: Hashable, Sendable {
     /// Big text inside the hex medal.
     public func medal(lbs: Bool = Units.lbs) -> String {
         switch kind {
-        case .workouts, .records, .plateClub, .explorer, .legDays, .chinUp: return "\(threshold)"
+        case .workouts, .records, .plateClub, .explorer, .legDays, .chinUp, .warmedUp, .easyWeek, .gymPartner, .goodSport, .finisher: return "\(threshold)"
+        case .balanced: return tr("{0} d", 30)
+        case .crewGoal: return tr("{0} wk", threshold)
         case .comeback: return tr("{0} wk", threshold / 7)
         case .year: return tr("1 yr")
         case .streak: return tr("{0} wk", threshold)
@@ -43,6 +46,13 @@ public struct BadgeDef: Hashable, Sendable {
         case .chinUp: return tr("First chin-up")
         case .comeback: return tr("Comeback")
         case .year: return tr("One year")
+        case .warmedUp: return tr("Warmed up")
+        case .balanced: return tr("Balanced")
+        case .easyWeek: return tr("Easy week")
+        case .gymPartner: return tr("Gym partner")
+        case .crewGoal: return tr("Crew goal")
+        case .goodSport: return tr("Good sport")
+        case .finisher: return tr("Finisher")
         }
     }
 
@@ -60,6 +70,13 @@ public struct BadgeDef: Hashable, Sendable {
         case .chinUp: return tr("You logged your first chin-up.")
         case .comeback: return tr("You came back after {0} weeks off.", threshold / 7)
         case .year: return tr("You've trained with Ironcue for a year.")
+        case .warmedUp: return tr("You did your warm-up sets in {0} workouts.", threshold)
+        case .balanced: return tr("No muscle group fell behind for 30 days.")
+        case .easyWeek: return tr("You finished a lighter week. Recovery is part of the plan.")
+        case .gymPartner: return tr("You trained live with someone {0} times.", threshold)
+        case .crewGoal: return tr("Your crew hit its weekly goal {0} weeks in a row.", threshold)
+        case .goodSport: return tr("You finished {0} duels, win or lose.", threshold)
+        case .finisher: return tr("You finished a whole program.")
         }
     }
 }
@@ -93,6 +110,8 @@ public enum Achievements {
         for (i, n) in [1, 2, 3, 4].enumerated() { a.append(BadgeDef(kind: .plateClub, threshold: Int64(n), tier: i + 1)) }
         a += [BadgeDef(kind: .explorer, threshold: 25, tier: 0), BadgeDef(kind: .legDays, threshold: 10, tier: 1), BadgeDef(kind: .chinUp, threshold: 1, tier: 2),
               BadgeDef(kind: .comeback, threshold: 14, tier: 0), BadgeDef(kind: .year, threshold: 365, tier: 4)]
+        a += [BadgeDef(kind: .warmedUp, threshold: 10, tier: 1), BadgeDef(kind: .balanced, threshold: 1, tier: 2), BadgeDef(kind: .easyWeek, threshold: 1, tier: 0)]
+        a += [BadgeDef(kind: .gymPartner, threshold: 10, tier: 2), BadgeDef(kind: .crewGoal, threshold: 4, tier: 3), BadgeDef(kind: .goodSport, threshold: 5, tier: 2), BadgeDef(kind: .finisher, threshold: 1, tier: 4)]
         return a
     }()
 
@@ -103,7 +122,7 @@ public enum Achievements {
 
     /// Replays your history workout by workout and records when each badge was first earned.
     public static func compute(_ sets: [LoggedSet], infos: [Int64: ExerciseInfo], weeklyGoal: Int, lbs: Bool = Units.lbs,
-                               offsetMs: (Int64) -> Int64 = Streaks.localOffset) -> Trophies {
+                               facts: BadgeFacts = BadgeFacts(), offsetMs: (Int64) -> Int64 = Streaks.localOffset) -> Trophies {
         let goal = max(1, weeklyGoal)
         var earned: [String: EarnedBadge] = [:]
         let workouts = Dictionary(grouping: sets, by: \.workoutId).values
@@ -116,6 +135,7 @@ public enum Achievements {
         var tried = Set<Int64>(), legDays = 0.0, lastAt: Int64?
         let legs: Set<Muscle> = [.quads, .hamstrings, .glutes, .calves], dayMs: Int64 = 86_400_000
         let firstAt = workouts.first?.0 ?? 0
+        var groupsOk = 0
 
         func award(_ kind: BadgeKind, _ value: Double, _ at: Int64) {
             for d in all where d.kind == kind && earned[d.id] == nil {
@@ -153,7 +173,12 @@ public enum Achievements {
             award(.year, Double((at - firstAt) / dayMs), at)
             lastAt = at
             before += w
+            if earned["balanced-1"] == nil {
+                groupsOk = balancedGroups(before, infos: infos, daysPerWeek: goal, now: at)
+                award(.balanced, groupsOk == Radar.axes.count ? 1 : 0, at)
+            }
         }
+        for k in BadgeFacts.kinds { award(k, Double(facts.count(k)), facts.reachedAt[k] ?? lastAt ?? 0) }
 
         let next: [BadgeProgress] = BadgeKind.allCases.compactMap { kind in
             guard let d = all.first(where: { $0.kind == kind && earned[$0.id] == nil }) else { return nil }
@@ -165,11 +190,24 @@ public enum Achievements {
             case .plateClub: return BadgeProgress(def: d, current: heaviestBarbell, target: plateClubKg(Int(d.threshold), lbs: lbs))
             case .explorer: return BadgeProgress(def: d, current: Double(tried.count), target: Double(d.threshold))
             case .legDays: return BadgeProgress(def: d, current: legDays, target: Double(d.threshold))
+            case .balanced: return BadgeProgress(def: d, current: Double(groupsOk), target: Double(Radar.axes.count))
+            case .warmedUp, .gymPartner, .crewGoal, .goodSport:
+                return facts.count(kind) == 0 ? nil : BadgeProgress(def: d, current: Double(facts.count(kind)), target: Double(d.threshold))
             // Surprises: not listed as something to work toward (nobody should stop training for a badge).
-            case .chinUp, .comeback, .year: return nil
+            case .chinUp, .comeback, .year, .easyWeek, .finisher: return nil
             }
         }
         return Trophies(earned: earned.values.sorted { $0.earnedAt > $1.earnedAt }, next: next)
+    }
+
+    /// How many of the 6 muscle groups got enough sets over the last 30 days (at least 60% of what your week needs).
+    /// Zero until there are 8 workouts in those 30 days, so a single full-body day doesn't count.
+    public static func balancedGroups(_ sets: [LoggedSet], infos: [Int64: ExerciseInfo], daysPerWeek: Int, now: Int64) -> Int {
+        let from = now - 30 * 86_400_000
+        let recent = sets.filter { $0.startedAt > from && $0.startedAt <= now }
+        guard Set(recent.map(\.workoutId)).count >= 8 else { return 0 }
+        let counts = Radar.counts(recent, muscleOf: infos.mapValues(\.muscle), from: from, to: now + 1)
+        return Radar.target(daysPerWeek: daysPerWeek).filter { Double(counts[$0.key] ?? 0) >= Double($0.value) * 0.6 * 30 / 7 }.count
     }
 
     /// Badges earned by the workout that was just finished.

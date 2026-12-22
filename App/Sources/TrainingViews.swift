@@ -46,6 +46,7 @@ struct ExerciseClip: View {
 
 struct WarmupStrip: View {
     let warmups: [WarmupSet]
+    @Environment(AppModel.self) private var model
     @State private var done: Set<Int> = []
 
     var body: some View {
@@ -57,7 +58,7 @@ struct WarmupStrip: View {
                         let on = done.contains(i)
                         let label = (i == 0 && w.weightKg <= 21 && w.reps == 10 ? tr("Bar") : Units.num(w.weightKg)) + " × \(w.reps)"
                         Button {
-                            if on { done.remove(i) } else { done.insert(i) }
+                            if on { done.remove(i) } else { done.insert(i); if done.count == warmups.count { model.warmedUp = true } }
                         } label: {
                             Text((on ? "✓ " : "") + label)
                                 .font(Typo.number(18))
@@ -548,60 +549,7 @@ struct ProView: View {
     }
 }
 
-struct LockedCard: View {
-    let title: String
-    let blurb: String
-    let onUnlock: () -> Void
-
-    var body: some View {
-        Button(action: onUnlock) {
-            HStack(spacing: 12) {
-                Image(systemName: "lock.fill").foregroundStyle(Brand.link)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack { Text(title).font(Typo.headline).foregroundStyle(Brand.ink); ProBadge() }
-                    Text(blurb).font(Typo.small).foregroundStyle(Brand.muted).multilineTextAlignment(.leading)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(16)
-            .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
-        }
-        .buttonStyle(.plain)
-    }
-}
-
 // MARK: - Progress cards
-
-struct StreakCard: View {
-    let s: Streak
-    var body: some View {
-        Card {
-            HStack(spacing: 12) {
-                Text("🔥").font(.largeTitle)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(s.weeks == 0 ? tr("Start a streak this week") : tr("{0}-week streak", s.weeks)).font(Typo.headline)
-                    Text(tr("This week {0}/{1} sessions{2} · Best {3} weeks", s.thisWeek, s.target, s.thisWeekDone ? " ✓" : "", s.best))
-                        .font(Typo.small).foregroundStyle(Brand.muted)
-                    Text(tr("Weeks count, not days: hit your {0} sessions any time this week.", s.target)).font(Typo.small).foregroundStyle(Brand.muted)
-                }
-            }
-        }
-    }
-}
-
-struct RecapCard: View {
-    let r: MonthlyRecap
-    var body: some View {
-        Card {
-            Text(tr("{0} so far", Date().formatted(.dateTime.month(.wide)))).font(Typo.headline)
-            Text(r.headline()).font(Typo.body)
-            if r.records > 0 { Text(tr("★ {0} personal {1}", r.records, r.records == 1 ? tr("record") : tr("records"))).font(Typo.body).foregroundStyle(Brand.up) }
-            if let b = r.bestLift { Text(tr("Biggest gain: {0}, +{1}% estimated max", b.name, Int(b.pct.rounded()))).font(Typo.small) }
-            if let m = r.topMuscle { Text(tr("Most trained: {0}", m.label.lowercased())).font(Typo.small).foregroundStyle(Brand.muted) }
-        }
-    }
-}
 
 struct ProgramCard: View {
     @Environment(AppModel.self) private var model
@@ -637,99 +585,6 @@ struct ProgramCard: View {
             Button(tr("End program"), role: .destructive) { model.endBlock() }
         } message: {
             Text(tr("Your workouts are kept. The coach goes back to normal week-to-week planning."))
-        }
-    }
-}
-
-struct GoalsCard: View {
-    @Environment(AppModel.self) private var model
-    @State private var adding = false
-
-    var body: some View {
-        Card {
-            HStack {
-                Text(tr("Goals")).font(Typo.headline)
-                Spacer()
-                Button(tr("+ Add goal")) { adding = true }.font(Typo.label)
-            }
-            if model.goals.isEmpty {
-                Text(tr("Set a target like \"Bench 100 kg by June\" and I'll tell you each week if you're on track."))
-                    .font(Typo.small).foregroundStyle(Brand.muted)
-            }
-            ForEach(model.goals) { g in
-                let color: Color = {
-                    switch g.status.state {
-                    case .achieved, .onTrack: return Brand.up
-                    case .behind, .missed: return Brand.down
-                    case .needData: return Brand.muted
-                    }
-                }()
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("\(g.name) \(Units.w(g.goal.targetKg))").font(Typo.label)
-                            Text("by \(dateText(g.goal.deadline, .dateTime.month(.abbreviated).day().year()))").font(Typo.small).foregroundStyle(Brand.muted)
-                        }
-                        Spacer()
-                        Button { model.removeGoal(g.goal.exerciseId) } label: {
-                            Image(systemName: "trash").foregroundStyle(Brand.muted).frame(width: 44, height: 44)
-                        }
-                        .accessibilityLabel(tr("Remove goal"))
-                    }
-                    if let c = g.status.currentKg, g.goal.targetKg > 0 {
-                        ProgressView(value: min(1, c / g.goal.targetKg)).tint(color)
-                    }
-                    Text(g.status.message).font(Typo.small).foregroundStyle(color)
-                }
-                Divider()
-            }
-        }
-        .sheet(isPresented: $adding) { AddGoalSheet() }
-    }
-}
-
-struct AddGoalSheet: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    @State private var exId: Int64?
-    @State private var target = ""
-    @State private var deadline = Calendar.current.date(byAdding: .weekOfYear, value: 12, to: Date()) ?? Date()
-    @State private var error: String?
-
-    private var options: [ExerciseInfo] {
-        model.stats.tracked.isEmpty ? model.exercises.filter { $0.isCompound && $0.equipType != .bodyweight } : model.stats.tracked
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Picker(tr("Exercise"), selection: Binding(get: { exId ?? options.first?.id ?? 0 }, set: { exId = $0 })) {
-                    ForEach(options) { Text($0.name).tag($0.id) }
-                }
-                Section {
-                    TextField(tr("Target estimated max ({0})", Units.label), text: $target).keyboardType(.decimalPad)
-                    if let id = exId ?? options.first?.id, let last = model.stats.e1rmSeries[id]?.last {
-                        Text(tr("Your current estimated max: {0}", Units.w(last.value))).font(Typo.small).foregroundStyle(Brand.muted)
-                    }
-                } footer: {
-                    Text(tr("Estimated max is what you could lift once, worked out from your sets. You never need to actually test it."))
-                }
-                DatePicker(tr("By"), selection: $deadline, in: Date()..., displayedComponents: .date)
-                if let error { Text(error).foregroundStyle(Brand.down) }
-            }
-            .navigationTitle(tr("New strength goal"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(tr("Save")) {
-                        guard let id = exId ?? options.first?.id else { error = tr("Pick an exercise."); return }
-                        guard let t = Double(target.replacingOccurrences(of: ",", with: ".")), t > 0 else { error = tr("Enter a target weight."); return }
-                        model.addGoal(exerciseId: id, targetDisplay: t, deadline: deadline)
-                        dismiss()
-                    }
-                }
-            }
         }
     }
 }
@@ -787,197 +642,10 @@ struct PostDraft: Identifiable {
     let summary: [String: Any]
 }
 
-struct WorkoutDetailView: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    let workoutId: Int64
-    @State private var editing: WorkoutSet?
-    @State private var renaming = false
-    @State private var newTitle = ""
-    @State private var confirmDelete = false
-    @State private var moving: WorkoutSet?
-    @State private var movingToNew: WorkoutSet?
-    @State private var composing: PostDraft?
-    @State private var setUpFirst: PostDraft?
-    @State private var afterSetUp: PostDraft?
-
-    var body: some View {
-        Group {
-            if let w = model.workout(workoutId) {
-                List {
-                    Section {
-                        Text(tr("{0} · tap a set to fix it", dateText(w.startedAt))).font(Typo.small).foregroundStyle(Brand.muted)
-                        Button(tr("Rename workout")) { newTitle = w.title; renaming = true }
-                        if let item = model.history.first(where: { $0.id == workoutId }) {
-                            ShareCardButton(summary: model.shareSummary(item)).listRowBackground(Color.clear)
-                        }
-                        if model.account != nil, w.finishedAt != nil {
-                            Button {
-                                guard let s = model.postSummary(for: workoutId) else { return }
-                                if model.socialProfile?.isPublic == true { composing = PostDraft(summary: s) } else { setUpFirst = PostDraft(summary: s) }
-                            } label: { Label(tr("Post to feed"), systemImage: "person.2") }
-                        }
-                    }
-                    ForEach(w.blocks.map { DetailBlock(order: $0.order, sets: $0.sets) }) { block in
-                        Section(model.exercise(block.sets[0].exerciseId)?.name ?? tr("Exercise")) {
-                            ForEach(Array(block.sets.enumerated()), id: \.element.id) { i, s in
-                                Button { editing = s } label: {
-                                    HStack {
-                                        Text("\(i + 1)").font(Typo.label).foregroundStyle(Brand.muted).frame(width: 24)
-                                        Text((model.exercise(s.exerciseId)?.timed == true ? tr("{0} s", s.reps)
-                                              : s.weightKg > 0 ? "\(Units.w(s.weightKg)) × \(s.reps)" : "\(s.reps) reps") + (s.rir.map { tr("  ·  {0} left", $0) } ?? ""))
-                                            .font(Typo.number(20)).foregroundStyle(Brand.ink)
-                                        Spacer()
-                                        Text(tr("Edit")).font(Typo.label)
-                                    }
-                                    .frame(minHeight: 44)
-                                }
-                                .contextMenu {
-                                    Button { editing = s } label: { Label(tr("Edit weight and reps"), systemImage: "pencil") }
-                                    Button { moving = s } label: { Label(tr("Move to another exercise"), systemImage: "arrow.right.arrow.left") }
-                                    if w.sets.count > 1 {
-                                        Button(role: .destructive) { model.deleteSet(workoutId: workoutId, setId: s.id) } label: { Label(tr("Delete set"), systemImage: "trash") }
-                                    }
-                                }
-                                .swipeActions(edge: .trailing) {
-                                    if w.sets.count > 1 {
-                                        Button(role: .destructive) { model.deleteSet(workoutId: workoutId, setId: s.id) } label: { Label(tr("Delete set"), systemImage: "trash") }
-                                    }
-                                    Button { moving = s } label: { Label(tr("Move"), systemImage: "arrow.right.arrow.left") }.tint(Brand.blue)
-                                }
-                            }
-                        }
-                    }
-                    Section {
-                        Text(tr("Changes update your stats and your coach's next plan.")).font(Typo.small).foregroundStyle(Brand.muted)
-                    }
-                }
-                .navigationTitle(w.title)
-            } else {
-                Text(tr("This workout was deleted.")).padding()
-            }
-        }
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button(role: .destructive) { confirmDelete = true } label: { Image(systemName: "trash") }
-                    .accessibilityLabel(tr("Delete workout"))
-            }
-        }
-        .task { if model.account != nil && model.socialProfile == nil { await model.loadSocial() } }
-        .sheet(item: $composing) { d in PostComposer(summary: d.summary) }
-        .sheet(item: $setUpFirst, onDismiss: {
-            if model.socialProfile?.isPublic == true, let d = afterSetUp { composing = d }
-            afterSetUp = nil
-        }) { d in
-            ProfileEditor().onAppear { afterSetUp = d }
-        }
-        .sheet(item: $editing) { s in
-            EditSetSheet(set: s, timed: model.exercise(s.exerciseId)?.timed == true, canDelete: (model.workout(workoutId)?.sets.count ?? 0) > 1,
-                         onSave: { model.editSet(workoutId: workoutId, $0) },
-                         onDelete: { model.deleteSet(workoutId: workoutId, setId: s.id) })
-        }
-        .confirmationDialog(tr("Move to which exercise?"), isPresented: Binding(get: { moving != nil }, set: { if !$0 { moving = nil } }), titleVisibility: .visible) {
-            if let s = moving, let w = model.workout(workoutId) {
-                ForEach(w.blocks.map(\.order).filter { $0 != s.order }, id: \.self) { o in
-                    let first = w.sets.first { $0.order == o }
-                    Button(first.flatMap { model.exercise($0.exerciseId)?.name } ?? tr("Exercise")) {
-                        model.moveSet(workoutId: workoutId, s, toOrder: o)
-                    }
-                }
-                Button(tr("Another exercise…")) { movingToNew = s }
-                Button(tr("Cancel"), role: .cancel) {}
-            }
-        }
-        .sheet(item: $movingToNew) { s in
-            ExercisePicker(exercises: model.exercises, onPick: { ex in
-                model.moveSetToNewExercise(workoutId: workoutId, s, exerciseId: ex.id)
-                movingToNew = nil
-            }, equipment: model.profile?.equipment, title: tr("Move set to…"))
-        }
-        .alert(tr("Rename workout"), isPresented: $renaming) {
-            TextField(tr("Name"), text: $newTitle)
-            Button(tr("Cancel"), role: .cancel) {}
-            Button(tr("Save")) { model.renameWorkout(workoutId, newTitle) }
-        }
-        .alert(tr("Delete workout?"), isPresented: $confirmDelete) {
-            Button(tr("Cancel"), role: .cancel) {}
-            Button(tr("Delete"), role: .destructive) {
-                model.deleteWorkout(workoutId)
-                dismiss()
-            }
-        } message: {
-            Text(tr("This also removes it from your stats and the coach's history."))
-        }
-    }
-}
-
 struct DetailBlock: Identifiable {
     let order: Int
     let sets: [WorkoutSet]
     var id: Int { order }
-}
-
-struct EditSetSheet: View {
-    let set: WorkoutSet
-    var timed = false
-    let canDelete: Bool
-    let onSave: (WorkoutSet) -> Void
-    let onDelete: () -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var weight = ""
-    @State private var reps = ""
-    @State private var left = ""
-    @State private var error: String?
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                if !timed { TextField(tr("Weight ({0})", Units.label), text: $weight).keyboardType(.decimalPad) }
-                TextField(timed ? tr("Seconds") : tr("Reps"), text: $reps).keyboardType(.numberPad)
-                if !timed { TextField(tr("Reps left (optional)"), text: $left).keyboardType(.numberPad) }
-                if let error { Text(error).foregroundStyle(Brand.down) }
-                if canDelete {
-                    Button(tr("Delete this set"), role: .destructive) { onDelete(); dismiss() }
-                }
-            }
-            .navigationTitle(tr("Edit set"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(tr("Save")) {
-                        if timed {
-                            guard let r = Int(reps), r > 0, r <= 3600 else { error = tr("Enter the time in seconds."); return }
-                            var s = set
-                            s.weightKg = 0
-                            s.reps = r
-                            s.rir = nil
-                            onSave(s)
-                            dismiss()
-                            return
-                        }
-                        guard let w = Double(weight.replacingOccurrences(of: ",", with: ".")), w >= 0,
-                              let r = Int(reps), r > 0, r <= 200 else {
-                            error = tr("Enter a weight (0 for bodyweight) and at least 1 rep.")
-                            return
-                        }
-                        var s = set
-                        s.weightKg = Units.fromDisplay(w)
-                        s.reps = r
-                        s.rir = Int(left)
-                        onSave(s)
-                        dismiss()
-                    }
-                }
-            }
-            .onAppear {
-                weight = set.weightKg > 0 ? Units.num(set.weightKg) : "0"
-                reps = String(set.reps)
-                left = set.rir.map(String.init) ?? ""
-            }
-        }
-        .presentationDetents([.medium])
-    }
 }
 
 // MARK: - Your own programs (free)
@@ -1060,21 +728,3 @@ struct RoutineEditor: View {
     }
 }
 
-/// Top of Progress: this month at a glance.
-struct HighlightsCard: View {
-    let r: MonthlyRecap
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(tr("THIS MONTH").uppercased()).font(Typo.caps).foregroundStyle(Color(hex: 0xC9DAFF))
-            Text(([tr("{0} workouts", r.workouts)] + (r.records > 0 ? [tr("{0} records", r.records)] : [])).joined(separator: " · "))
-                .font(Typo.title).foregroundStyle(.white)
-            if let b = r.bestLift, b.now > b.before {
-                Text(tr("+{0} estimated max on {1}", Units.w(b.now - b.before), b.name)).font(Typo.body).foregroundStyle(.white)
-            }
-            Text(Date().formatted(.dateTime.month(.wide))).font(Typo.small).foregroundStyle(Color(hex: 0xDBE6FF))
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Brand.blue, in: RoundedRectangle(cornerRadius: 18))
-    }
-}
