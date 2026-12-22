@@ -66,7 +66,7 @@ struct ChecklistBody: View {
     @State private var movingToNew: WorkoutSet?
     @State private var justLogged: Int64?
     /// The exercise you picked with "Do this next" (used while it has sets left).
-    @State private var chosenOrder: Int?
+    @Binding var chosenOrder: Int?
     /// A finished exercise reopened with "Edit".
     @State private var editOrder: Int?
     @State private var whyFor: Int?
@@ -76,9 +76,7 @@ struct ChecklistBody: View {
 
     /// The exercise you're on: your pick while it has sets left, otherwise the first with sets left.
     private var currentOrder: Int? {
-        let orders = workout.blocks.map(\.order)
-        if let c = chosenOrder, setsOf(c).contains(where: { !$0.completed }) { return c }
-        return orders.first { o in setsOf(o).contains { !$0.completed } }
+        CurrentExercise.pick(open: workout.blocks.map(\.order).filter { o in setsOf(o).contains { !$0.completed } }, on: chosenOrder)
     }
 
     private func isCurrent(_ o: Int) -> Bool {
@@ -158,7 +156,7 @@ struct ChecklistBody: View {
         }
         .frame(minHeight: 64)
         .padding(.horizontal, 12)
-        .background(Focus.card.opacity(allDone ? 0.6 : 1), in: RoundedRectangle(cornerRadius: 18))
+        .background(Focus.card.opacity(allDone ? 0.6 : 1), in: RoundedRectangle(cornerRadius: 20))
     }
 
     @ViewBuilder
@@ -257,6 +255,7 @@ struct ChecklistBody: View {
                         } else {
                             let done = asLogged(s, timed: ex?.timed == true, repsOnly: ex?.repsOnly == true)
                             model.logSet(done)
+                            chosenOrder = s.order
                             justLogged = s.id
                             var b = UndoBar(message: tr("{0} · set {1} of {2} logged · {3}", name, i + 1, sets.count, setText(done, ex)),
                                             undo: { model.undoSet(s); justLogged = nil })
@@ -286,8 +285,8 @@ struct ChecklistBody: View {
             }
         }
         .padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 10)
-        .background(Focus.card, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(current ? Focus.accent : Focus.border, lineWidth: 2))
+        .background(Focus.card, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(current ? Focus.fill : Focus.border, lineWidth: 1))
     }
 }
 
@@ -416,7 +415,7 @@ struct SetEditorSheet: View {
                     NumberStepper(label: tr("REPS"), value: "\(reps)",
                                   onMinus: { reps = max(0, reps - 1) }, onPlus: { reps += 1 },
                                   onTapValue: { typing = "reps" }, minusLabel: tr("Fewer reps"), plusLabel: tr("More reps"))
-                } else { HStack(spacing: 8) {
+                } else { VStack(spacing: 10) {
                     let bw = exercise?.equipType == .bodyweight && weight == 0
                     NumberStepper(label: bw ? tr("ADDED {0}", Units.label.uppercased()) : Units.label.uppercased(),
                                   value: bw ? "BW" : Units.num(weight),
