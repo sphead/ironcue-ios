@@ -4,7 +4,11 @@ import RepWiseCore
 
 /// The Ironcue server (api.ironcue.app). Only used once you sign in; the app works fully offline.
 enum IroncueAPI {
+    #if TEST_TOOLS && targetEnvironment(simulator)
+    static let base = URL(string: Gallery.on ? "http://127.0.0.1:8787" : "https://api.ironcue.app")!
+    #else
     static let base = URL(string: "https://api.ironcue.app")!
+    #endif
 
     enum Result<T> {
         case ok(T)
@@ -465,6 +469,9 @@ enum SessionKeychain {
     }
 
     private static func read(_ account: String) -> String? {
+        #if TEST_TOOLS && targetEnvironment(simulator)
+        if Gallery.on { return UserDefaults.standard.string(forKey: account == "token" ? "galleryToken" : "galleryUser") }
+        #endif
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
                                 kSecAttrAccount as String: account, kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
         var out: AnyObject?

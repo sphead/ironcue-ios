@@ -1,0 +1,23 @@
+#!/bin/bash
+# Pictures of every page in the simulator (test data only). Run after the simulator build.
+set -u
+APP=build/Build/Products/Debug-iphonesimulator/Ironcue.app; ID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist"); OUT=${OUT:-shots}; mkdir -p "$OUT"
+/usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" "$APP/Info.plist" 2>/dev/null; /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$APP/Info.plist"
+python3 scripts/gallery/fake_api.py 2> "$OUT/api.log" & API=$!
+sleep 2; curl -s http://127.0.0.1:8787/test/full
+TOKEN=$(python3 -c "import json;print(json.load(open('scripts/gallery/people.json'))['token'])"); USER_ID=$(python3 -c "import json;print(json.load(open('scripts/gallery/people.json'))['userId'])")
+DEV=$(xcrun simctl create shots "iPhone 16"); xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b >/dev/null
+xcrun simctl ui "$DEV" appearance dark; xcrun simctl install "$DEV" "$APP"
+shot() { # name, end?, wait
+  xcrun simctl launch --terminate-running-process "$DEV" "$ID" -gallery "$1" -galleryEnd "$2" -galleryToken "$TOKEN" -galleryUser "$USER_ID" -AppleLanguages "(en)" -AppleLocale en_CA >/dev/null || echo "LAUNCH FAILED $1"
+  sleep "$3"; f="$OUT/$1$([ "$2" = YES ] && echo -end).png"; xcrun simctl io "$DEV" screenshot "$f" >/dev/null 2>&1
+  xcrun simctl spawn "$DEV" launchctl list | grep -q "$ID" || echo "CRASHED $1"
+  sips -Z 900 -s format jpeg "$f" --out "${f%.png}.jpg" >/dev/null && rm "$f"
+}
+shot home NO 25
+for p in ${PAGES:-home train progress history community you today workout finish programs quiz routine picker howto own avoid plates ask strength records badges badge level founder goals goal-new muscles recovery month balance review share-week detail settings training look health data help account delete body privacy notifications pro invite edit-profile crew crew-manage welcome recap compete challenges boards friends requests together duel compare make search saved shared report person bell post comments copy join offline}; do
+  shot "$p" NO 7
+  case $p in home|train|progress|history|community|you|today|records|badges|goals|balance|review|detail|training|data|privacy|notifications|pro|invite|edit-profile|crew|crew-manage|compete|challenges|boards|friends|compare|person|post|copy|muscles) shot "$p" YES 7;; esac
+done
+kill $API
+ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i ironcue | head

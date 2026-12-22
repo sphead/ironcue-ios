@@ -29,9 +29,17 @@ struct RepWiseApp: App {
         _friends = State(initialValue: f)
     }
 
+    @ViewBuilder private var root: some View {
+        #if TEST_TOOLS && targetEnvironment(simulator)
+        if Gallery.on { GalleryRoot() } else { RootView() }
+        #else
+        RootView()
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
-            RootView()
+            root
                 .environment(model)
                 .environment(partner)
                 .environment(friends)

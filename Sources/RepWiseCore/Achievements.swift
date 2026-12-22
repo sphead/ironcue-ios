@@ -84,6 +84,7 @@ public struct BadgeDef: Hashable, Sendable {
 public struct EarnedBadge: Hashable, Sendable {
     public let def: BadgeDef
     public let earnedAt: Int64
+    public init(def: BadgeDef, earnedAt: Int64) { self.def = def; self.earnedAt = earnedAt }
 }
 
 /// Where you stand on a badge you haven't earned yet (`current` and `target` in the badge's own unit).

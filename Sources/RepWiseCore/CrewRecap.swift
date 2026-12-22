@@ -1,11 +1,15 @@
 import Foundation
 
 /// One member's week. `hit`: they reached their own goal (or their share of the crew's, when they don't show theirs).
-public struct RecapRow: Hashable, Sendable { public let id: String, done: Int, hit: Bool, record: String? }
+public struct RecapRow: Hashable, Sendable {
+    public let id: String, done: Int, hit: Bool, record: String?
+    public init(id: String, done: Int, hit: Bool, record: String?) { self.id = id; self.done = done; self.hit = hit; self.record = record }
+}
 
 /// The crew's finished week.
 public struct CrewWeekRecap: Hashable, Sendable {
     public let monday: Date, total: Int, goal: Int, streakWeeks: Int, rows: [RecapRow]
+    public init(monday: Date, total: Int, goal: Int, streakWeeks: Int, rows: [RecapRow]) { self.monday = monday; self.total = total; self.goal = goal; self.streakWeeks = streakWeeks; self.rows = rows }
     /// Everyone's plate is on the bar.
     public var full: Bool { !rows.isEmpty && rows.allSatisfy(\.hit) }
     public var reached: Bool { total >= goal }
