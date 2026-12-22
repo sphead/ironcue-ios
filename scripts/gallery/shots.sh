@@ -16,7 +16,7 @@ shot() { # name, end?, wait
 }
 shot home NO 25
 for p in ${PAGES:-home train progress history community you today workout finish programs quiz routine picker howto own avoid plates ask strength records badges badge level founder goals goal-new muscles recovery month balance review share-week detail settings training look health data help account delete body privacy notifications pro invite edit-profile crew crew-manage welcome recap compete challenges boards friends requests together duel compare make search saved shared report person bell post comments copy join offline}; do
-  case $p in home|progress|community) w=14;; *) w=7;; esac; shot "$p" NO $w
+  case $p in home|progress|community|exercise) w=18;; *) w=7;; esac; shot "$p" NO $w
   case $p in home|train|progress|history|community|you|today|records|badges|goals|balance|review|detail|training|data|privacy|notifications|pro|invite|edit-profile|crew|crew-manage|compete|challenges|boards|friends|compare|person|post|copy|muscles) shot "$p" YES 7;; esac
 done
 kill $API
