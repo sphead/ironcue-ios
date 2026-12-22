@@ -104,7 +104,7 @@ struct NameLine: View {
     }
 }
 
-private struct UserRef: Identifiable { let id: String }
+private struct UserRef: Identifiable, Hashable { let id: String }
 
 struct CommunityTab: View {
     var goToWorkout: () -> Void = {}
@@ -114,11 +114,10 @@ struct CommunityTab: View {
     @Environment(PartnerModel.self) private var partner
     @Environment(FriendsModel.self) private var friends
     @State private var invite = false
-    @State private var path: [CommunitySection] = []
+    @State private var path = NavigationPath()
     @State private var search = false
     @State private var showSaved = false
     @State private var editProfile = false
-    @State private var openUser: String?
     @State private var inbox = false
 
     var body: some View {
@@ -126,8 +125,8 @@ struct CommunityTab: View {
             Group {
                 if model.account != nil {
                     // One page: who's training now, your crew in one row, Compete and Boards, then the feed.
-                    FeedSection(openUser: { openUser = $0 }, setUp: { editProfile = true }, openSearch: { search = true }, goToWorkout: goToWorkout,
-                                header: AnyView(CommunityTop(openUser: { openUser = $0 }, search: { search = true }, invite: { invite = true },
+                    FeedSection(openUser: { show($0) }, setUp: { editProfile = true }, openSearch: { search = true }, goToWorkout: goToWorkout,
+                                header: AnyView(CommunityTop(openUser: { show($0) }, search: { search = true }, invite: { invite = true },
                                                              open: { path.append($0) }, goToWorkout: goToWorkout)))
                 } else {
                     SignedOutCard()
@@ -137,14 +136,16 @@ struct CommunityTab: View {
             .navigationTitle(tr("Community"))
             .navigationBarTitleDisplayMode(.large)
             .toolbar { toolbarItems }
+            // Someone's profile is a page of its own, like yours.
+            .navigationDestination(for: UserRef.self) { u in UserPageView(username: u.id, openPrograms: openPrograms, goToWorkout: goToWorkout) }
             .navigationDestination(for: CommunitySection.self) { sct in
                 Group {
                     switch sct {
                     case .crew: TogetherView(goToWorkout: goToWorkout, openPro: openPro, embedded: true)
-                    case .feed: FeedSection(openUser: { openUser = $0 }, setUp: { editProfile = true }, openSearch: { search = true }, goToWorkout: goToWorkout)
-                    case .boards: BoardsSection(openUser: { openUser = $0 }, openSettings: { editProfile = true })
+                    case .feed: FeedSection(openUser: { show($0) }, setUp: { editProfile = true }, openSearch: { search = true }, goToWorkout: goToWorkout)
+                    case .boards: BoardsSection(openUser: { show($0) }, openSettings: { editProfile = true })
                     case .challenges: ChallengesSection()
-                    case .compete: CompetePage(openUser: { openUser = $0 }, openMonthly: { path.append(.challenges) }, openBoards: { path.append(.boards) })
+                    case .compete: CompetePage(openUser: { show($0) }, openMonthly: { path.append(CommunitySection.challenges) }, openBoards: { path.append(CommunitySection.boards) })
                     }
                 }
                 .background(Brand.page)
@@ -160,23 +161,22 @@ struct CommunityTab: View {
                 await model.loadActivity()
             }
             .onChange(of: model.openCommunityRequest) { _, _ in if model.account != nil { inbox = true } }
-            .onChange(of: model.openSearchRequest) { _, _ in if model.account != nil { path = []; search = true } }
+            .onChange(of: model.openSearchRequest) { _, _ in if model.account != nil { path = NavigationPath(); search = true } }
             .sheet(isPresented: $invite) { NavigationStack { InviteView().toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Done")) { invite = false } } } } }
             .sheet(isPresented: $inbox) {
-                ActivityInboxView(openUser: { u in inbox = false; openUser = u }, openChallenges: { inbox = false; path = [.challenges] })
+                ActivityInboxView(openUser: { u in inbox = false; show(u) }, openChallenges: { inbox = false; path = NavigationPath([CommunitySection.challenges]) })
             }
             .sheet(isPresented: $search) {
-                SearchSheet(openUser: { u in search = false; openUser = u }, openPrograms: { search = false; openPrograms() })
+                SearchSheet(openUser: { u in search = false; show(u) }, openPrograms: { search = false; openPrograms() })
             }
             .sheet(isPresented: $editProfile) { ProfileEditor() }
             .sheet(isPresented: $showSaved) { SavedPostsView(goToWorkout: goToWorkout) }
-            .sheet(item: Binding(get: { openUser.map(UserRef.init) }, set: { openUser = $0?.id })) { u in
-                UserPageView(username: u.id, openPrograms: { openUser = nil; openPrograms() }, goToWorkout: { openUser = nil; goToWorkout() })
-            }
         }
-        .onChange(of: partner.pendingCode) { _, c in if c != nil { path = [.crew] } }
-        .onAppear { if partner.pendingCode != nil { path = [.crew] } }
+        .onChange(of: partner.pendingCode) { _, c in if c != nil { path = NavigationPath([CommunitySection.crew]) } }
+        .onAppear { if partner.pendingCode != nil { path = NavigationPath([CommunitySection.crew]) } }
     }
+
+    private func show(_ username: String) { path.append(UserRef(id: username)) }
 
     @ToolbarContentBuilder
     private var toolbarItems: some ToolbarContent {
@@ -746,11 +746,24 @@ struct ProfileEditor: View {
     }
 }
 
+/// A profile over the whole screen, for places that have no page to push it from.
+struct ProfileCover: View {
+    let username: String
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            UserPageView(username: username)
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button { dismiss() } label: { Image(systemName: "chevron.left").fontWeight(.semibold) }.accessibilityLabel(tr("Back")) } }
+        }
+        .tint(Brand.link)
+    }
+}
+
 struct UserPageView: View {
     let username: String
     var openPrograms: () -> Void = {}
     var goToWorkout: () -> Void = {}
-    /// Embedded = your own profile as the You tab: no sheet chrome (the tab has its own bar).
+    /// Embedded = your own profile as the You tab (the tab has its own bar). Anyone else's is pushed as a page.
     var embedded = false
     var onEdit: (() -> Void)? = nil
     var onBadges: (() -> Void)? = nil
@@ -764,20 +777,32 @@ struct UserPageView: View {
     @State private var opened: SocialAPI.Post?
     @State private var duelWith = false
     @State private var comparing = false
+    @State private var menu = false
+    @State private var blocking = false
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         if embedded { core } else {
-            NavigationStack {
-                core
-                    .navigationTitle("@\(username)")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button(tr("Done")) { dismiss() } }
-                        if page?.mine == false {
-                            ToolbarItem(placement: .primaryAction) { Button(tr("Report")) { reporting = true } }
+            core
+                .navigationTitle("@\(username)")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    if page?.mine == false {
+                        ToolbarItem(placement: .primaryAction) {
+                            Button { menu = true } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44) }.accessibilityLabel(tr("More"))
                         }
                     }
-            }
+                }
+                .sheet(isPresented: $menu) {
+                    OptionsSheet(title: "@\(username)", options: [
+                        SheetOption("flag.fill", tr("Report")) { reporting = true },
+                        SheetOption("hand.raised.fill", tr("Block @{0}", username)) { blocking = true },
+                    ])
+                }
+                .alert(tr("Block @{0}?", username), isPresented: $blocking) {
+                    Button(tr("Block"), role: .destructive) { Task { _ = await SocialAPI.block(username, true); await model.loadSocial(); dismiss() } }
+                    Button(tr("Cancel"), role: .cancel) {}
+                } message: { Text(tr("You won't see each other's posts or profiles, and any follows between you are removed. You can unblock in your profile.")) }
         }
     }
 
@@ -797,16 +822,7 @@ struct UserPageView: View {
                         
                     }
                     VStack(alignment: .leading, spacing: 12) {
-                        if p.mine { LifterCard(p: p, program: programName(p.programId)) } else { HStack(spacing: 14) {
-                            Avatar(name: p.displayName, size: 84, username: p.username)
-                            VStack(alignment: .leading, spacing: 2) {
-                                NameLine(name: p.displayName, official: p.official, font: Typo.title)
-                                let sub = [p.level.map { tr("Level {0}", $0) }, programName(p.programId)].compactMap { $0 }.joined(separator: " · ")
-                                if !sub.isEmpty { Text(sub).foregroundStyle(Brand.muted) }
-                                if let g = p.gym { Text(tr("Trains at {0}", g)).font(Typo.small).foregroundStyle(Brand.muted) }
-                                if let n = p.founder { FounderBadge(number: n) }
-                            }
-                        } }
+                        LifterCard(p: p, program: programName(p.programId))
                         HStack {
                             if let s = p.streak, s > 0 { stat(tr("{0} wk", s), tr("Streak")) }
                             stat("\(p.followers)", tr("Followers"))
@@ -837,10 +853,6 @@ struct UserPageView: View {
                     }
                     .padding(.vertical, 4)
                     if !p.mine, let prog = programName(p.programId) { Rows([Line("dumbbell.fill", prog, tr("The program they follow"), action: openPrograms).any()]) }
-                    if !p.mine, !p.topLifts.isEmpty {
-                        Caption(tr("Top lifts"))
-                        Rows(p.topLifts.map { l in Line("dumbbell.fill", tr(l.name), nil) { Text("\(Units.w(l.kg)) × \(l.reps)").font(Typo.bodyBold).foregroundStyle(Brand.ink) }.any() })
-                    }
                     if let pinnedPost = p.pinned {
                         StoryPostRow(post: pinnedPost, onUser: {}, onChanged: { reload += 1 }, onCopy: { copying = pinnedPost },
                                      onOpen: { opened = pinnedPost }, onPin: pinAction(p, pinnedPost), pinned: true, avg30: average30(p))
@@ -878,7 +890,7 @@ struct UserPageView: View {
                 }
             }
             .sheet(item: $copying) { p in CopyWorkoutSheet(post: p, goToWorkout: { dismiss(); goToWorkout() }) }
-            .sheet(item: $opened) { p in PostDetailView(post: p, onCopy: { opened = nil; copying = p }, onChanged: { reload += 1 }) }
+            .sheet(item: $opened) { p in PostDetailView(post: p, onCopy: { opened = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { copying = p } }, onChanged: { reload += 1 }) }
     }
 
     /// Your own posts: the average of the last 30 days, drawn behind each workout's chart.
@@ -961,7 +973,7 @@ struct PostComposer: View {
                 undoLeft -= 1
             }
         }
-        .sheet(isPresented: $viewProfile) { if let u = model.socialProfile?.username { UserPageView(username: u) } }
+        .fullScreenCover(isPresented: $viewProfile) { if let u = model.socialProfile?.username { ProfileCover(username: u) } }
     }
 
     @ViewBuilder private var posted: some View {
@@ -1377,7 +1389,7 @@ private struct LifterCard: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(tr("TOP LIFTS")).font(Typo.small.weight(.heavy)).foregroundStyle(Color(hex: 0xF0637A))
             if p.topLifts.isEmpty {
-                Text(tr("Turn on \"Show my top 3 on my public profile\" in Records to see your lifts here.")).font(Typo.body).foregroundStyle(rose)
+                Text(p.mine ? tr("Turn on \"Show my top 3 on my public profile\" in Records to see your lifts here.") : tr("{0} doesn't show their top lifts.", p.displayName)).font(Typo.body).foregroundStyle(rose)
             }
             ForEach(p.topLifts.prefix(3), id: \.self) { l in
                 HStack {

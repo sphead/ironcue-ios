@@ -104,7 +104,7 @@ struct GalleryRoot: View {
         case "saved": return AnyView(SavedPostsView())
         case "shared": return AnyView(SharedRoutineSheet(code: "9F6UNQ8H"))
         case "report": return AnyView(ReportSheet(onReport: { _ in }))
-        case "person": return AnyView(UserPageView(username: "maya_r"))
+        case "person": return AnyView(ProfileCover(username: "maya_r"))
         case "bell": return AnyView(ActivityInboxView())
         case "post": return post.map { AnyView(PostDetailView(post: $0)) } ?? AnyView(Text("no post"))
         case "comments": return post.map { AnyView(CommentsSheet(post: $0)) } ?? AnyView(Text("no post"))

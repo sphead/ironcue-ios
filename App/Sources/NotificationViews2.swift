@@ -95,7 +95,7 @@ struct ActivityInboxView: View {
                         .disabled(model.activityUnseen == 0)
                 }
             }
-            .navigationDestination(item: $user) { UserPageView(username: $0) }
+            .fullScreenCover(item: Binding(get: { user.map(InboxUser.init) }, set: { user = $0?.id })) { ProfileCover(username: $0.id) }
             .sheet(item: $target) { OpenedTargetSheet(target: $0) }
             .task {
                 seenAtOpen = model.activitySeen
@@ -320,9 +320,9 @@ struct OpenedTargetSheet: View {
     var body: some View {
         Group {
             if let u = target.username, target.postId == nil {
-                UserPageView(username: u)
+                ProfileCover(username: u)
             } else if let p = post {
-                PostDetailView(post: p, onUser: { model.openTarget = AppModel.OpenTarget(postId: nil, username: p.username) }, startComments: target.comments)
+                PostDetailView(post: p, onUser: { model.openTarget = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { model.openTarget = AppModel.OpenTarget(postId: nil, username: p.username) } }, startComments: target.comments)
             } else if missing {
                 ContentUnavailableView(tr("This post is no longer available."), systemImage: "bubble.left")
             } else {
@@ -349,6 +349,10 @@ struct OpenTargetHost: ViewModifier {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { model.openTarget = t }
             }
             .onReceive(NotificationCenter.default.publisher(for: Push.socialArrived)) { _ in Task { await model.pollActivity() } }
-            .sheet(item: Binding(get: { model.openTarget }, set: { model.openTarget = $0 })) { t in OpenedTargetSheet(target: t) }
+            .sheet(item: Binding(get: { model.openTarget.flatMap { $0.postId != nil ? $0 : nil } }, set: { if $0 == nil, model.openTarget?.postId != nil { model.openTarget = nil } })) { t in OpenedTargetSheet(target: t) }
+            // Someone's profile is a page of its own.
+            .fullScreenCover(item: Binding(get: { model.openTarget.flatMap { $0.postId == nil ? $0 : nil } }, set: { if $0 == nil, model.openTarget?.postId == nil { model.openTarget = nil } })) { t in OpenedTargetSheet(target: t) }
     }
 }
+
+private struct InboxUser: Identifiable { let id: String }
