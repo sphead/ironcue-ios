@@ -7,7 +7,7 @@ import RepWiseCore
 
 /// Decoded exercise pictures (thumbnails are drawn small once and kept).
 @MainActor
-private enum PoseCache {
+enum PoseCache {
     static let cache = NSCache<NSString, UIImage>()
 
     static func image(_ name: String, _ pose: String, small: Bool) -> UIImage? {
@@ -479,26 +479,12 @@ struct ExercisePage: View {
     private var howTo: some View {
         VStack(alignment: .leading, spacing: 12) {
             ExerciseMusclesCard(exercise: exercise)
-            caps(tr("How to"))
-            ExercisePoses(name: exercise.name)
-            if let h = ExerciseHowTo.forName(exercise.name) {
-                ForEach(Array(([h.setup] + h.cues).enumerated()), id: \.offset) { i, step in
-                    HStack(alignment: .top, spacing: 10) {
-                        Text("\(i + 1)").font(Typo.number(24)).foregroundStyle(Brand.link).frame(width: 22)
-                        Text(step).font(Typo.body).foregroundStyle(Brand.ink).padding(.top, 2)
-                    }
-                }
-                Text(tr("Avoid: {0}", h.mistake)).font(Typo.body).foregroundStyle(Brand.muted)
-            } else {
-                Text(tr("This is your own exercise, so there are no instructions. Move with control and stop if anything hurts.")).font(Typo.body)
-            }
+            HowToCards(name: exercise.name)
             if perHand {
                 Text(tr("Log it: the weight of one dumbbell. Two 35s = 35.")).font(Typo.body).foregroundStyle(Brand.blueInk)
                     .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                     .background(Brand.blueSoft, in: RoundedRectangle(cornerRadius: 16))
             }
-            Text(tr("General guidance only, not a substitute for in-person coaching. Stop if you feel pain."))
-                .font(Typo.small).foregroundStyle(Brand.muted)
         }
     }
 

@@ -280,12 +280,8 @@ struct ProgramsTab: View {
         NavigationStack {
             VStack(spacing: 0) {
                 if !single {
-                    Picker("", selection: $mine) {
-                        Text(tr("Ironcue programs")).tag(false)
-                        Text(tr("My routines")).tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .padding(.horizontal, 16).padding(.vertical, 8)
+                    Segments(options: [(false, tr("Ironcue programs")), (true, tr("My routines"))], selected: mine) { mine = $0 }
+                        .padding(.horizontal, 18).padding(.vertical, 8)
                 }
                 if mine {
                     ScrollView {
@@ -300,12 +296,13 @@ struct ProgramsTab: View {
                         }
                         .padding(16)
                     }
-                    .background(Brand.page)
+                    
                 } else {
                     ProgramsView(onStarted: onStarted)
                 }
             }
-            .background(Brand.page)
+            .background(TabPageBackground())
+            .toolbarBackground(.hidden, for: .navigationBar)
             .navigationTitle(single && mine ? tr("My routines") : tr("Programs"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -314,58 +311,6 @@ struct ProgramsTab: View {
             }
             .navigationDestination(isPresented: $showPro) { ProView() }
         }
-    }
-}
-
-/// Your own routines (free; the coach fills in and adjusts the weights).
-struct RoutinesSection: View {
-    @Environment(AppModel.self) private var model
-    let onStarted: () -> Void
-    let openPro: () -> Void
-    @State private var editingRoutine: Routine?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if model.routines.isEmpty {
-                Text(tr("Build your own routine. The coach fills in the weights from your history and adjusts them as you get stronger."))
-                    .font(Typo.small).foregroundStyle(Brand.muted)
-            }
-            ForEach(model.routines) { r in
-                HStack(spacing: 10) {
-                    Button { editingRoutine = r } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(r.name).font(Typo.label).foregroundStyle(Brand.ink)
-                            Text(tr("{0} exercises · tap to edit", r.items.count)).font(Typo.small).foregroundStyle(Brand.muted)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    ShareRoutineButton(routine: r)
-                    Button(tr("Start")) { model.startRoutine(r); onStarted() }
-                        .font(Typo.label)
-                        .buttonStyle(.borderedProminent)
-                        .disabled(model.active != nil)
-                }
-                .padding(14)
-                .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
-            }
-            if Routine.canCreate(count: model.routines.count, pro: model.pro) {
-                Button { editingRoutine = Routine() } label: {
-                    Label(model.pro ? tr("New routine") : tr("New routine ({0} of {1} used)", model.routines.count, Routine.freeLimit), systemImage: "plus").font(Typo.label)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.blueBorder, style: StrokeStyle(lineWidth: 1, dash: [5])))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(Brand.link)
-            } else {
-                LockedCard(title: tr("Unlimited routines"),
-                           blurb: tr("Free accounts can keep {0} routines. Go Pro to build as many as you like.", Routine.freeLimit), onUnlock: openPro)
-            }
-        }
-        .sheet(item: $editingRoutine) { RoutineEditor(initial: $0) }
     }
 }
 
@@ -435,36 +380,25 @@ struct ProgramsView: View {
                         }
                     }
                 }
-                Button { quiz = true } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(tr("Find my program")).font(Typo.bodyBold)
-                        Text(tr("Four quick questions and I'll suggest the best fit.")).font(Typo.small)
-                    }
-                    .foregroundStyle(Brand.blueInk)
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Brand.blueSoft, in: RoundedRectangle(cornerRadius: 16))
-                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.blueBorder))
-                }
-                .buttonStyle(.plain)
+                Rows(hot: true, [Line("sparkles", tr("Find my program"), tr("Four quick questions and I'll suggest the best fit.")) { quiz = true }.any()])
                 Text(tr("Every program is our own. It sets the days, exercises, sets and reps; the coach suggests your weights and adapts them each session."))
                     .font(Typo.small).foregroundStyle(Brand.muted)
                 SafetyNote().padding(.top, 6)
             }
             .padding(16)
         }
-        .background(Brand.page)
+        .background(TabPageBackground())
         .navigationTitle(tr("Programs"))
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(isPresented: $showPro) { ProView() }
         .sheet(item: $open) { pick in
-            ProgramDetailSheet(pick: pick,
+            ProgramPage(pick: pick,
                                alternatives: (openGoal?.programIds ?? []).compactMap { ProgramCatalog.byId($0) }.count > 1
                                    ? (openGoal?.programIds ?? []).compactMap { ProgramCatalog.byId($0) } : [],
                                onStarted: { open = nil; if let onStarted { onStarted() } else { dismiss() } }, onOpenPro: { open = nil; showPro = true })
         }
         .sheet(isPresented: $quiz) {
-            QuizSheet(experience: model.profile?.experience ?? .intermediate,
+            QuizPage(experience: model.profile?.experience ?? .intermediate,
                       days: model.profile?.daysPerWeek ?? 3,
                       equipment: model.profile?.equipment ?? .fullGym) { pick in
                 quiz = false
@@ -481,290 +415,7 @@ struct ProgramsView: View {
     }
 }
 
-struct ProgramDetailSheet: View {
-    @Environment(AppModel.self) private var model
-    @Environment(PartnerModel.self) private var pm
-    let pick: ProgramPick
-    /// Other programs for the same goal (switch between them here).
-    var alternatives: [TrainingProgram] = []
-    let onStarted: () -> Void
-    let onOpenPro: () -> Void
-    @State private var days = 0
-    @State private var confirmSwitch = false
-    @State private var other: TrainingProgram?
-
-    var body: some View {
-        let p = other ?? pick.program
-        let current = model.programView
-        let isCurrent = current?.program.id == p.id
-        let base = other == nil ? pick.daysPerWeek : p.dayOptions[0]
-        let chosen = days == 0 ? (isCurrent ? current!.active.daysPerWeek : base) : days
-        let levels = BodyMap.levels(p.id)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 4) {
-                    VStack(spacing: 4) {
-                        BodyPicture(programId: p.id, back: false).frame(maxWidth: .infinity).frame(height: 210)
-                        Text(tr("FRONT")).font(Typo.caps).foregroundStyle(Brand.muted)
-                    }
-                    VStack(spacing: 4) {
-                        BodyPicture(programId: p.id, back: true).frame(maxWidth: .infinity).frame(height: 210)
-                        Text(tr("BACK")).font(Typo.caps).foregroundStyle(Brand.muted)
-                    }
-                }
-                .padding(.horizontal, 6)
-                .padding(.vertical, 12)
-                .frame(maxWidth: .infinity)
-                .background(Brand.card, in: RoundedRectangle(cornerRadius: 22))
-                if !alternatives.isEmpty {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(alternatives) { a in
-                                PillChip(label: a.name, selected: a.id == p.id) { other = a.id == pick.program.id ? nil : a; days = 0 }
-                            }
-                        }
-                    }
-                }
-                Text(tr("YOUR PLAN")).font(Typo.caps).foregroundStyle(Brand.link)
-                Text(p.name).font(Typo.title).foregroundStyle(Brand.ink)
-                Text(p.line).font(Typo.body).foregroundStyle(Brand.muted)
-                HStack(spacing: 12) {
-                    RadarChart(series: [RadarSeries(values: Radar.program(p.id), color: Brand.blue)], size: 150,
-                               description: tr("Which muscles {0} works", p.name))
-                    Text(tr("Where this program puts the work. Bigger = more sets.")).font(Typo.small).foregroundStyle(Brand.muted)
-                }
-                if let main = BodyMap.mainText(levels) {
-                    Text(tr("Works {0}", main.lowercased())).font(Typo.bodyBold).foregroundStyle(Brand.link)
-                }
-                if let w = p.weeks, !isCurrent {
-                    let finish = Calendar.current.date(byAdding: .weekOfYear, value: w, to: Date()) ?? Date()
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text(tr("Start today")).font(Typo.label)
-                            Spacer()
-                            Text(tr("Finish line: {0}", finish.formatted(Date.FormatStyle().day().month(.wide).locale(Locale(identifier: I18n.lang))))).font(Typo.label)
-                        }
-                        ProgressView(value: 0.03).tint(Brand.blue)
-                        Text(tr("Miss a day and the plan moves with you.")).font(Typo.small).foregroundStyle(Brand.muted)
-                    }
-                    .padding(14)
-                    .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
-                }
-                Text(p.blurb).font(Typo.body).foregroundStyle(Brand.muted)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach([p.goal, p.schedule, p.level.label, p.needs == .fullGym ? tr("Full gym") : tr("Gym or dumbbells"),
-                                 p.free ? tr("Free") : tr("Pro")], id: \.self) { tag in
-                            Text(tag).font(Typo.small).foregroundStyle(Brand.blueInk)
-                                .padding(.horizontal, 9).padding(.vertical, 4)
-                                .background(Brand.blueSoft, in: RoundedRectangle(cornerRadius: 8))
-                        }
-                    }
-                }
-                if p.dayOptions.count > 1 {
-                    Text(tr("DAYS PER WEEK")).font(Typo.caps).foregroundStyle(Brand.muted)
-                    Picker(tr("Days per week"), selection: Binding(get: { chosen }, set: { days = $0 })) {
-                        ForEach(p.dayOptions, id: \.self) { Text(tr("{0} days", $0)).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                }
-                Text(tr("WHAT YOU'LL DO")).font(Typo.caps).foregroundStyle(Brand.muted)
-                // Free users see the first day in full and the rest by name (Pro is what runs the plan for you).
-                let canFollow = model.canFollow(p)
-                let full = canFollow ? Int.max : ProgramCatalog.previewFullDays(p, pro: model.pro)
-                ForEach(Array(uniqueDays(p, chosen).enumerated()), id: \.element) { n, idx in
-                    let day = p.days[idx]
-                    Card {
-                        HStack {
-                            Text(day.title).font(Typo.bodyBold).foregroundStyle(Brand.ink)
-                            Spacer()
-                            if n >= full {
-                                Text(tr("{0} exercises", day.slots.count)).font(Typo.small).foregroundStyle(Brand.muted)
-                                Image(systemName: "lock.fill").font(.caption).foregroundStyle(Brand.muted).accessibilityLabel(tr("Pro"))
-                            }
-                        }
-                        if n < full { ForEach(Array(day.slots.enumerated()), id: \.offset) { _, s in
-                            HStack {
-                                Text(tr(s.names[0])).font(Typo.small).foregroundStyle(Brand.ink)
-                                Spacer()
-                                Text(s.repMin == s.repMax ? "\(s.sets) × \(s.repMin)" : "\(s.sets) × \(s.repMin)–\(s.repMax)")
-                                    .font(Typo.small).foregroundStyle(Brand.muted)
-                            }
-                        } }
-                    }
-                }
-                if p.phases.count > 1 || !p.deloadWeeks.isEmpty {
-                    let parts = p.phases.map { tr("from week {0}: {1}", $0.fromWeek, $0.name) }
-                        + (p.deloadWeeks.isEmpty ? [] : [tr("lighter weeks: {0}", p.deloadWeeks.sorted().map(String.init).joined(separator: ", "))])
-                    let text = parts.joined(separator: " · ")
-                    Text(text.prefix(1).uppercased() + text.dropFirst()).font(Typo.small).foregroundStyle(Brand.muted)
-                }
-                Text(tr("Your weights carry over from your history. If you can't do an exercise, the coach swaps in the same movement."))
-                    .font(Typo.small).foregroundStyle(Brand.muted)
-                if !p.free && !model.pro { WhatProAdds() }
-                SafetyNote()
-
-                if !canFollow {
-                    PrimaryButton(title: tr("Unlock with Pro"), action: onOpenPro)
-                    Text(tr("New Pro subscribers can try it free for 1 week. Cancel anytime in the App Store before the week ends and you won't be charged."))
-                        .font(Typo.small).foregroundStyle(Brand.muted)
-                } else if isCurrent {
-                    if chosen != current!.active.daysPerWeek {
-                        PrimaryButton(title: tr("Restart with {0} days", chosen)) { start(p, chosen) }
-                    } else {
-                        SecondaryButton(title: tr("You're on this program")) { onStarted() }
-                    }
-                } else if current != nil {
-                    PrimaryButton(title: tr("Switch to this program")) { confirmSwitch = true }
-                } else {
-                    PrimaryButton(title: tr("Start my plan")) { start(p, chosen) }
-                }
-                if let crew = pm.crew, crew.members.count >= 2, canFollow || crew.ownerPro, !(isCurrent && current?.active.together == true) {
-                    SecondaryButton(title: tr("Follow together with {0}", crew.othersLabel(pm.myId))) {
-                        model.startCrewProgram(p, daysPerWeek: chosen)
-                        onStarted()
-                    }
-                    Text(tr("Same exercises for everyone, each at your own level with your own weights. Stronger lifters get a short bonus block."))
-                        .font(Typo.small).foregroundStyle(Brand.muted)
-                }
-            }
-            .padding(20)
-        }
-        .background(Brand.page)
-        .presentationDragIndicator(.visible)
-        .alert(tr("Switch to {0}?", p.name), isPresented: $confirmSwitch) {
-            Button(tr("Switch")) { start(p, chosen) }
-            Button(tr("Cancel"), role: .cancel) {}
-        } message: {
-            Text(tr("You'll start {0} from week 1. Your workouts, records and weights all carry over.", p.name))
-        }
-    }
-
-    private func uniqueDays(_ p: TrainingProgram, _ d: Int) -> [Int] {
-        var seen = Set<Int>()
-        return p.rotation(d).filter { seen.insert($0).inserted }
-    }
-
-    private func start(_ p: TrainingProgram, _ d: Int, trial: Bool = false) {
-        if model.startProgram(p, daysPerWeek: d, trial: trial) { onStarted() } else { onOpenPro() }
-    }
-}
-
-/// Why Pro: what the coach does that a copied list can't.
-struct WhatProAdds: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(tr("WHAT PRO ADDS")).font(Typo.caps).foregroundStyle(Brand.muted)
-            ForEach([tr("The coach suggests every weight from your history"),
-                     tr("It changes week by week, with lighter weeks to recover"),
-                     tr("It keeps your place, even after a missed week")], id: \.self) { line in
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "checkmark").foregroundStyle(Brand.up)
-                    Text(line).font(Typo.small).foregroundStyle(Brand.ink)
-                }
-            }
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
-    }
-}
-
-/// Programs and weights are suggestions: lift to your own capacity.
-struct SafetyNote: View {
-    var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "info.circle").foregroundStyle(Brand.blueInk)
-            Text(tr("Programs and weights are suggestions. Lift what feels right for your body today, and stop if anything hurts.")).font(Typo.small).foregroundStyle(Brand.blueInk)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Brand.blueSoft, in: RoundedRectangle(cornerRadius: 12))
-    }
-}
-
 // MARK: - Quick-start quiz
-
-struct QuizSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @State var experience: Experience
-    @State var days: Int
-    @State private var equipment: Equipment
-    @State private var goal: QuizGoal?
-    @State private var step = 0
-    let onPick: (ProgramPick) -> Void
-
-    init(experience: Experience, days: Int, equipment: Equipment, onPick: @escaping (ProgramPick) -> Void) {
-        _experience = State(initialValue: experience)
-        _days = State(initialValue: min(6, max(2, days)))
-        _equipment = State(initialValue: equipment == .fullGym ? .fullGym : .dumbbells)
-        self.onPick = onPick
-    }
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    if step < 4 {
-                        Text(tr("Question {0} of 4", step + 1)).font(Typo.caps).foregroundStyle(Brand.muted)
-                    }
-                    Text(title).font(Typo.title).foregroundStyle(Brand.ink).padding(.bottom, 4)
-                    switch step {
-                    case 0:
-                        ForEach(QuizGoal.allCases, id: \.self) { g in choice(g.label, goal == g) { goal = g; step = 1 } }
-                    case 1:
-                        ForEach(2...6, id: \.self) { d in choice(tr("{0} days", d), days == d) { days = d; step = 2 } }
-                    case 2:
-                        choice(tr("A full gym"), equipment == .fullGym) { equipment = .fullGym; step = 3 }
-                        choice(tr("At home, with dumbbells"), equipment == .dumbbells) { equipment = .dumbbells; step = 3 }
-                    case 3:
-                        ForEach(Experience.allCases, id: \.self) { x in choice("\(x.label) · \(x.blurb)", experience == x) { experience = x; step = 4 } }
-                    default:
-                        let r = ProgramCatalog.recommend(QuizAnswers(goal: goal ?? .general, daysPerWeek: days, equipment: equipment, experience: experience))
-                        ProgramThumb(program: r.best.program, pro: true) { onPick(r.best) }
-                        PrimaryButton(title: tr("See {0}", r.best.program.name)) { onPick(r.best) }
-                        Text(tr("Also a good fit:")).font(Typo.label).foregroundStyle(Brand.muted).padding(.top, 6)
-                        HStack(alignment: .top, spacing: 10) {
-                            ForEach(r.alternatives) { a in ProgramThumb(program: a.program, pro: true) { onPick(a) } }
-                        }
-                    }
-                }
-                .padding(20)
-            }
-            .background(Brand.page)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(step == 0 ? tr("Cancel") : tr("Back")) { if step == 0 { dismiss() } else { step -= 1 } }
-                }
-            }
-        }
-    }
-
-    private var title: String {
-        switch step {
-        case 0: return tr("What's your main goal?")
-        case 1: return tr("How many days a week can you train?")
-        case 2: return tr("Where do you train?")
-        case 3: return tr("How long have you been lifting?")
-        default: return tr("Your best fit")
-        }
-    }
-
-    private func choice(_ label: String, _ selected: Bool, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(label).font(Typo.body).foregroundStyle(Brand.ink)
-                .padding(.horizontal, 14).padding(.vertical, 12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(selected ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 12))
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(selected ? Brand.blue : Brand.line))
-        }
-        .buttonStyle(.plain)
-    }
-}
-
 
 /// One goal as a tile: a man and a woman with the worked muscles coloured, the goal, and the program behind it.
 /// Each goal's colour: the dot by its heading and the tint behind its programs' pictures.

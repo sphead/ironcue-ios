@@ -225,13 +225,8 @@ private struct FocusWorkout: View {
         } message: {
             Text(tr("Nothing is logged yet. Keep these exercises as a routine and start it when you're ready."))
         }
-        .alert(tr("Finish workout?"), isPresented: $confirmFinish) {
-            Button(tr("Keep going"), role: .cancel) {}
-            Button(tr("Finish")) { workoutsSeen += 1; model.finishWorkout(); onFinished() }
-        } message: {
-            let done = sets.filter(\.completed).count
-            Text(done == 0 ? tr("No sets are logged yet, so nothing will be saved.")
-                 : tr("{0} sets will be saved. Sets you didn't log are skipped. Your coach will plan the next session from this.", done))
+        .sheet(isPresented: $confirmFinish) {
+            FinishSheet(done: sets.filter(\.completed).count, total: sets.count, finish: { workoutsSeen += 1; model.finishWorkout(); onFinished() }, discard: { confirmDiscard = true })
         }
         .alert(tr("Discard this workout?"), isPresented: $confirmDiscard) {
             Button(tr("Cancel"), role: .cancel) {}
@@ -661,6 +656,18 @@ func needsSpotter(_ ex: ExerciseInfo) -> Bool {
 }
 
 private struct FocusCard: View {
+    @State private var showOptions = false
+    private var options: [SheetOption] {
+        var o: [SheetOption] = []
+        if let ex = exercise, ExerciseHowTo.forName(ex.name) != nil { o.append(SheetOption("book", tr("How to do it"), go: onHowTo)) }
+        o.append(SheetOption("arrow.left.arrow.right", tr("Swap exercise"), tr("Best matches for the same muscles"), go: onSwap))
+        if let onTooHeavy, !timed, weight > 0, !set.completed { o.append(SheetOption("heart", tr("Too heavy today"), tr("Lighter for the rest of today"), go: onTooHeavy)) }
+        if let onSuperset { o.append(SheetOption("line.3.horizontal", tr("Superset with next"), tr("Back to back, rest after both"), go: onSuperset)) }
+        if let onLeaveSuperset { o.append(SheetOption("line.3.horizontal", tr("Leave superset"), go: onLeaveSuperset)) }
+        if let onAddDrop, weight > 0 { o.append(SheetOption("minus", tr("Add drop set"), tr("Lighter, no rest before it"), go: onAddDrop)) }
+        if exercise?.equipType == .barbell, weight > 0 { o.append(SheetOption("circle.circle", tr("Plate calculator"), go: { onPlates(weight) })) }
+        return o
+    }
     let set: WorkoutSet
     let finding: Bool
     let exercise: ExerciseInfo?
@@ -783,26 +790,11 @@ private struct FocusCard: View {
                 }
                 Spacer()
                 // Everything you can do with this exercise, behind one ⋯ button.
-                Menu {
-                    if let ex = exercise, ExerciseHowTo.forName(ex.name) != nil {
-                        Button(action: onHowTo) { Label(tr("How to do it"), systemImage: "info.circle") }
-                    }
-                    Button(action: onSwap) { Label(tr("Swap exercise"), systemImage: "arrow.left.arrow.right") }
-                    if let onSuperset { Button(action: onSuperset) { Label(tr("Superset with next"), systemImage: "link") } }
-                    if let onLeaveSuperset { Button(action: onLeaveSuperset) { Label(tr("Leave superset"), systemImage: "link.badge.plus") } }
-                    if let onAddDrop, weight > 0 { Button(action: onAddDrop) { Label(tr("Add drop set"), systemImage: "arrow.down.right") } }
-                    if exercise?.equipType == .barbell && weight > 0 {
-                        Button { onPlates(weight) } label: { Label(tr("Plate calculator"), systemImage: "circle.grid.2x1") }
-                    }
-                    if let onTooHeavy, !timed, weight > 0, !set.completed {
-                        Button(action: onTooHeavy) { Label(tr("Too heavy today"), systemImage: "arrow.down") }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis").foregroundStyle(Focus.text)
-                        .frame(width: 48, height: 48)
-                        .background(Focus.control, in: RoundedRectangle(cornerRadius: 12))
+                Button { showOptions = true } label: {
+                    Image(systemName: "ellipsis").foregroundStyle(Focus.text).frame(width: 48, height: 48).background(Focus.control, in: RoundedRectangle(cornerRadius: 12))
                 }
-                .accessibilityLabel(tr("Exercise options"))
+                .buttonStyle(.plain).accessibilityLabel(tr("Exercise options"))
+                .sheet(isPresented: $showOptions) { OptionsSheet(title: exercise?.name ?? tr("Exercise options"), options: options) }
             }
 
             SetLine(done: blockDone, current: setNumber - 1)
