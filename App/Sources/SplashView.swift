@@ -98,9 +98,12 @@ struct SplashView: View {
         let img: UIImage? = reduceMotion ? still : (start == nil ? nil : frames.image(at: t))
         // The app shows through a hexagon that grows out of the logo.
         let hole: CGFloat = hypot(size.width, size.height) * CGFloat(pow(open, 2.2))
+        // Full size while the bar is seen from the side (it runs off both edges); half size once it faces you.
+        let s: Double = seg(t, 1, 1.6)
+        let shrink: Double = 0.5 * s * s * (3 - 2 * s)
         return ZStack {
             Self.black
-            barbell(img, side: short * CGFloat(1 + 3 * open), opacity: 1 - seg(open, 0.1, 0.55)).position(centre)
+            barbell(img, side: short * CGFloat(1 - shrink + 3 * open), opacity: 1 - seg(open, 0.1, 0.55)).position(centre)
             word(t, centre: centre, short: short)
         }
         .frame(width: size.width, height: size.height)
@@ -118,14 +121,14 @@ struct SplashView: View {
     private func word(_ t: Double, centre: CGPoint, short: CGFloat) -> some View {
         let rise: Double = 1 - pow(1 - seg(t, Self.wordIn, Self.wordIn + 0.35), 3)
         let gone: Double = seg(t, Self.wordOut, Self.wordOut + 0.15)
-        let y: CGFloat = centre.y + short * 0.42 + 28 + CGFloat(14 * (1 - rise))
-        let font = UIFont(name: "PlusJakartaSans-ExtraBold", size: 44) ?? UIFont.systemFont(ofSize: 44, weight: .heavy)
+        let y: CGFloat = centre.y + short * 0.24 + 20 + CGFloat(14 * (1 - rise))
+        let font = UIFont(name: "PlusJakartaSans-ExtraBold", size: 32) ?? UIFont.systemFont(ofSize: 32, weight: .heavy)
         return HStack(spacing: 0) {
             Text(verbatim: "Iron").foregroundStyle(Color.white)
             Text(verbatim: "cue").foregroundStyle(Self.rose)
         }
         .font(Font(font))
-        .tracking(-1.2)
+        .tracking(-0.9)
         .opacity(rise * (1 - gone))
         .position(x: centre.x, y: y)
     }
