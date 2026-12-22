@@ -218,6 +218,10 @@ final class AppModel {
         return n
     }
 
+    /// Show "Back up your workouts?": signed in, not asked yet, terms accepted, no workout open.
+    var askBackup: Bool {
+        account != nil && backup.needsChoice && active == nil && (stage == .healthCheck || stage == .details || stage == .main)
+    }
     /// Signed in, backup on, and the first look for a backup hasn't finished: hold the setup questions briefly.
     var lookingForBackup: Bool { account != nil && SessionKeychain.token != nil && backup.enabled && !backup.checked }
 
@@ -438,7 +442,7 @@ final class AppModel {
         await partner?.reset()
         UserDefaults.standard.removeObject(forKey: "serverProUntil")
         UserDefaults.standard.removeObject(forKey: "termsSyncedVersion")
-        await MainActor.run { backup.reset(); serverPro = false; deleteAllData() }
+        await MainActor.run { backup.reset(forget: true); serverPro = false; deleteAllData() }
         return nil
     }
 
@@ -502,6 +506,7 @@ final class AppModel {
             refresh()
             await Push.unregister(sessionToken: SessionKeychain.token)
             self.friends?.reset()
+            Photos.shared.clear()
             if let t = SessionKeychain.token { _ = await IroncueAPI.signOut(t) }
             await partner.reset()
         }
@@ -1642,11 +1647,14 @@ final class AppModel {
     // MARK: ask the coach (offline)
 
     func ask(_ question: String) {
-        let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return }
+        // Only the questions on screen can be asked: no free text anywhere in the coach.
+        let q = question
+        guard chatSuggestions.contains(q) else { return }
         let a = store.ask(q)
         chat = Array((chat + [ChatLine(fromUser: true, text: q), ChatLine(fromUser: false, text: a.text)]).suffix(40))
-        chatSuggestions = a.suggestions.isEmpty ? Array(CoachQA.starters.filter { $0 != q }.prefix(3)) : a.suggestions
+        var next: [String] = []
+        for s in a.suggestions + CoachQA.starters where s != q && !next.contains(s) { next.append(s) }
+        chatSuggestions = Array(next.prefix(6))
     }
 
     func clearChat() { chat = []; chatSuggestions = CoachQA.starters }

@@ -131,7 +131,7 @@ struct TogetherView: View {
     private func startSection() -> some View {
         let pm = partnerModel
         Section {
-            Image(systemName: "person.3.fill").font(.title2).foregroundStyle(Brand.blue)
+            Image(systemName: "person.3.fill").font(.title2).foregroundStyle(Brand.link)
                 .frame(width: 56, height: 56).background(Brand.blueSoft, in: Circle())
             Text(tr("Train together")).font(Typo.title)
             Text(tr("Invite up to 2 friends for free, or up to 5 if you have Pro. Members never pay. Everyone keeps their own weights.")).font(Typo.body).foregroundStyle(Brand.muted)
@@ -173,7 +173,7 @@ struct InviteSection: View {
             }
             HStack {
                 Text(tr("Code")).font(Typo.small).foregroundStyle(Brand.muted)
-                Text(String(invite.code.prefix(4)) + "-" + String(invite.code.suffix(4))).font(Typo.title).foregroundStyle(Brand.blue)
+                Text(String(invite.code.prefix(4)) + "-" + String(invite.code.suffix(4))).font(Typo.title).foregroundStyle(Brand.link)
                     .accessibilityLabel(invite.code.map(String.init).joined(separator: " "))
                 Spacer()
                 Button(tr("New link")) { pm.createInvite(fresh: true) }.disabled(pm.busy).buttonStyle(.borderless)
@@ -760,8 +760,8 @@ struct CrewWelcomeView: View {
                         }
                     }
                     .padding(14)
-                    .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
-                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+                    .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
                     Text(tr("Free for you. Always.")).font(Typo.bodyBold).foregroundStyle(Brand.up)
                 }
             }
@@ -852,8 +852,8 @@ struct CrewHomeRow: View {
                     Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Brand.muted)
                 }
                 .padding(14)
-                .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
-                .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
+                .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
             }
             .buttonStyle(.plain)
         }

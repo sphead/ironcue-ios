@@ -34,7 +34,7 @@ struct CommunityTop: View {
             } else {
                 if !now.isEmpty { TrainingNowStrip(onAdd: search, goToWorkout: goToWorkout) }
                 if crew != nil {
-                    CrewHomeRow(onOpen: { open(.crew) })
+                    CrewCard(open: { open(.crew) }, together: { together = true })
                 } else {
                     Button { open(.crew) } label: {
                         HStack {
@@ -44,8 +44,8 @@ struct CommunityTop: View {
                             Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Brand.muted)
                         }
                         .padding(14)
-                        .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
-                        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
+                        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+                        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
                     }
                     .buttonStyle(.plain)
                 }
@@ -73,8 +73,8 @@ struct CommunityTop: View {
                 if let badge { Text(badge).font(Typo.caps).foregroundStyle(.white).padding(.horizontal, 6).padding(.vertical, 2).background(Brand.blue, in: Capsule()) }
             }
             .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 44)
-            .background(Brand.card, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line))
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
         }
         .buttonStyle(.plain)
     }
@@ -82,8 +82,8 @@ struct CommunityTop: View {
     private func card<C: View>(@ViewBuilder _ content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 10) { content() }
             .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
     }
 
     private func label(_ text: String, dot: Color? = nil) -> some View {
@@ -103,6 +103,45 @@ struct CommunityTop: View {
                 }
                 Spacer()
                 if primary { Button(button, action: action).buttonStyle(.borderedProminent) } else { Button(button, action: action).buttonStyle(.bordered) }
+            }
+        }
+    }
+}
+
+/// Your crew, big: the shared bar, everyone's workouts this week, and Train together.
+private struct CrewCard: View {
+    @Environment(PartnerModel.self) private var pm
+    let open: () -> Void, together: () -> Void
+
+    var body: some View {
+        if let crew = pm.crew {
+            let p = CrewGoals.compute(pm.feed.map { PairSession(userId: $0.userId, startedAt: $0.startedAt) },
+                                      members: crew.members.map(\.id), weeklyGoal: crew.weeklyGoal, now: Int64(Date().timeIntervalSince1970 * 1000), since: crew.createdAt)
+            RedCard(hot: true) {
+                Button(action: open) {
+                    VStack(spacing: 12) {
+                        HStack {
+                            Text(tr("YOUR CREW")).font(Typo.small.weight(.heavy)).foregroundStyle(Brand.link)
+                            Spacer()
+                            Text(tr("{0} of {1} together this week", p.total, p.weeklyGoal)).font(Typo.small).foregroundStyle(Brand.muted)
+                        }
+                        BarbellPicture(name: "crew").frame(maxWidth: .infinity).frame(height: 150)
+                        HStack(alignment: .top) {
+                            ForEach(crew.members.sorted { (p.perMember[$0.id] ?? 0) > (p.perMember[$1.id] ?? 0) }.prefix(4), id: \.id) { m in
+                                let n = p.perMember[m.id] ?? 0
+                                VStack(spacing: 3) {
+                                    Avatar(name: m.name, size: 48)
+                                    Text(m.id == pm.myId ? tr("You") : m.name.split(separator: " ").first.map(String.init) ?? m.name).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1)
+                                    Text(n == 1 ? tr("1 workout") : tr("{0} workouts", n)).font(Typo.small).foregroundStyle(n > 0 ? Brand.up : Brand.muted).lineLimit(1)
+                                }
+                                .frame(maxWidth: .infinity)
+                            }
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                PrimaryButton(title: tr("Train together"), action: together)
             }
         }
     }

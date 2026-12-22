@@ -163,7 +163,7 @@ struct TodayHero: View {
             Button(action: onStart) {
                 Text(inProgress ? tr("Continue workout") : tr("Start workout"))
                     .font(Typo.headline)
-                    .foregroundStyle(Brand.blue)
+                    .foregroundStyle(Brand.link)
                     .frame(maxWidth: .infinity, minHeight: 52)
                     .background(.white, in: RoundedRectangle(cornerRadius: 14))
             }

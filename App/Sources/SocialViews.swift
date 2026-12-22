@@ -13,7 +13,7 @@ struct LevelCard: View {
             HStack {
                 Text(tr("Level {0}", level.level)).font(Typo.headline).foregroundStyle(Brand.ink)
                 Spacer()
-                Text(gained.map { tr("+{0} XP", $0) } ?? tr("{0} XP", level.total)).font(Typo.label).foregroundStyle(Brand.blue)
+                Text(gained.map { tr("+{0} XP", $0) } ?? tr("{0} XP", level.total)).font(Typo.label).foregroundStyle(Brand.link)
             }
             ProgressView(value: level.fraction).tint(Brand.blue)
             Text(tr("{0} XP to level {1}", level.needed - level.into, level.level + 1)).font(Typo.small).foregroundStyle(Brand.muted)
@@ -47,13 +47,23 @@ private let avatarColors: [Color] = [Color(hex: 0x0F766E), Color(hex: 0x9333EA),
 struct Avatar: View {
     let name: String
     var size: CGFloat = 40
+    /// Shows their photo when they have one you may see; otherwise the letter.
+    var username: String? = nil
     var body: some View {
+        Group {
+            if let img = Photos.shared.of(username) {
+                Image(uiImage: img).resizable().scaledToFill().frame(width: size, height: size).clipShape(Circle())
+            } else { initial }
+        }
+        .accessibilityHidden(true)
+        .task(id: username) { Photos.shared.want(username) }
+    }
+    private var initial: some View {
         let letter = name.trimmingCharacters(in: .whitespaces).first.map { String($0).uppercased() } ?? "?"
         var h = 0
         for u in name.lowercased().unicodeScalars { h = (h &* 31 &+ Int(u.value)) & 0x7fffffff }
         return Text(letter).font(.system(size: size * 0.4, weight: .bold)).foregroundStyle(.white)
             .frame(width: size, height: size).background(avatarColors[h % avatarColors.count], in: Circle())
-            .accessibilityHidden(true)
     }
 }
 
@@ -77,7 +87,7 @@ private func reasonText(_ p: SocialAPI.Person) -> String {
 struct OfficialBadge: View {
     var size: CGFloat = 14
     var body: some View {
-        Image(systemName: "checkmark.seal.fill").font(.system(size: size)).foregroundStyle(Brand.blue)
+        Image(systemName: "checkmark.seal.fill").font(.system(size: size)).foregroundStyle(Brand.link)
             .accessibilityLabel(tr("Official Ironcue account"))
     }
 }
@@ -229,7 +239,7 @@ private struct CommunityHome: View {
                     ForEach(latest) { p in
                         Button { openUser(p.username) } label: {
                             HStack(spacing: 10) {
-                                Avatar(name: p.displayName, size: 36)
+                                Avatar(name: p.displayName, size: 36, username: p.username)
                                 VStack(alignment: .leading, spacing: 2) {
                                     NameLine(name: p.displayName, official: p.official)
                                     Text(storyLine(p)).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(2).multilineTextAlignment(.leading)
@@ -260,12 +270,12 @@ private struct CommunityHome: View {
             HStack(spacing: 12) {
                 Button { openUser(p.username) } label: {
                     HStack(spacing: 12) {
-                        Avatar(name: p.displayName, size: 52)
+                        Avatar(name: p.displayName, size: 52, username: p.username)
                         VStack(alignment: .leading, spacing: 2) {
                             NameLine(name: p.displayName, official: p.official, font: Typo.headline)
                             Text("@\(p.username)").font(Typo.small).foregroundStyle(Brand.muted)
                             if let n = p.founder { FounderBadge(number: n) }
-                            Text(tr("My profile")).font(Typo.label).foregroundStyle(Brand.blue)
+                            Text(tr("My profile")).font(Typo.label).foregroundStyle(Brand.link)
                         }
                         Spacer(minLength: 0)
                     }
@@ -276,8 +286,8 @@ private struct CommunityHome: View {
                     .accessibilityLabel(tr("Edit profile"))
             }
             .padding(14)
-            .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
         } else {
             VStack(alignment: .leading, spacing: 8) {
                 Text(tr("Share your workouts with the community")).font(Typo.bodyBold).foregroundStyle(Brand.blueInk)
@@ -333,8 +343,8 @@ private struct CommunityHome: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, minHeight: 112, alignment: .leading)
-            .background(blue ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(blue ? Brand.blueBorder : Brand.line))
+            .background(blue ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(blue ? Brand.blueBorder : Brand.line))
         }
         .buttonStyle(.plain)
     }
@@ -344,15 +354,15 @@ private struct CommunityHome: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
                     OfficialBadge()
-                    Text(tr("TIP OF THE WEEK")).font(Typo.caps).foregroundStyle(Brand.blue)
+                    Text(tr("TIP OF THE WEEK")).font(Typo.caps).foregroundStyle(Brand.link)
                 }
                 Text(t.tip.flatMap { OfficialTips.text($0) } ?? tr("Update Ironcue to see this tip.")).font(Typo.bodyBold).foregroundStyle(Brand.ink).multilineTextAlignment(.leading)
                 Text(OfficialTips.disclaimer).font(Typo.small).foregroundStyle(Brand.muted).multilineTextAlignment(.leading)
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
         }
         .buttonStyle(.plain)
     }
@@ -424,7 +434,7 @@ private struct FeedSection: View {
                         HStack(spacing: 10) {
                             ForEach(suggested) { p in
                                 VStack(spacing: 4) {
-                                    Button { openUser(p.username) } label: { Avatar(name: p.displayName) }.buttonStyle(.plain)
+                                    Button { openUser(p.username) } label: { Avatar(name: p.displayName, username: p.username) }.buttonStyle(.plain)
                                     NameLine(name: p.displayName, official: p.official, font: Typo.label)
                                     Text(reasonText(p)).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(2)
                                         .multilineTextAlignment(.center).frame(height: 34)
@@ -533,7 +543,7 @@ struct StoryPostRow: View {
             HStack {
                 Button(action: onUser) {
                     HStack(spacing: 10) {
-                        Avatar(name: post.displayName, size: 36)
+                        Avatar(name: post.displayName, size: 36, username: post.username)
                         VStack(alignment: .leading, spacing: 1) {
                             NameLine(name: post.displayName, official: post.official)
                             Text(headerLine).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
@@ -558,11 +568,11 @@ struct StoryPostRow: View {
                 }
                 .accessibilityLabel(tr("More")) }
             }
-            if pinned { Text(tr("PINNED")).font(Typo.small.weight(.bold)).foregroundStyle(Brand.blue) }
+            if pinned { Text(tr("PINNED")).font(Typo.small.weight(.bold)).foregroundStyle(Brand.link) }
             if post.kind == "text" {
                 Text(post.text ?? "").font(Typo.body)
             } else if post.kind == "tip" {
-                Text(tr("TIP OF THE WEEK")).font(Typo.small.weight(.bold)).foregroundStyle(Brand.blue)
+                Text(tr("TIP OF THE WEEK")).font(Typo.small.weight(.bold)).foregroundStyle(Brand.link)
                 Text(post.tip.flatMap { OfficialTips.text($0) } ?? tr("Update Ironcue to see this tip.")).font(Typo.bodyBold)
                 Text(OfficialTips.disclaimer).font(Typo.small).foregroundStyle(Brand.muted)
             }
@@ -603,7 +613,7 @@ struct StoryPostRow: View {
                 ReactionRow(post: post, doubleTaps: doubleTaps, onComments: { if let onOpen { onOpen() } else { showComments = true } })
             }
             if compact && !preview && post.kind == "workout" {
-                Button { onOpen?() } label: { Text(tr("See the whole workout")).font(Typo.label).foregroundStyle(Brand.blue) }
+                Button { onOpen?() } label: { Text(tr("See the whole workout")).font(Typo.label).foregroundStyle(Brand.link) }
                     .buttonStyle(.plain).frame(minHeight: 32)
             }
         }
@@ -879,10 +889,10 @@ struct CommentsSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 18) {
                     if !post.caption.isEmpty {
                         HStack(alignment: .top, spacing: 10) {
-                            Avatar(name: post.displayName, size: 36)
+                            Avatar(name: post.displayName, size: 36, username: post.username)
                             (Text(post.username).font(Typo.bodyBold) + Text("  ") + Text(post.caption).font(Typo.body)).foregroundStyle(Brand.ink)
                         }
                         Divider()
@@ -890,7 +900,7 @@ struct CommentsSheet: View {
                     if list.isEmpty { Text(tr("No comments yet.")).font(Typo.body).foregroundStyle(Brand.muted) }
                     ForEach(list) { c in
                         HStack(alignment: .top, spacing: 10) {
-                            Avatar(name: c.displayName, size: 36)
+                            Avatar(name: c.displayName, size: 36, username: c.username)
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 4) {
                                     Text(c.username).font(Typo.bodyBold).foregroundStyle(Brand.ink)
@@ -912,11 +922,11 @@ struct CommentsSheet: View {
                 }
                 .padding(18)
             }
-            .background(Brand.page)
+            .background(Brand.card)
             .safeAreaInset(edge: .bottom) { inputBar }
-            .navigationTitle(tr("Comments"))
+            .navigationTitle(list.isEmpty ? tr("Comments") : list.count == 1 ? tr("1 comment") : tr("{0} comments", list.count))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Close")) { dismiss() }.tint(Brand.blue) } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Close")) { dismiss() }.tint(Brand.link) } }
             .task(id: reload) { if case .ok(let l) = await SocialAPI.comments(post.id) { list = l } }
             .sheet(item: $reporting) { c in ReportSheet { reason in Task { _ = await SocialAPI.reportComment(c.id, reason: reason) } } }
         }
@@ -924,12 +934,25 @@ struct CommentsSheet: View {
 
     @ViewBuilder private var inputBar: some View {
         if post.canComment {
-            VStack(spacing: 4) {
+            VStack(spacing: 10) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(["💪", "🔥", "👏", "😅", "🎉"], id: \.self) { e in
+                            Button { if text.count < 300 { text += e } } label: {
+                                Text(e).font(.title3).padding(.horizontal, 16).frame(height: 44)
+                                    .background(Brand.page, in: Capsule()).overlay(Capsule().stroke(Brand.line))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
                 if let error { Text(error).font(Typo.small).foregroundStyle(Brand.down) }
                 HStack(spacing: 10) {
-                    Avatar(name: model.socialProfile?.displayName ?? "?", size: 32)
+                    Avatar(name: model.socialProfile?.displayName ?? "?", size: 36, username: model.socialProfile?.username)
                     TextField(tr("Add a comment…"), text: $text, axis: .vertical)
                         .lineLimit(1...4)
+                        .padding(.horizontal, 16).padding(.vertical, 12)
+                        .background(Brand.page, in: RoundedRectangle(cornerRadius: 26)).overlay(RoundedRectangle(cornerRadius: 26).stroke(Brand.line))
                         .onChange(of: text) { _, t in if t.count > 300 { text = String(t.prefix(300)) } }
                     let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
                     Button(tr("Post")) {
@@ -939,12 +962,12 @@ struct CommentsSheet: View {
                             sending = false
                         }
                     }
-                    .font(Typo.bodyBold).foregroundStyle(t.isEmpty ? Brand.muted : Brand.blue)
+                    .font(Typo.bodyBold).foregroundStyle(t.isEmpty ? Brand.muted : Brand.link)
                     .disabled(t.isEmpty || sending)
                 }
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
-            .background(.bar)
+            .background(Brand.card)
         } else if !post.mine {
             Text(tr("Comments are limited on this post.")).font(Typo.small).foregroundStyle(Brand.muted).padding(12).frame(maxWidth: .infinity).background(.bar)
         }
@@ -1091,7 +1114,7 @@ private struct SearchSheet: View {
         HStack(spacing: 10) {
             Button { openUser(p.username) } label: {
                 HStack(spacing: 10) {
-                    Avatar(name: p.displayName)
+                    Avatar(name: p.displayName, username: p.username)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(p.displayName).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1)
                         Text(["@\(p.username)", detail].filter { !$0.isEmpty }.joined(separator: " · ")).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
@@ -1229,7 +1252,7 @@ private struct BoardsSection: View {
                 let e = top[i]
                 Button { openUser(e.username) } label: {
                     VStack(spacing: 4) {
-                        Avatar(name: e.displayName, size: i == 0 ? 52 : 42)
+                        Avatar(name: e.displayName, size: i == 0 ? 52 : 42, username: e.username)
                         Text(e.mine ? tr("You") : e.displayName).font(Typo.label).foregroundStyle(Brand.ink).lineLimit(1)
                         Text(value(e.value)).font(Typo.small).foregroundStyle(Brand.muted)
                         Text("\(e.rank)").font(Typo.title).foregroundStyle(i == 0 ? Color.white : Brand.blueInk)
@@ -1420,12 +1443,8 @@ struct ProfileEditor: View {
 
     private var page: some View {
             Form {
-                if asPage {
-                    Section {
-                        Avatar(name: name.isEmpty ? (username.isEmpty ? "?" : username) : name, size: 84)
-                            .frame(maxWidth: .infinity)
-                    }
-                    .listRowBackground(Color.clear)
+                if asPage || model.socialProfile?.isPublic == true {
+                    Section { PhotoEditor() }.listRowBackground(Color.clear)
                 }
                 Section {
                     HStack(spacing: 2) {
@@ -1551,6 +1570,7 @@ struct UserPageView: View {
     /// Embedded = your own profile as the You tab: no sheet chrome (the tab has its own bar).
     var embedded = false
     var onEdit: (() -> Void)? = nil
+    var onBadges: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var page: SocialAPI.UserPage?
     @State private var error: String?
@@ -1594,8 +1614,8 @@ struct UserPageView: View {
                         .listRowSeparator(.hidden)
                     }
                     VStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 14) {
-                            Avatar(name: p.displayName, size: 64)
+                        if p.mine { LifterCard(p: p, program: programName(p.programId)) } else { HStack(spacing: 14) {
+                            Avatar(name: p.displayName, size: 64, username: p.username)
                             VStack(alignment: .leading, spacing: 2) {
                                 NameLine(name: p.displayName, official: p.official, font: Typo.title)
                                 let sub = [p.level.map { tr("Level {0}", $0) }, programName(p.programId)].compactMap { $0 }.joined(separator: " · ")
@@ -1603,14 +1623,25 @@ struct UserPageView: View {
                                 if let g = p.gym { Text(tr("Trains at {0}", g)).font(Typo.small).foregroundStyle(Brand.muted) }
                                 if let n = p.founder { FounderBadge(number: n) }
                             }
-                        }
+                        } }
                         HStack {
                             if let s = p.streak, s > 0 { stat(tr("{0} wk", s), tr("Streak")) }
                             stat("\(p.followers)", tr("Followers"))
                             stat("\(p.following)", tr("Following"))
                             stat("\(p.posts.count)", tr("Posts"))
                         }
-                        if p.mine, let onEdit { Button(tr("Edit profile"), action: onEdit).buttonStyle(.bordered).frame(maxWidth: .infinity) }
+                        if p.mine, let onEdit {
+                            HStack(spacing: 12) {
+                                QuietButton(title: tr("Edit profile"), action: onEdit)
+                                QuietButton(title: tr("Share card")) {
+                                    let r = ImageRenderer(content: StoryCard(kind: .lifter(name: p.displayName, username: p.username, level: p.level ?? 1, program: programName(p.programId),
+                                                                                           lifts: p.topLifts.map { (tr($0.name), "\(Units.w($0.kg)) × \($0.reps)") })))
+                                    r.scale = 3
+                                    if let img = r.uiImage { ImageShare.present(img, caption: tr("Tracked with Ironcue · ironcue.app")) }
+                                }
+                            }
+                        }
+                        if p.mine, let onBadges { BadgeShelf(all: onBadges) }
                         if !p.mine {
                             HStack {
                                 if p.isFollowing {
@@ -1631,7 +1662,7 @@ struct UserPageView: View {
                         }
                     }
                     .padding(.vertical, 4)
-                    if !p.topLifts.isEmpty {
+                    if !p.mine, !p.topLifts.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(tr("TOP LIFTS")).font(Typo.caps).foregroundStyle(Brand.muted)
                             HStack(spacing: 8) {
@@ -1651,11 +1682,7 @@ struct UserPageView: View {
                         StoryPostRow(post: pinnedPost, onUser: {}, onChanged: { reload += 1 }, onCopy: { copying = pinnedPost },
                                      onOpen: { opened = pinnedPost }, onPin: pinAction(p, pinnedPost), pinned: true, avg30: average30(p))
                     }
-                    Picker("", selection: $grid) {
-                        Image(systemName: "square.grid.3x3").tag(true).accessibilityLabel(tr("Grid"))
-                        Image(systemName: "list.bullet").tag(false).accessibilityLabel(tr("List"))
-                    }
-                    .pickerStyle(.segmented)
+                    Segments(options: [(true, tr("Grid")), (false, tr("List"))], selected: grid) { grid = $0 }.listRowSeparator(.hidden)
                     if grid {
                         // Profile grid (approved Dec 14): one tile per workout; tap to open it.
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
@@ -1682,7 +1709,9 @@ struct UserPageView: View {
                 }
             }
             .sheet(isPresented: $reporting) {
-                ReportSheet { reason in Task { _ = await SocialAPI.report(postId: nil, username: username, reason: reason) } }
+                ReportSheet(photo: Photos.shared.of(username) != nil) { reason in
+                    Task { _ = reason == "photo" ? await SocialAPI.reportPhoto(username) : await SocialAPI.report(postId: nil, username: username, reason: reason) }
+                }
             }
             .sheet(item: $copying) { p in CopyWorkoutSheet(post: p, goToWorkout: { dismiss(); goToWorkout() }) }
             .sheet(item: $opened) { p in PostDetailView(post: p, onCopy: { opened = nil; copying = p }, onChanged: { reload += 1 }) }
@@ -1716,15 +1745,16 @@ struct UserPageView: View {
 }
 
 struct ReportSheet: View {
+    var photo = false
     var onReport: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var pick = "offensive"
     @State private var sent = false
 
-    private let reasons: [(String, String)] = [
+    private var reasons: [(String, String)] { (photo ? [("photo", tr("Their photo"))] : []) + [
         ("spam", tr("Spam or advertising")), ("offensive", tr("Offensive or hateful")), ("harassment", tr("Harassment or bullying")),
         ("unsafe", tr("Dangerous advice or content")), ("fake", tr("Looks fake (impossible numbers)")), ("other", tr("Something else")),
-    ]
+    ] }
 
     var body: some View {
         NavigationStack {
@@ -1819,8 +1849,8 @@ struct PostComposer: View {
                                                          caption: caption.trimmingCharacters(in: .whitespacesAndNewlines)) {
                             StoryPostRow(post: p, onUser: {}, onChanged: {}, onCopy: {}, preview: true)
                                 .padding(14)
-                                .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
-                                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+                                .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+                                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
                         }
                         VStack(alignment: .trailing, spacing: 4) {
                             TextField(tr("Caption (optional)"), text: $caption, axis: .vertical)
@@ -1994,7 +2024,7 @@ struct ShareRoutineButton: View {
                 .disabled(busy)
             }
         }
-        .foregroundStyle(Brand.blue)
+        .foregroundStyle(Brand.link)
         .accessibilityLabel(tr("Share {0}", routine.name))
         .alert(tr("Couldn't share"), isPresented: $failed) {
             Button(tr("OK"), role: .cancel) {}
@@ -2025,7 +2055,7 @@ struct PickToFollowSheet: View {
                         if picked.contains(p.username) { picked.remove(p.username) } else { picked.insert(p.username) }
                     } label: {
                         HStack(spacing: 10) {
-                            Avatar(name: p.displayName)
+                            Avatar(name: p.displayName, username: p.username)
                             VStack(alignment: .leading, spacing: 2) {
                                 NameLine(name: p.displayName, official: p.official)
                                 Text(reasonText(p)).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
@@ -2082,7 +2112,7 @@ struct OfficialToolsCard: View {
         // Restyled to the new design (canvas F18Official), shown near the top of Community.
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                Image(systemName: "megaphone.fill").foregroundStyle(Brand.blue).frame(width: 40, height: 40).background(Brand.blueSoft, in: Circle())
+                Image(systemName: "megaphone.fill").foregroundStyle(Brand.link).frame(width: 40, height: 40).background(Brand.blueSoft, in: Circle())
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 4) { Text(tr("Official tools")).font(Typo.headline).foregroundStyle(Brand.ink); OfficialBadge() }
                     Text(tr("Weekly tips post themselves once a week. Pin a post from your profile page.")).font(Typo.small).foregroundStyle(Brand.muted)
@@ -2161,7 +2191,7 @@ private struct UpcomingTipsSheet: View {
                     ForEach(Array(t.upcoming.enumerated()), id: \.element.tip) { i, u in
                         HStack(alignment: .top) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(i == 0 ? tr("Next: tip {0}", u.tip) : tr("Tip {0}", u.tip)).font(Typo.label).foregroundStyle(Brand.blue)
+                                Text(i == 0 ? tr("Next: tip {0}", u.tip) : tr("Tip {0}", u.tip)).font(Typo.label).foregroundStyle(Brand.link)
                                 Text(OfficialTips.text(u.tip) ?? u.english).font(Typo.small)
                             }
                             Spacer()
@@ -2263,7 +2293,7 @@ struct StoriesRow: View {
                             if new { seenRaw = (Array(seen.suffix(200)) + [p.id]).joined(separator: ",") }
                         } label: {
                             VStack(spacing: 4) {
-                                Avatar(name: p.displayName, size: 56)
+                                Avatar(name: p.displayName, size: 56, username: p.username)
                                     .padding(3)
                                     .overlay(Circle().stroke(new ? Brand.blue : Brand.line, lineWidth: new ? 2.5 : 1))
                                 Text(p.username).font(Typo.small).foregroundStyle(Brand.ink).lineLimit(1).frame(width: 66)
@@ -2305,8 +2335,8 @@ struct PostTile: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, minHeight: 110, alignment: .topLeading)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line))
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
     }
 }
 
@@ -2337,5 +2367,74 @@ struct OwnSpider: View {
             }
             .frame(maxWidth: .infinity)
         }
+    }
+}
+
+/// Your lifter card: level, name, program. Tap it to see your top lifts on the back.
+private struct LifterCard: View {
+    let p: SocialAPI.UserPage
+    let program: String?
+    @State private var back = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let dark = Color(hex: 0x2A0C14), rose = Color(hex: 0xF3D3D9)
+
+    var body: some View {
+        Button { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.55)) { back.toggle() } } label: {
+            ZStack {
+                front.opacity(back ? 0 : 1)
+                rear.opacity(back ? 1 : 0).rotation3DEffect(.degrees(180), axis: (0, 1, 0))
+            }
+            .frame(maxWidth: .infinity).frame(height: 226)
+            .background(dark).clipShape(RoundedRectangle(cornerRadius: 26))
+            .overlay(RoundedRectangle(cornerRadius: 26).stroke(Color(hex: 0x7A2436)))
+            .rotation3DEffect(.degrees(back ? 180 : 0), axis: (0, 1, 0), perspective: 0.35)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var front: some View {
+        ZStack(alignment: .bottomLeading) {
+            GeometryReader { g in
+                BarbellPicture(name: "face").frame(width: 380, height: 342).position(x: g.size.width - 90, y: 150)
+            }
+            LinearGradient(stops: [.init(color: dark, location: 0.22), .init(color: dark.opacity(0.2), location: 0.75)], startPoint: .leading, endPoint: .trailing)
+            LinearGradient(stops: [.init(color: .clear, location: 0.4), .init(color: dark, location: 0.95)], startPoint: .top, endPoint: .bottom)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .top) {
+                    Avatar(name: p.displayName, size: 52, username: p.username)
+                    Spacer()
+                    VStack(spacing: 0) {
+                        Text("\(p.level ?? 1)").font(Typo.number(54)).foregroundStyle(.white)
+                        Text(tr("Level")).font(Typo.small).foregroundStyle(rose)
+                    }
+                }
+                Spacer(minLength: 0)
+                Text(p.displayName).font(Typo.jakarta(28, .heavy, relativeTo: .title)).foregroundStyle(.white).lineLimit(1)
+                let line = [program, p.gym.map { tr("Trains at {0}", $0) }].compactMap { $0 }.joined(separator: " · ")
+                if !line.isEmpty { Text(line).font(Typo.body).foregroundStyle(rose).lineLimit(1) }
+                if let n = p.founder { FounderBadge(number: n) }
+            }
+            .padding(20)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var rear: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(tr("TOP LIFTS")).font(Typo.small.weight(.heavy)).foregroundStyle(Color(hex: 0xF0637A))
+            if p.topLifts.isEmpty {
+                Text(tr("Turn on \"Show my top 3 on my public profile\" in Records to see your lifts here.")).font(Typo.body).foregroundStyle(rose)
+            }
+            ForEach(p.topLifts.prefix(3), id: \.self) { l in
+                HStack {
+                    Text(tr(l.name)).font(Typo.bodyBold).foregroundStyle(.white).lineLimit(1)
+                    Spacer()
+                    Text("\(Units.num(l.kg)) × \(l.reps)").font(Typo.number(28)).foregroundStyle(.white)
+                }
+            }
+            Spacer(minLength: 0)
+            Text(tr("Tap to turn back")).font(Typo.small).foregroundStyle(rose)
+        }
+        .padding(20).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }

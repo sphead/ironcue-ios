@@ -212,8 +212,8 @@ struct ProgramCoachCard: View {
                     ProgramArtwork(art: .pushPullLegs).padding(6).frame(width: 76).background(c.bg, in: RoundedRectangle(cornerRadius: 10))
                 }
                 .padding(14)
-                .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+                .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
             }
         }
         .buttonStyle(.plain)
@@ -348,8 +348,8 @@ struct RoutinesSection: View {
                         .disabled(model.active != nil)
                 }
                 .padding(14)
-                .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+                .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
             }
             if Routine.canCreate(count: model.routines.count, pro: model.pro) {
                 Button { editingRoutine = Routine() } label: {
@@ -359,7 +359,7 @@ struct RoutinesSection: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(Brand.blue)
+                .foregroundStyle(Brand.link)
             } else {
                 LockedCard(title: tr("Unlimited routines"),
                            blurb: tr("Free accounts can keep {0} routines. Go Pro to build as many as you like.", Routine.freeLimit), onUnlock: openPro)
@@ -525,7 +525,7 @@ struct ProgramDetailSheet: View {
                         }
                     }
                 }
-                Text(tr("YOUR PLAN")).font(Typo.caps).foregroundStyle(Brand.blue)
+                Text(tr("YOUR PLAN")).font(Typo.caps).foregroundStyle(Brand.link)
                 Text(p.name).font(Typo.title).foregroundStyle(Brand.ink)
                 Text(p.line).font(Typo.body).foregroundStyle(Brand.muted)
                 HStack(spacing: 12) {
@@ -534,7 +534,7 @@ struct ProgramDetailSheet: View {
                     Text(tr("Where this program puts the work. Bigger = more sets.")).font(Typo.small).foregroundStyle(Brand.muted)
                 }
                 if let main = BodyMap.mainText(levels) {
-                    Text(tr("Works {0}", main.lowercased())).font(Typo.bodyBold).foregroundStyle(Brand.blue)
+                    Text(tr("Works {0}", main.lowercased())).font(Typo.bodyBold).foregroundStyle(Brand.link)
                 }
                 if let w = p.weeks, !isCurrent {
                     let finish = Calendar.current.date(byAdding: .weekOfYear, value: w, to: Date()) ?? Date()
@@ -548,8 +548,8 @@ struct ProgramDetailSheet: View {
                         Text(tr("Miss a day and the plan moves with you.")).font(Typo.small).foregroundStyle(Brand.muted)
                     }
                     .padding(14)
-                    .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
-                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+                    .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
                 }
                 Text(p.blurb).font(Typo.body).foregroundStyle(Brand.muted)
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -667,8 +667,8 @@ struct WhatProAdds: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line))
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
     }
 }
 
@@ -815,7 +815,7 @@ struct ProgramCube: View {
             }
             .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 12)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(LinearGradient(colors: [tint.opacity(0.22), .clear], startPoint: .top, endPoint: .bottom))
+            .background(LinearGradient(colors: [Brand.blue.opacity(0.26), .clear], startPoint: .top, endPoint: .bottom))
             .background(Brand.card)
             .clipShape(RoundedRectangle(cornerRadius: 18))
             .overlay(RoundedRectangle(cornerRadius: 18).stroke(active ? Brand.blue : Brand.line, lineWidth: active ? 2 : 1))

@@ -19,6 +19,8 @@ final class Purchases {
     private(set) var lifetime: Product?
     private(set) var status: Status = .loading
     private(set) var entitled = false
+    /// The current subscription's next renewal, for the reminder card and notification.
+    private(set) var renewal: ProReminder.Plan?
     /// Free-trial eligibility per product id (Apple gives one trial per subscription group).
     private(set) var trialDays: [String: Int] = [:]
     var message: String?
@@ -52,6 +54,7 @@ final class Purchases {
             }
             trialDays = trials
             status = products.isEmpty ? .unavailable : .ready
+            await refreshRenewal()
         } catch {
             status = .unavailable
         }
@@ -95,6 +98,21 @@ final class Purchases {
             }
         }
         entitled = active
+        await refreshRenewal()
+    }
+
+    private func refreshRenewal() async {
+        guard let group = products.first?.subscription?.subscriptionGroupID,
+              let list = try? await Product.SubscriptionInfo.status(for: group) else { return }
+        var found: ProReminder.Plan?
+        for s in list where s.state == .subscribed || s.state == .inGracePeriod {
+            guard case .verified(let t) = s.transaction, case .verified(let r) = s.renewalInfo, let ends = t.expirationDate else { continue }
+            let next = r.autoRenewPreference ?? t.productID
+            found = .init(endsAt: Int64(ends.timeIntervalSince1970 * 1000), autoRenew: r.willAutoRenew, yearly: next == Self.yearlyId,
+                          free: t.offerType == .introductory || t.offerType == .code,
+                          price: products.first { $0.id == next }?.displayPrice)
+        }
+        renewal = found
     }
 
     static func days(_ p: Product.SubscriptionPeriod) -> Int {

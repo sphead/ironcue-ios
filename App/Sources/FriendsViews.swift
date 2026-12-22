@@ -28,8 +28,8 @@ private struct CardBox<Content: View>: View {
         VStack(alignment: .leading, spacing: 10) { content }
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
     }
 }
 
@@ -61,8 +61,8 @@ struct EmptyStateCard: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
     }
 }
 
@@ -408,7 +408,7 @@ struct FriendsView: View {
         let live = f.live
         let asked = live.flatMap { friends.asked[$0.session.id] ?? $0.status }
         HStack(spacing: 10) {
-            Avatar(name: f.name, size: 40)
+            Avatar(name: f.name, size: 40, username: f.username)
             VStack(alignment: .leading, spacing: 2) {
                 Text(f.name).font(Typo.label).lineLimit(1)
                 Group {
@@ -467,31 +467,31 @@ struct TrainingNowStrip: View {
                             Text(tr("Friends show up here when they start a workout.")).font(Typo.small).foregroundStyle(Brand.muted)
                         }
                         .padding(12).frame(width: 220, alignment: .leading)
-                        .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
-                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+                        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+                        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
                     }
                     ForEach(friends.trainingNow) { f in
                         if let live = f.live {
                             Button { joining = live.session } label: {
                                 VStack(alignment: .leading, spacing: 6) {
                                     // Live dot: pulses next to friends training right now.
-                                    Avatar(name: f.name, size: 36).overlay(alignment: .bottomTrailing) { LiveDot(size: 11).offset(x: 3, y: 3) }
+                                    Avatar(name: f.name, size: 36, username: f.username).overlay(alignment: .bottomTrailing) { LiveDot(size: 11).offset(x: 3, y: 3) }
                                     Text(f.name).font(Typo.label).foregroundStyle(Brand.ink).lineLimit(1)
                                     let st = friends.asked[live.session.id] ?? live.status
                                     Text(st == "quiet" ? tr("Not taking anyone right now") : live.invited ? tr("Invited you") : liveLine(live.session))
                                         .font(Typo.small).foregroundStyle(st == "quiet" ? Brand.muted : Brand.up).lineLimit(2)
                                 }
                                 .padding(12).frame(width: 150, alignment: .leading)
-                                .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
-                                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+                                .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+                                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
                             }
                             .buttonStyle(.plain)
                         }
                     }
                     Button(action: onAdd) {
                         VStack(spacing: 6) {
-                            Image(systemName: "plus").font(.title2).foregroundStyle(Brand.blue)
-                            Text(tr("Add")).font(Typo.label).foregroundStyle(Brand.blue)
+                            Image(systemName: "plus").font(.title2).foregroundStyle(Brand.link)
+                            Text(tr("Add")).font(Typo.label).foregroundStyle(Brand.link)
                         }
                         .frame(width: 84, height: 96)
                         .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
@@ -640,7 +640,7 @@ struct JoinFriendSheet: View {
                 HStack(spacing: 12) {
                     if thumbs.isEmpty {
                         Image(systemName: p == .routine ? "list.bullet.rectangle" : p == .empty ? "plus" : "figure.strengthtraining.traditional")
-                            .font(.title3).foregroundStyle(Brand.blue).frame(width: 44, height: 44)
+                            .font(.title3).foregroundStyle(Brand.link).frame(width: 44, height: 44)
                     } else {
                         HStack(spacing: 3) { ForEach(Array(thumbs.enumerated()), id: \.offset) { _, n in ExerciseThumb(name: n, size: 26) } }
                     }
@@ -670,8 +670,8 @@ struct JoinFriendSheet: View {
             }
         }
         .padding(14)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(selected ? Brand.blue : Brand.line, lineWidth: selected ? 2 : 1))
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(selected ? Brand.blue : Brand.line, lineWidth: selected ? 2 : 1))
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
@@ -808,7 +808,7 @@ struct TrainTogetherSheet: View {
                     if p == .plan, let plan, !plan.items.isEmpty {
                         HStack(spacing: 3) { ForEach(Array(plan.items.prefix(3).enumerated()), id: \.offset) { _, i in ExerciseThumb(name: i.exercise.name, size: 26) } }
                     } else {
-                        Image(systemName: p == .routine ? "list.bullet.rectangle" : "plus").font(.title3).foregroundStyle(Brand.blue).frame(width: 44, height: 44)
+                        Image(systemName: p == .routine ? "list.bullet.rectangle" : "plus").font(.title3).foregroundStyle(Brand.link).frame(width: 44, height: 44)
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(title).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1)
@@ -828,8 +828,8 @@ struct TrainTogetherSheet: View {
             }
         }
         .padding(14)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(selected ? Brand.blue : Brand.line, lineWidth: selected ? 2 : 1))
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(selected ? Brand.blue : Brand.line, lineWidth: selected ? 2 : 1))
         .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 
@@ -839,7 +839,7 @@ struct TrainTogetherSheet: View {
             if on { chosen.remove(f.id) } else if chosen.count < 5 { chosen.insert(f.id) }
         } label: {
             HStack(spacing: 12) {
-                Avatar(name: f.name, size: 40)
+                Avatar(name: f.name, size: 40, username: f.username)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(f.name).font(Typo.bodyBold).foregroundStyle(Brand.ink)
                     Text(sub).font(Typo.small).foregroundStyle(Brand.muted)

@@ -13,13 +13,14 @@ enum ProgressRoute: Hashable {
 /// Progress tab: This week, Lifts and History (ProgressTabs.swift). Each row opens its own screen.
 struct ProgressHub: View {
     @Binding var showHistory: Bool
+    var goToWorkout: () -> Void = {}
     @State private var path: [ProgressRoute] = []
     @State private var tab: ProgressPane = .week
     @Environment(AppModel.self) private var model
 
     var body: some View {
         NavigationStack(path: $path) {
-            ProgressTabsView(open: { path.append($0) }, tab: $tab)
+            ProgressTabsView(open: { path.append($0) }, tab: $tab, start: { model.startPlannedWorkout(); goToWorkout() })
                 .navigationTitle(tr("Progress"))
                 .navigationBarTitleDisplayMode(.large)
                 .toolbar { ToolbarItem(placement: .primaryAction) { BellButton() }; ToolbarItem(placement: .primaryAction) { AccountButton() } }
@@ -135,8 +136,8 @@ struct RecordsView: View {
             if st.bestWorkoutKg > 0 { storyRow(tr("Most in one workout"), Units.short(st.bestWorkoutKg) + " " + Units.label, st.bestWorkoutAt) }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
     }
 
     private func storyRow(_ label: String, _ value: String, _ at: Int64?) -> some View {
@@ -161,8 +162,8 @@ struct RecordsView: View {
                     .font(Typo.number(20)).foregroundStyle(Brand.ink).lineLimit(1).minimumScaleFactor(0.7)
             }
             .padding(12).frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
-            .background(selected ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(selected ? Brand.blue : (isNew ? gold : Brand.line), lineWidth: isNew || selected ? 1.5 : 1))
+            .background(selected ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(selected ? Brand.blue : (isNew ? gold : Brand.line), lineWidth: isNew || selected ? 1.5 : 1))
         }
         .buttonStyle(.plain)
     }

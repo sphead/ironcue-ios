@@ -67,9 +67,9 @@ struct BodyView: View {
                     if series.count >= 2 {
                         Chart(series.suffix(30)) { e in
                             LineMark(x: .value("Date", Date(timeIntervalSince1970: Double(e.takenAt) / 1000)), y: .value(metric.label, metric.toDisplay(e.value)))
-                                .foregroundStyle(Brand.blue)
+                                .foregroundStyle(Brand.link)
                             PointMark(x: .value("Date", Date(timeIntervalSince1970: Double(e.takenAt) / 1000)), y: .value(metric.label, metric.toDisplay(e.value)))
-                                .foregroundStyle(Brand.blue)
+                                .foregroundStyle(Brand.link)
                         }
                         .chartYScale(domain: .automatic(includesZero: false))
                         .frame(height: 160)

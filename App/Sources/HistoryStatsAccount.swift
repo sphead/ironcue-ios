@@ -263,8 +263,8 @@ struct StatsView: View {
                                     Image(systemName: "chevron.right").foregroundStyle(Brand.muted)
                                 }
                                 .padding(14).frame(minHeight: 56)
-                                .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
-                                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+                                .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+                                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
                             }
                             .buttonStyle(.plain)
                         case .body:
@@ -298,8 +298,8 @@ struct StatsView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line))
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
     }
 
     private func pctChange(_ now: Double, _ before: Double) -> String {
@@ -366,10 +366,10 @@ struct StatsView: View {
                     Chart(pts, id: \.timestamp) { p in
                         LineMark(x: .value(tr("Date"), Date(timeIntervalSince1970: TimeInterval(p.timestamp) / 1000)),
                                  y: .value(tr("Estimated max"), Units.toDisplay(p.value)))
-                            .foregroundStyle(Brand.blue)
+                            .foregroundStyle(Brand.link)
                         PointMark(x: .value(tr("Date"), Date(timeIntervalSince1970: TimeInterval(p.timestamp) / 1000)),
                                   y: .value(tr("Estimated max"), Units.toDisplay(p.value)))
-                            .foregroundStyle(Brand.blue)
+                            .foregroundStyle(Brand.link)
                     }
                     .chartYScale(domain: .automatic(includesZero: false))
                     .chartYAxisLabel(Units.label)
@@ -489,10 +489,10 @@ struct AdvancedChartsCard: View {
                     let d = Date(timeIntervalSince1970: TimeInterval(p.timestamp) / 1000)
                     if metric == .volume {
                         BarMark(x: .value(tr("Date"), d, unit: .day), y: .value(metric.label, display(p.value)))
-                            .foregroundStyle(Brand.blue)
+                            .foregroundStyle(Brand.link)
                     } else {
-                        LineMark(x: .value(tr("Date"), d), y: .value(metric.label, display(p.value))).foregroundStyle(Brand.blue)
-                        PointMark(x: .value(tr("Date"), d), y: .value(metric.label, display(p.value))).foregroundStyle(Brand.blue)
+                        LineMark(x: .value(tr("Date"), d), y: .value(metric.label, display(p.value))).foregroundStyle(Brand.link)
+                        PointMark(x: .value(tr("Date"), d), y: .value(metric.label, display(p.value))).foregroundStyle(Brand.link)
                     }
                 }
                 .chartYScale(domain: .automatic(includesZero: metric == .volume))

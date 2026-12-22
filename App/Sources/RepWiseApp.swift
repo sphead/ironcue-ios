@@ -56,10 +56,14 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
+            // Signed in for the first time on this phone: ask before anything is backed up (never during a workout).
+            if model.askBackup {
+                BackupChoiceView { model.backup.setEnabled($0) }
+            } else {
             switch model.stage {
             case .loading: Brand.page.ignoresSafeArea()
             case .signIn: SignInView()
-            case .safety: ConsentView().setupStep(1, tr("Terms and safety"))
+            case .safety: ConsentView()
             // New user: the three questions (the health check is the last one). Retaking it later: the old screen.
             case .healthCheck:
                 if model.profile == nil { QuickSetupView() } else { HealthCheckView().setupStep(2, tr("Health check")) }
@@ -87,8 +91,9 @@ struct RootView: View {
                 }
             case .main: MainTabs()
             }
+            }
             if !splashDone {
-                SplashView()
+                SplashView { splashDone = true }
             }
         }
         .id(textVersion)
@@ -153,10 +158,6 @@ struct RootView: View {
             model.languageChanged()
             textVersion += 1
         }
-        .task {
-            try? await Task.sleep(for: .seconds(SplashView.duration))
-            splashDone = true
-        }
     }
 }
 
@@ -186,99 +187,6 @@ extension View {
     func setupStep(_ step: Int, _ title: String) -> some View { modifier(SetupStep(step: step, title: title)) }
 }
 
-/// Splash (approved Dec 13): Midnight background; the logo turns in and "Ir" / "ncue" glide in around it
-/// (the logo is the O); then the letters drift away, the logo moves to the centre and the app opens out of
-/// the logo's hex. 2.5 s in all. With Reduce Motion it's a short fade.
-struct SplashView: View {
-    static let duration = 2.45
-    static let midnight = Color(red: 0x0B/255, green: 0x12/255, blue: 0x20/255)
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var logoIn = false
-    @State private var lettersIn = false
-    @State private var lettersOut = false
-    @State private var centred = false
-    @State private var open = false
-    @State private var logoGone = false
-    @State private var fade = false
-
-    private static let font = UIFont.systemFont(ofSize: 34, weight: .heavy)
-    private static let logoSize: CGFloat = 32
-    /// How far the logo sits left of the word's centre ("Ir" is shorter than "ncue"): the word is centred on screen,
-    /// then the logo slides right by this much to the centre, where the hole opens.
-    private static var logoShift: CGFloat {
-        let ir = ("Ir" as NSString).size(withAttributes: [.font: font]).width
-        let ncue = ("ncue" as NSString).size(withAttributes: [.font: font]).width
-        return (ncue - ir) / 2
-    }
-
-    var body: some View {
-        GeometryReader { geo in
-            let maxR = hypot(geo.size.width, geo.size.height)
-            ZStack {
-                Self.midnight
-                HStack(spacing: 1) {
-                    Text(verbatim: "Ir").font(Font(Self.font))
-                        .opacity(lettersIn && !lettersOut ? 1 : 0)
-                        .offset(x: lettersOut ? -14 : (lettersIn ? 0 : -28))
-                    LogoMark(size: Self.logoSize, inverted: true)
-                        .padding(.top, 3)
-                        .scaleEffect(centred ? 1.15 : (logoIn ? 1 : 0.6))
-                        .rotationEffect(.degrees(logoIn ? 0 : -45))
-                        .opacity(logoIn && !logoGone ? 1 : 0)
-                        .offset(x: centred ? Self.logoShift : 0)
-                    Text(verbatim: "ncue").font(Font(Self.font))
-                        .opacity(lettersIn && !lettersOut ? 1 : 0)
-                        .offset(x: lettersOut ? 14 : (lettersIn ? 0 : 28))
-                }
-                .foregroundStyle(.white)
-            }
-            // The app shows through a hex hole that grows out of the logo once it's in the centre (none before that).
-            .mask(HexHole(radius: open ? maxR : 0).fill(style: FillStyle(eoFill: true)))
-            .opacity(fade ? 0 : 1)
-        }
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
-        .task {
-            if reduceMotion {
-                logoIn = true; lettersIn = true
-                try? await Task.sleep(for: .milliseconds(700))
-                withAnimation(.easeOut(duration: 0.4)) { fade = true }
-                return
-            }
-            let out = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.54)
-            let io = { (d: Double) in Animation.timingCurve(0.65, 0, 0.35, 1, duration: d) }
-            withAnimation(out) { logoIn = true }
-            try? await Task.sleep(for: .milliseconds(250))
-            withAnimation(out) { lettersIn = true }
-            try? await Task.sleep(for: .milliseconds(830))
-            withAnimation(io(0.42)) { lettersOut = true }
-            withAnimation(io(0.54)) { centred = true }
-            try? await Task.sleep(for: .milliseconds(500))
-            withAnimation(io(0.87)) { open = true }
-            try? await Task.sleep(for: .milliseconds(40))
-            withAnimation(.easeOut(duration: 0.32)) { logoGone = true }
-        }
-    }
-}
-
-/// The whole screen minus a pointy-top hexagon in the middle (even-odd fill), for the splash's reveal.
-struct HexHole: Shape {
-    var radius: CGFloat
-    var animatableData: CGFloat { get { radius } set { radius = newValue } }
-    func path(in rect: CGRect) -> Path {
-        var p = Path(rect)
-        guard radius > 0.5 else { return p }
-        let c = CGPoint(x: rect.midX, y: rect.midY)
-        p.move(to: CGPoint(x: c.x, y: c.y - radius))
-        for i in 1..<6 {
-            let a = CGFloat(i) * .pi / 3
-            p.addLine(to: CGPoint(x: c.x + radius * sin(a), y: c.y - radius * cos(a)))
-        }
-        p.closeSubpath()
-        return p
-    }
-}
-
 /// The Ironcue mark: a hex plate with two rising chevrons (the "go up" cue). Same geometry as the
 /// app icon and splash (shared/brand/brand.py in the Android repo, 108-unit grid).
 /// `inverted` draws the bare white hex for use on brand blue; otherwise it's the blue icon tile.
@@ -286,10 +194,10 @@ struct LogoMark: View {
     var size: CGFloat = 44
     var inverted = false
 
-    private static let sky = Color(red: 0x3B/255, green: 0x82/255, blue: 0xF6/255)
-    private static let deep = Color(red: 0x1D/255, green: 0x4E/255, blue: 0xD8/255)
-    private static let blue = Color(red: 0x25/255, green: 0x63/255, blue: 0xEB/255)
-    private static let pale = Color(red: 0x9D/255, green: 0xBB/255, blue: 0xFA/255)
+    private static let sky = Color(red: 0xE5/255, green: 0x40/255, blue: 0x5A/255)
+    private static let deep = Color(red: 0x9A/255, green: 0x1A/255, blue: 0x30/255)
+    private static let blue = Color(red: 0xB0/255, green: 0x1E/255, blue: 0x38/255)
+    private static let pale = Color(red: 0xF3/255, green: 0xA5/255, blue: 0xB2/255)
 
     var body: some View {
         Canvas { ctx, sz in
@@ -350,7 +258,7 @@ struct MainTabs: View {
                 .safeAreaInset(edge: .bottom) { resumeBar }
                 .tabItem { Label(tr("Train"), systemImage: "figure.strengthtraining.traditional") }
                 .tag(MainTab.train)
-            ProgressHub(showHistory: $showHistory)
+            ProgressHub(showHistory: $showHistory, goToWorkout: { showWorkout = true })
                 .safeAreaInset(edge: .bottom) { resumeBar }
                 .tabItem { Label(tr("Progress"), systemImage: "chart.line.uptrend.xyaxis") }
                 .tag(MainTab.progress)

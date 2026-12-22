@@ -9,23 +9,19 @@ struct ProgressTabsView: View {
     @Environment(AppModel.self) private var model
     let open: (ProgressRoute) -> Void
     @Binding var tab: ProgressPane
+    var start: () -> Void = {}
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Picker(tr("Show"), selection: $tab) {
-                    Text(tr("This week")).tag(ProgressPane.week)
-                    Text(tr("Lifts")).tag(ProgressPane.lifts)
-                    Text(tr("History")).tag(ProgressPane.history)
-                }
-                .pickerStyle(.segmented)
+                Segments(options: [(ProgressPane.week, tr("This week")), (.lifts, tr("Lifts")), (.history, tr("History"))], selected: tab) { tab = $0 }
                 switch tab {
-                case .week: ProgressWeekTab(open: open)
+                case .week: ProgressWeekTab(open: open, start: start)
                 case .lifts: ProgressLiftsTab(open: open)
                 case .history: ProgressHistoryTab(open: open)
                 }
             }
-            .padding(16)
+            .padding(.horizontal, 18).padding(.vertical, 12)
         }
         .tabPage()
     }
@@ -61,6 +57,7 @@ private func chevronRow(_ title: String, _ sub: String?, locked: Bool = false, _
 private struct ProgressWeekTab: View {
     @Environment(AppModel.self) private var model
     let open: (ProgressRoute) -> Void
+    let start: () -> Void
     @State private var back = false
     @State private var lastWeek = false
     @State private var tapped: String?
@@ -92,16 +89,8 @@ private struct ProgressWeekTab: View {
         let s = model.stats
         let levels = MuscleWeek.levels(s.weeklySets, target: s.weeklyTarget)
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                number("\(w.workouts)", w.workouts == 1 ? tr("workout") : tr("workouts"), {
-                    guard let g = model.weekGoal else { return nil }
-                    let left = g.target - g.workouts
-                    return left <= 0 ? tr("Goal reached") : tr("{0} to go", left)
-                }(), good: model.weekGoal?.done ?? false)
-                number(Units.short(w.liftedKg), tr("{0} lifted", Units.label),
-                       w.changePct.map { ($0 >= 0 ? "+" : "−") + tr("{0}% vs last week", abs($0)) }, good: (w.changePct ?? -1) >= 0)
-            }
-            musclesCard(levels)
+            BarThenAndNow()
+            musclesCard(levels, w)
             if model.history.isEmpty {
                 Text(tr("Your first week starts with your first workout."))
                     .font(Typo.small).foregroundStyle(Brand.muted).frame(maxWidth: .infinity).padding(.vertical, 8)
@@ -115,29 +104,55 @@ private struct ProgressWeekTab: View {
         }
     }
 
-    private func number(_ v: String, _ label: String, _ sub: String?, good: Bool) -> some View {
-        card {
+    private func liftedLine(_ w: ProgressWeek) -> String {
+        let lifted: String = Units.short(w.liftedKg) + " " + tr("{0} lifted", Units.label)
+        guard let c = w.changePct else { return lifted }
+        let sign: String = c >= 0 ? "+" : "−"
+        return lifted + " · " + sign + tr("{0}% vs last week", abs(c))
+    }
+
+    /// The next big muscle group with nothing yet this week, or the planned day.
+    private func nextStep(_ plan: WorkoutPlan) -> String {
+        let s = model.stats
+        let heat = MuscleWeek.bodyHeat(s.weeklySets, target: s.weeklyTarget)
+        guard let g = MuscleWeek.behind(heat, workoutsThisWeek: s.workoutsThisWeek).sorted().first else { return plan.title }
+        return tr("No {0} yet this week", BodyMaps.label(g).lowercased())
+    }
+
+    private var startRow: some View {
+        HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                // Smaller sizes instead of scaling: scaled condensed digits lost their tops ("0" looked like "U").
-                ViewThatFits(in: .horizontal) {
-                    ForEach([34, 28, 22], id: \.self) { sz in
-                        Text(v).font(Typo.number(CGFloat(sz))).foregroundStyle(Brand.ink).lineLimit(1).fixedSize().padding(.top, 2)
-                    }
-                }
-                Text(label).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
-                Text(sub ?? " ").font(Typo.label).foregroundStyle(good ? Brand.up : Brand.muted).lineLimit(1).minimumScaleFactor(0.8)
+                Text(tr("NEXT BEST STEP")).font(Typo.small.weight(.heavy)).foregroundStyle(Brand.link)
+                Text(model.plan.map(nextStep) ?? "").font(Typo.headline).foregroundStyle(Brand.ink)
             }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            Spacer(minLength: 0)
+            Button(action: start) {
+                Text(tr("Start workout")).font(Typo.bodyBold).foregroundStyle(.white).padding(.horizontal, 18).frame(minHeight: 48)
+                    .background(Brand.blue, in: RoundedRectangle(cornerRadius: 16))
+            }
+            .buttonStyle(SquishStyle())
         }
-        .accessibilityElement(children: .combine)
+    }
+
+    private func weekHead(_ w: ProgressWeek) -> some View {
+        HStack(alignment: .lastTextBaseline, spacing: 4) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tr("This week")).font(Typo.title).foregroundStyle(Brand.ink)
+                if w.liftedKg > 0 {
+                    Text(liftedLine(w)).font(Typo.small).foregroundStyle((w.changePct ?? -1) >= 0 ? Brand.up : Brand.muted)
+                }
+            }
+            Spacer()
+            Text("\(w.workouts)").font(Typo.number(44)).foregroundStyle(Brand.ink)
+            if let g = model.weekGoal { Text(tr("of {0}", g.target)).font(Typo.body).foregroundStyle(Brand.muted) }
+        }
     }
 
     /// Big: your 3D body from the front and the back (turn it, tap a muscle), then shortcuts to the body screens.
-    private func musclesCard(_ levels: [Muscle: MuscleWeek.Level]) -> some View {
+    private func musclesCard(_ levels: [Muscle: MuscleWeek.Level], _ w: ProgressWeek) -> some View {
         let line = MuscleWeek.line(levels)
         return VStack(alignment: .leading, spacing: 10) {
-            Text(tr("Muscles this week")).font(Typo.headline).foregroundStyle(Brand.ink)
+            weekHead(w)
             // Your body (Meshy man or woman, approved Dec 13): drag sideways to turn; tap a muscle for its sets.
             let s = model.stats
             let week = lastWeek ? lastWeekSets : s.weeklySets
@@ -164,6 +179,8 @@ private struct ProgressWeekTab: View {
                     shortcut(tr("Share"), "square.and.arrow.up") { open(.shareWeek) }
                 }
             }
+            // What to train next: a big muscle group with nothing yet this week.
+            if model.active == nil, model.plan?.items.isEmpty == false, model.weekGoal?.done != true { startRow }
             // Last week vs this week.
             Button { withAnimation(.easeInOut(duration: 0.2)) { lastWeek.toggle(); tapped = nil } } label: {
                 Text(lastWeek ? tr("Show this week") : tr("Show last week")).font(Typo.label)
@@ -176,8 +193,8 @@ private struct ProgressWeekTab: View {
             }
         }
         .padding(14)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(tr("Muscles this week") + ". " + (line ?? ""))
     }
@@ -200,6 +217,57 @@ private struct ProgressWeekTab: View {
         HStack(spacing: 6) {
             Circle().fill(Color(rgb: BodyMaps.shade(BodyScene.rgb(UIColor(Brand.blue)), opacity))).frame(width: 10, height: 10)
             Text(label).font(Typo.caps).foregroundStyle(Brand.muted)
+        }
+    }
+}
+
+/// Your main barbell lift: the headline, then the bar as it was each month. Nothing to show without a barbell lift.
+private struct BarThenAndNow: View {
+    @Environment(AppModel.self) private var model
+    @State private var at: Int?
+
+    private var pick: (BestLift, [MonthlyBar.Month])? {
+        let barbell = Set(model.exercises.filter { $0.equipType == .barbell }.map(\.id))
+        let all = model.bestLifts.filter { !$0.bodyweightOnly && barbell.contains($0.exerciseId) }.map { l in
+            (l, MonthlyBar.of(model.exerciseStats(l.exerciseId).sessions.flatMap { d in d.sets.map { (d.at, $0.weightKg) } }))
+        }
+        return all.filter { !$0.1.isEmpty }.max { a, b in (a.1.count, a.0.bestMaxKg) < (b.1.count, b.0.bestMaxKg) }
+    }
+
+    private func name(_ m: MonthlyBar.Month, short: Bool) -> String {
+        let f = DateFormatter(); f.locale = Locale(identifier: I18n.lang)
+        let n = (short ? f.shortStandaloneMonthSymbols : f.standaloneMonthSymbols) ?? []
+        let t = n.indices.contains(m.month - 1) ? n[m.month - 1] : ""
+        return short ? t.prefix(1).uppercased() + t.dropFirst() : t
+    }
+
+    var body: some View {
+        if let (lift, months) = pick {
+            let i = min(at ?? months.count - 1, months.count - 1)
+            let load = Plates.load(months[i].kg)
+            VStack(alignment: .leading, spacing: 12) {
+                if let g = MonthlyBar.gain(months) {
+                    Text(tr("You're lifting {0} more than in {1}", Units.w(g), name(months[0], short: false)))
+                        .font(Typo.jakarta(24, .heavy, relativeTo: .title2)).foregroundStyle(Brand.ink)
+                }
+                RedCard {
+                    HStack(alignment: .lastTextBaseline, spacing: 4) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(lift.name).font(Typo.headline).foregroundStyle(Brand.ink)
+                            Text(months.count > 1 ? tr("Your bar, then and now") : tr("Your heaviest this month")).font(Typo.small).foregroundStyle(Brand.muted)
+                        }
+                        Spacer()
+                        Text(Units.num(months[i].kg)).font(Typo.number(52)).foregroundStyle(Brand.ink)
+                        Text(Units.label).font(Typo.body).foregroundStyle(Brand.muted)
+                    }
+                    BarbellPicture(name: String(format: "l%02d", min(load.perSide.count, 4) * 9)).frame(maxWidth: .infinity).frame(height: 130)
+                    Text(load.perSide.isEmpty ? tr("Just the bar") : tr("Each side: {0}", load.perSide.map { $0.truncatingRemainder(dividingBy: 1) == 0 ? String(Int($0)) : String($0) }.joined(separator: " + ")))
+                        .font(Typo.body).foregroundStyle(Brand.muted).frame(maxWidth: .infinity)
+                    if months.count > 1 {
+                        Segments(options: months.indices.map { ($0, name(months[$0], short: true)) }, selected: i) { at = $0 }
+                    }
+                }
+            }
         }
     }
 }

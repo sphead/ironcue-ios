@@ -9,56 +9,6 @@ struct SignInView: View {
     var body: some View { SignInPanel() }
 }
 
-/// Three short slides on first launch (once per install), with Skip.
-struct IntroSlides: View {
-    let onDone: () -> Void
-    @State private var page = 0
-
-    private var slides: [(icon: String, title: String, body: String)] { [
-        ("dumbbell.fill", tr("Your coach suggests every weight"), tr("Ironcue suggests what to lift today, how many reps, and how long to rest. And why.")),
-        ("slider.horizontal.3", tr("Adapts to your day"), tr("Tired, short on time or the gym is packed? Today's workout adjusts, and your progress keeps going.")),
-        ("person.2.fill", tr("Train together, see progress"), tr("Link up with your training partner, share a weekly goal, and watch your strength climb.")),
-    ] }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Spacer()
-                Button(tr("Skip"), action: onDone).font(Typo.label).foregroundStyle(.white).padding()
-            }
-            TabView(selection: $page) {
-                ForEach(slides.indices, id: \.self) { i in
-                    VStack(spacing: 20) {
-                        Image(systemName: slides[i].icon)
-                            .font(.system(size: 56, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 128, height: 128)
-                            .background(Color.white.opacity(0.14), in: Circle())
-                            .accessibilityHidden(true)
-                        Text(slides[i].title).font(Typo.jakarta(26, .heavy, relativeTo: .title)).foregroundStyle(.white)
-                        Text(slides[i].body).font(Typo.jakarta(17, .regular, relativeTo: .body)).foregroundStyle(.white.opacity(0.85))
-                    }
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 32)
-                    .tag(i)
-                }
-            }
-            .tabViewStyle(.page(indexDisplayMode: .always))
-            Button {
-                if page == slides.count - 1 { onDone() } else { withAnimation { page += 1 } }
-            } label: {
-                Text(page == slides.count - 1 ? tr("Get started") : tr("Next"))
-                    .font(Typo.headline)
-                    .frame(maxWidth: .infinity, minHeight: 56)
-                    .foregroundStyle(Brand.blue)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 16))
-            }
-            .padding(20)
-        }
-        .background(Brand.blue.ignoresSafeArea())
-    }
-}
-
 /// Minimal sign-in: logo, one line, Sign in with Apple, a small "without an account" link, terms.
 struct SignInPanel: View {
     @Environment(AppModel.self) private var model
@@ -67,19 +17,25 @@ struct SignInPanel: View {
     @State private var error: String?
 
     var body: some View {
-        VStack(spacing: 14) {
-            Spacer()
-            // Rising bars: getting stronger, one workout at a time.
-            HStack(alignment: .bottom, spacing: 8) {
-                ForEach(Array([(40, 0x1E3A8A), (58, 0x1E40AF), (72, 0x2563EB), (96, 0x3B82F6), (124, 0x6EA8FF)].enumerated()), id: \.offset) { _, b in
-                    RoundedRectangle(cornerRadius: 6).fill(Color(hex: UInt32(b.1))).frame(width: 22, height: CGFloat(b.0))
-                }
-            }
-            .frame(height: 130, alignment: .bottom)
-            .accessibilityHidden(true)
-            Text(tr("A coach that picks your weights")).font(Typo.jakarta(32, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink).multilineTextAlignment(.center)
-            Text(tr("Log your sets. Ironcue tells you what to lift next time, so you keep getting stronger.")).font(Typo.body).foregroundStyle(Brand.muted).multilineTextAlignment(.center)
-            Spacer()
+        ZStack(alignment: .top) {
+            TabPageBackground()
+            BarbellPicture(name: "low").scaleEffect(1.22).frame(maxWidth: .infinity).padding(.top, 34)
+            LinearGradient(stops: [.init(color: Brand.page.opacity(0), location: 0.28), .init(color: Brand.page, location: 0.52)], startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea()
+            HStack { Spacer(); LanguageButton() }.padding(.horizontal, 18).padding(.top, 6).zIndex(1)
+            panel
+        }
+        .sheet(item: $doc) { LegalDocSheet(doc: $0) }
+    }
+
+    private var panel: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Spacer(minLength: 220)
+            LogoMark(size: 56).clipShape(RoundedRectangle(cornerRadius: 16)).accessibilityHidden(true)
+            Text(tr("Keep your training safe")).font(Typo.jakarta(34, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(tr("Sign in so you can back up your workouts and train with friends. It's optional.")).font(Typo.body).foregroundStyle(Brand.muted)
+                .fixedSize(horizontal: false, vertical: true).padding(.bottom, 8)
 
             if let error {
                 Text(error).font(Typo.small).foregroundStyle(Brand.down).frame(maxWidth: .infinity, alignment: .leading)
@@ -106,9 +62,7 @@ struct SignInPanel: View {
             .frame(height: 56)
             .clipShape(RoundedRectangle(cornerRadius: 16))
 
-            Button(tr("Continue without an account")) { model.skipSignIn() }
-                .font(Typo.label).tint(Brand.link)
-                .frame(minHeight: 44)
+            SecondaryButton(title: tr("Continue without an account")) { model.skipSignIn() }
 
             HStack(spacing: 4) {
                 Text(tr("By continuing you agree to the")).foregroundStyle(Brand.muted)
@@ -119,11 +73,10 @@ struct SignInPanel: View {
             .font(Typo.small)
             .tint(Brand.link)
             .lineLimit(1)
-            .minimumScaleFactor(0.8)
+            .minimumScaleFactor(0.7)
+            .frame(maxWidth: .infinity, minHeight: 44)
         }
-        .padding(24)
-        .background(Brand.page)
-        .sheet(item: $doc) { LegalDocSheet(doc: $0) }
+        .padding(.horizontal, 24).padding(.bottom, 8)
     }
 }
 
@@ -152,35 +105,103 @@ struct LegalScrollBox: View {
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line))
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
     }
 }
 
-/// First launch: one short screen. Everything to read is in one scrolling box; one tick and one button.
+/// First launch: three things to know, one tick (with the full texts one tap away) and one button.
 struct ConsentView: View {
     @Environment(AppModel.self) private var model
     @State private var agree = false
     @State private var tried = false
+    @State private var doc: LegalDoc?
+    @State private var safety = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(tr("Before you start")).font(Typo.title).foregroundStyle(Brand.ink)
-            Text(tr("Exercise carries risk. Please read the safety notice and the terms below.")).font(Typo.body).foregroundStyle(Brand.muted)
-            LegalScrollBox().frame(maxHeight: .infinity)
-            CheckRow(text: tr("I've read the health and safety notice, I agree to the Terms of Use and Privacy Policy, and I am {0} or older.", LegalText.minAge), checked: $agree)
-            if tried && !agree {
-                Text(tr("Please tick the box to continue.")).font(Typo.small).foregroundStyle(Brand.down)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(tr("Before you start")).font(Typo.jakarta(30, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink)
+                Text(tr("Three things, then you're in.")).font(Typo.body).foregroundStyle(Brand.muted)
+                VStack(spacing: 0) {
+                    Button { safety = true } label: {
+                        row("heart", tr("Not medical advice"), tr("Suggestions are estimates. You decide what to lift. Lifting has real risks: stop if something feels wrong."))
+                    }
+                    .buttonStyle(.plain)
+                    Rectangle().fill(Brand.divider).frame(height: 1)
+                    row("lock", tr("Your workouts are private"), tr("No ads. We only back them up if you sign in and say yes."))
+                    Rectangle().fill(Brand.divider).frame(height: 1)
+                    row("person", tr("For people {0} and over", LegalText.minAge), nil)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 4)
+                .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+
+                VStack(alignment: .leading, spacing: 4) {
+                    CheckRow(text: tr("I've read the health and safety notice, I agree to the Terms of Use and Privacy Policy, and I am {0} or older.", LegalText.minAge), checked: $agree)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 14) { links }
+                        VStack(alignment: .leading, spacing: 0) { links }
+                    }
+                }
+                .padding(16)
+                .background(agree ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(agree ? Brand.blueBorder : Brand.line))
+
+                if tried && !agree { Text(tr("Please tick the box to continue.")).font(Typo.small).foregroundStyle(Brand.down) }
+                PrimaryButton(title: tr("Agree and continue")) {
+                    tried = true
+                    if agree { model.acceptTerms() }
+                }
+                SecondaryButton(title: tr("Back to sign-in")) { model.signOut() }
+                Text(tr("Saved with your account if you sign in, so you're asked again only when the terms change."))
+                    .font(Typo.small).foregroundStyle(Brand.muted).multilineTextAlignment(.center).frame(maxWidth: .infinity)
             }
-            PrimaryButton(title: tr("Agree and continue")) {
-                tried = true
-                if agree { model.acceptTerms() }
-            }
-            Button(tr("Back to sign-in")) { model.signOut() }
-                .font(Typo.label).frame(maxWidth: .infinity, minHeight: 44).tint(Brand.muted)
+            .padding(18)
         }
-        .padding(20)
-        .background(Brand.page)
+        .background(TabPageBackground())
+        .sheet(item: $doc) { LegalDocSheet(doc: $0) }
+        .sheet(isPresented: $safety) {
+            NavigationStack {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        ForEach(Array(LegalText.healthSafetySummary.enumerated()), id: \.offset) { _, item in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.title).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                                Text(item.body).font(Typo.body).foregroundStyle(Brand.muted)
+                            }
+                        }
+                    }
+                    .padding(20)
+                }
+                .background(Brand.page)
+                .navigationTitle(tr("Health and safety")).navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Close")) { safety = false } } }
+            }
+        }
+    }
+
+    @ViewBuilder private var links: some View {
+        Group {
+            Button(tr("Health and safety")) { safety = true }
+            Button(tr("Terms of Use")) { doc = .terms }
+            Button(tr("Privacy Policy")) { doc = .privacy }
+        }
+        .font(Typo.label).tint(Brand.link).frame(minHeight: 44)
+    }
+
+    private func row(_ icon: String, _ title: String, _ sub: String?) -> some View {
+        HStack(spacing: 14) {
+            IconTile(icon: icon)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                if let sub { Text(sub).font(Typo.small).foregroundStyle(Brand.muted).multilineTextAlignment(.leading) }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 12)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -359,8 +380,8 @@ struct OnboardingDetailsView: View {
                 .textContentType(.givenName)
                 .font(Typo.headline)
                 .padding(16)
-                .background(Brand.card, in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line))
+                .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
         case 1:
             title(tr("What's your main goal?"))
             ForEach(Goal.allCases, id: \.self) { g in option(p.goal == g, g.label, g.blurb) { p.goal = g } }
@@ -440,8 +461,8 @@ struct OnboardingDetailsView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
             .padding(.horizontal, 18)
-            .background(selected ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(selected ? Brand.blue : Brand.line, lineWidth: selected ? 2 : 1))
+            .background(selected ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(selected ? Brand.blue : Brand.line, lineWidth: selected ? 2 : 1))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -667,8 +688,8 @@ func miniCard(_ title: String, _ sub: String?, _ selected: Bool, _ action: @esca
         }
         .padding(10)
         .frame(maxWidth: .infinity, minHeight: sub == nil ? 48 : 64, alignment: sub == nil ? .center : .leading)
-        .background(selected ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(selected ? Brand.blue : Brand.line, lineWidth: selected ? 1.5 : 1))
+        .background(selected ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(selected ? Brand.blue : Brand.line, lineWidth: selected ? 1.5 : 1))
     }
     .buttonStyle(.plain)
     .accessibilityAddTraits(selected ? .isSelected : [])

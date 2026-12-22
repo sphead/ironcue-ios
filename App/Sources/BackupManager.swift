@@ -55,6 +55,15 @@ final class BackupManager {
     weak var model: AppModel?
 
     private(set) var enabled: Bool
+    /// Signed in, and this account hasn't been asked "Back up your workouts?" on this phone yet.
+    private(set) var needsChoice: Bool
+
+    private static func needsChoiceNow() -> Bool {
+        guard SessionKeychain.token != nil else { return false }
+        guard let asked = UserDefaults.standard.string(forKey: "backupAskedFor") else { return true }
+        guard !asked.isEmpty, let me = SessionKeychain.userId else { return false }
+        return asked != me
+    }
     private(set) var running = false
     private(set) var lastSyncAt: Date?
     /// Shown in Account when something needs the user (offline, sign in again…).
@@ -69,8 +78,10 @@ final class BackupManager {
     private var again = false
 
     init() {
-        enabled = defaults.object(forKey: "backupEnabled") as? Bool ?? true
         let last = defaults.double(forKey: "backupLastSyncAt")
+        // Never on by itself: only if the user said yes, or was already backing up before this was asked.
+        enabled = defaults.object(forKey: "backupEnabled") as? Bool ?? (last > 0)
+        needsChoice = Self.needsChoiceNow()
         lastSyncAt = last > 0 ? Date(timeIntervalSince1970: last) : nil
         checked = last > 0
     }
@@ -78,6 +89,8 @@ final class BackupManager {
     func setEnabled(_ on: Bool) {
         enabled = on
         defaults.set(on, forKey: "backupEnabled")
+        defaults.set(SessionKeychain.userId ?? "", forKey: "backupAskedFor")
+        needsChoice = false
         problem = nil
         if on { syncSoon() }
     }
@@ -104,11 +117,16 @@ final class BackupManager {
     }
 
     /// Forget the link to the server backup (sign out / account deleted). Data on the phone is kept.
-    func reset() {
+    func reset(forget: Bool = false) {
         pending?.cancel()
         pendingAt = nil
         for k in ["backupLastVersion", "backupLastHash", "backupLastSyncAt"] { defaults.removeObject(forKey: k) }
         lastSyncAt = nil; problem = nil; restoredWorkouts = 0; checked = false
+        if forget { defaults.removeObject(forKey: "backupAskedFor") }
+        // Another account (or a first sign-in): off until the user answers.
+        needsChoice = Self.needsChoiceNow()
+        if needsChoice || forget { defaults.removeObject(forKey: "backupEnabled") }
+        enabled = !needsChoice && defaults.bool(forKey: "backupEnabled")
     }
 
     func clearRestoredNotice() { restoredWorkouts = 0 }

@@ -265,6 +265,10 @@ public struct CoachAnswer: Sendable {
 }
 
 public enum CoachQA {
+    public static var pain: String { tr("What if something hurts?") }
+    /// "Why did my <exercise> go down?", for the lifts you train most.
+    public static func whyDrop(_ name: String) -> String { tr("Why did {0} go down?", name) }
+
     public static var starters: [String] { [
         tr("Why did my bench drop?"),
         tr("Can I train legs two days in a row?"),
@@ -272,6 +276,8 @@ public enum CoachQA {
         tr("Am I getting stronger?"),
         tr("I'm stuck. What now?"),
         tr("What does reps left mean?"),
+        tr("What happens after a break?"),
+        pain,
     ] }
 
     public static func answer(
@@ -320,7 +326,8 @@ public enum CoachQA {
             return CoachAnswer(
                 tr("Weights go down for a few reasons: you missed the bottom of the rep range twice, your estimated max stalled for 3 sessions ") +
                     tr("(a planned lighter session), you're back after 2+ weeks off, it's a program lighter week, or you tapped \"Feeling off\" or \"Too heavy\". ") +
-                    tr("Tell me the exercise (for example \"why did my squat drop?\") and I'll check your logs."))
+                    tr("Pick an exercise below and I'll check your logs."),
+                topTrained(exercises, history).map { whyDrop($0.name) })
         }
         if has("in a row", "two days", "2 days", "back to back", "every day", "consecutive", "same muscle", "again today", "de suite", "deux jours", "consécutif", "chaque jour", "seguidos", "dos días", "cada día", "todos los días") {
             let m = muscle ?? .quads
@@ -398,6 +405,12 @@ public enum CoachQA {
 
     static func lastTrained(_ m: Muscle, _ exercises: [ExerciseInfo], _ history: [Int64: [ExerciseSession]]) -> Int64? {
         exercises.filter { $0.muscle == m }.flatMap { history[$0.id] ?? [] }.map(\.timestamp).max()
+    }
+
+    /// Up to three lifts you've logged most.
+    static func topTrained(_ exercises: [ExerciseInfo], _ history: [Int64: [ExerciseSession]]) -> [ExerciseInfo] {
+        let done = exercises.filter { (history[$0.id]?.count ?? 0) > 0 }
+        return Array(stableSorted(done) { (history[$0.id]?.count ?? 0) > (history[$1.id]?.count ?? 0) }.prefix(3))
     }
 
     static func mostTrained(_ exercises: [ExerciseInfo], _ history: [Int64: [ExerciseSession]]) -> ExerciseInfo? {
