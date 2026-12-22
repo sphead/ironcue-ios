@@ -416,7 +416,7 @@ struct ProView: View {
                 if model.pro {
                     // Apple's own sheet, inside the app: works for App Store, TestFlight and sandbox purchases
                     // (the web page can't show TestFlight ones).
-                    SecondaryButton(title: tr("Manage subscription")) { manage = true }
+                    SecondaryButton(title: tr("Manage or cancel subscription")) { manage = true }
                 } else {
                     plans
                 }
@@ -708,7 +708,6 @@ struct AddGoalSheet: View {
 struct AskCoachSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @State private var text = ""
 
     var body: some View {
         NavigationStack {
@@ -735,20 +734,6 @@ struct AskCoachSheet: View {
                     HStack(spacing: 6) {
                         ForEach(model.chatSuggestions, id: \.self) { s in QuickReply(label: s) { model.ask(s) } }
                     }
-                }
-                HStack {
-                    TextField(tr("Ask about your training…"), text: $text)
-                        .textFieldStyle(.roundedBorder)
-                        .submitLabel(.send)
-                        .onSubmit { model.ask(text); text = "" }
-                    Button {
-                        model.ask(text)
-                        text = ""
-                    } label: {
-                        Image(systemName: "paperplane.fill").frame(width: 44, height: 44)
-                    }
-                    .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
-                    .accessibilityLabel(tr("Send"))
                 }
             }
             .padding(16)

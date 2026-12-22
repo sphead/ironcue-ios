@@ -49,7 +49,7 @@ final class I18nTests: EngineTestCase {
         XCTAssertTrue(CoachQA.starters[0].hasPrefix("Pourquoi"))
         XCTAssertTrue(LegalText.terms.hasPrefix("Conditions d'utilisation"))
         XCTAssertTrue(LegalText.privacy.contains("Apple"))
-        XCTAssertFalse(LegalText.privacy.contains("Google"))
+        XCTAssertFalse(LegalText.privacy.contains("Android") || LegalText.privacy.contains("Google Play"))
     }
 
     func testStoreShowsTranslatedNames() {

@@ -26,6 +26,7 @@ struct HomeView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(Brand.warnBg, in: RoundedRectangle(cornerRadius: 14))
                     }
+                    ProRenewalCard()
                     ProgramPausedCard()
                     todayCard
                     if brandNew {

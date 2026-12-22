@@ -133,6 +133,14 @@ enum Notifier {
         }
     }
 
+    /// The "Pro renews on…" reminder. Always on: it's about money. nil cancels it.
+    static func scheduleProRenewal(at: Int64?, text: (title: String, body: String)?) {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["pro"])
+        guard let at, let text else { return }
+        let when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: Date(timeIntervalSince1970: Double(at) / 1000))
+        add("pro", text.title, text.body, UNCalendarNotificationTrigger(dateMatching: when, repeats: false))
+    }
+
     private static func add(_ id: String, _ title: String, _ body: String, _ trigger: UNNotificationTrigger) {
         let c = UNMutableNotificationContent()
         c.title = title
