@@ -527,7 +527,7 @@ public enum ProgressionEngine {
             if let est = StartingWeights.forExercise(ex, starting, reps: sch.repMax, rir: sch.targetRir) {
                 return PlannedExercise(
                     ex, sets(est, sch.repMax),
-                    tr("First time: about {0}", Units.w(est)) + (ex.equipType == .dumbbell ? tr(" per dumbbell") : "") +
+                    tr("First time: about {0}", planned(est, stepOf(ex))) + (ex.equipType == .dumbbell ? tr(" per dumbbell") : "") +
                         tr(", estimated from people with your build and experience, and set on the light side on purpose. ") +
                         tr("If {0} reps feel easy, go up a step. Ironcue calibrates after this session.", sch.repMax)
                 )
@@ -580,8 +580,8 @@ public enum ProgressionEngine {
                 return PlannedExercise(
                     ex, sets(back, sch.repMin),
                     back >= prevTop
-                        ? tr("Deload done. Back to {0} for {1} reps; you should feel fresher.", Units.w(prevTop), sch.repMin)
-                        : tr("Deload done. Heading back to {0}: {1} today for {2} reps (at most about 10% more than last time).", Units.w(prevTop), Units.w(back), sch.repMin)
+                        ? tr("Deload done. Back to {0} for {1} reps; you should feel fresher.", planned(prevTop, step), sch.repMin)
+                        : tr("Deload done. Heading back to {0}: {1} today for {2} reps (at most about 10% more than last time).", Units.w(prevTop), planned(back, step), sch.repMin)
                 )
             }
         }
@@ -597,7 +597,7 @@ public enum ProgressionEngine {
                 return PlannedExercise(
                     ex, sets(w, sch.repMin + 1),
                     tr("Estimated 1RM hasn't improved in 3 sessions ({0} → {1}). ", Units.num(before), Units.w(recent)) +
-                        tr("Deload ~10% to {0} this session, then build back up.", Units.w(w))
+                        tr("Deload ~10% to {0} this session, then build back up.", planned(w, step))
                 )
             }
         }
@@ -613,7 +613,7 @@ public enum ProgressionEngine {
                 let w = lower(roundTo(top * 0.95, step), top, step)
                 return PlannedExercise(
                     ex, sets(w, sch.repMin),
-                    tr("Missed {0} reps at {1} two sessions in a row → drop to {2} and rebuild.", sch.repMin, Units.w(top), Units.w(w))
+                    tr("Missed {0} reps at {1} two sessions in a row → drop to {2} and rebuild.", sch.repMin, Units.w(top), planned(w, step))
                 )
             }
             return PlannedExercise(
@@ -672,6 +672,9 @@ public enum ProgressionEngine {
         let next = target >= current ? current - step : min(target, current - step)
         return max(step, next)
     }
+
+    /// The weight as `prescribe` will plan it, so the coach's words and the plan show the same number.
+    private static func planned(_ kg: Double, _ step: Double) -> String { Units.w(Units.lbs && kg > 0 ? roundTo(kg, step) : kg) }
 
     /// Kotlin's kotlin.math.round rounds halves to even; match it exactly.
     public static func roundTo(_ value: Double, _ step: Double) -> Double {

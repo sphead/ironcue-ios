@@ -47,6 +47,15 @@ final class ProgressionEngineTests: EngineTestCase {
         XCTAssertEqual(6, p.sets[0].reps)
     }
 
+    func testPoundReasonNamesTheWeightOnTheCard() {
+        Units.lbs = true
+        // Weights logged in kg don't land on 5 lb steps: the words must still match the planned weight.
+        for top in [51.0, 52.0, 53.3] {
+            let p = ProgressionEngine.prescribe(bench, scheme, [session(2 * day, top, 8, 8, 8), session(day, 57.5, 8, 8, 8)])
+            XCTAssertTrue(p.reason.contains(Units.w(p.sets[0].weightKg!)), p.reason)
+        }
+    }
+
     func testMissedTwiceDropsWeight() {
         let h = [session(2 * day, 60, 5, 5, 4), session(day, 60, 5, 4, 4)]
         XCTAssertLessThan(ProgressionEngine.prescribe(bench, scheme, h).sets[0].weightKg!, 60)
