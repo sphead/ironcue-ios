@@ -78,8 +78,8 @@ struct FriendRequestBanner: View {
                     }
                 }
                 .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(dark ? Focus.card : Brand.blueSoft, in: RoundedRectangle(cornerRadius: 16))
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(dark ? Focus.border : Brand.blueBorder))
+                .background(dark ? Focus.card : Brand.blueSoft, in: RoundedRectangle(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(dark ? Focus.border : Brand.blueBorder))
                 .contentShape(Rectangle())
                 .onTapGesture { friends.showRequests = true }
             }
@@ -159,7 +159,9 @@ struct LivePromptBanner: View {
                 Button(tr("OK")) { model.livePrompt = nil }.foregroundStyle(Focus.text)
             }
             .padding(.horizontal, 14).padding(.vertical, 10)
-            .background(Focus.control, in: RoundedRectangle(cornerRadius: 14))
+            .background(Focus.card, in: RoundedRectangle(cornerRadius: 20)).overlay(RoundedRectangle(cornerRadius: 20).stroke(Focus.border))
+            // Stays 4 seconds, like the other banners.
+            .task(id: text) { try? await Task.sleep(for: .seconds(4)); if !Task.isCancelled && model.livePrompt == text { model.livePrompt = nil } }
         }
     }
 }

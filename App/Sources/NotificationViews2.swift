@@ -249,7 +249,7 @@ struct ActivityBannerHost: ViewModifier {
         content.overlay(alignment: .top) {
             if let i = model.banners.first {
                 HStack(spacing: 10) {
-                    Avatar(name: i.displayName ?? i.names.first ?? i.username ?? "I", size: 36)
+                    Avatar(name: i.displayName ?? i.names.first ?? i.username ?? "I", size: 40, username: i.username)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(i.displayName ?? i.names.first ?? tr("Ironcue")).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1)
                         Text(CommunityCheck.line(i)).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
@@ -258,7 +258,7 @@ struct ActivityBannerHost: ViewModifier {
                     if !i.muscles.isEmpty { ActivityThumb(muscles: i.muscles) }
                 }
                 .padding(.horizontal, 14).padding(.vertical, 12)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
+                .background(Brand.card, in: RoundedRectangle(cornerRadius: 22))
                 .overlay(RoundedRectangle(cornerRadius: 22).stroke(Brand.line))
                 .shadow(color: .black.opacity(0.25), radius: 14, y: 6)
                 .padding(.horizontal, 12)
