@@ -745,7 +745,8 @@ final class AppModel {
     private(set) var recordBurst = 0
     private(set) var recordName = ""
     /// The old and the new best (kg) and the reps, for "break the old number".
-    private(set) var recordFrom = 0.0, recordTo = 0.0, recordReps = 0
+    struct Broke { var from = 0.0, to = 0.0, reps = 0 }
+    private(set) var broke = Broke()
 
     func logSet(_ s: WorkoutSet) {
         let firstSet = active?.sets.contains { $0.completed } == false && !clockTapped
@@ -754,7 +755,7 @@ final class AppModel {
         let before = completedSets.filter { $0.exerciseId == s.exerciseId && $0.workoutId != active?.id }.map(\.weightKg).max()
         if let before, t.weightKg > before, t.reps > 0, AntiCheat.plausibleRecord(weightKg: t.weightKg, reps: t.reps, previousBestKg: before) {
             recordName = exercise(s.exerciseId)?.name ?? ""
-            (recordFrom, recordTo, recordReps) = (before, t.weightKg, t.reps)
+            broke = Broke(from: before, to: t.weightKg, reps: t.reps)
             recordBurst += 1
         }
         store.updateSet(t)

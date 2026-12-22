@@ -17,7 +17,7 @@ struct WorkoutView: View {
                 NoActiveWorkout(goToCoach: goToCoach)
             }
         }
-        .overlay { RecordBurst(trigger: model.recordBurst, name: model.recordName, from: model.recordFrom, to: model.recordTo, reps: model.recordReps) }
+        .overlay { RecordBurst(trigger: model.recordBurst, name: model.recordName, from: model.broke.from, to: model.broke.to, reps: model.broke.reps) }
         .toolbarBackground(model.active != nil ? Focus.bg : Brand.card, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
         .modifier(WorkoutScheme(alwaysDark: alwaysDark))
