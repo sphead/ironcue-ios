@@ -19,7 +19,7 @@ struct SignInPanel: View {
     var body: some View {
         ZStack(alignment: .top) {
             TabPageBackground()
-            BarbellPicture(name: "low").scaleEffect(1.22).frame(maxWidth: .infinity).padding(.top, 34)
+            ForgeView(piece: .kb, stage: 0).frame(maxWidth: .infinity).frame(height: 300).padding(.top, 54)
             LinearGradient(stops: [.init(color: Brand.page.opacity(0), location: 0.28), .init(color: Brand.page, location: 0.52)], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
             HStack { Spacer(); LanguageButton() }.padding(.horizontal, 18).padding(.top, 6).zIndex(1)
@@ -32,9 +32,9 @@ struct SignInPanel: View {
         VStack(alignment: .leading, spacing: 10) {
             Spacer(minLength: 220)
             LogoMark(size: 56).clipShape(RoundedRectangle(cornerRadius: 16)).accessibilityHidden(true)
-            Text(tr("Keep your training safe")).font(Typo.jakarta(34, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink)
+            Text(tr("Your iron starts rough")).font(Typo.jakarta(34, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink)
                 .fixedSize(horizontal: false, vertical: true)
-            Text(tr("Sign in so you can back up your workouts and train with friends. It's optional.")).font(Typo.body).foregroundStyle(Brand.muted)
+            Text(tr("Every workout shapes it. Your coach suggests each weight, and you decide what to lift. Signing in backs it up; it's optional.")).font(Typo.body).foregroundStyle(Brand.muted)
                 .fixedSize(horizontal: false, vertical: true).padding(.bottom, 8)
 
             if let error {

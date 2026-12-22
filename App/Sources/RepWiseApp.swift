@@ -180,7 +180,8 @@ struct RootView: View {
                 partner.stopPolling()
                 model.backup.syncSoon()   // back up what was done in this visit
                 model.refreshNotifications()
-                WidgetBridge.save(plan: model.plan, goal: model.weekGoal, inProgress: model.active != nil)
+                WidgetBridge.save(plan: model.plan, goal: model.weekGoal, inProgress: model.active != nil,
+                                  piece: IronArt.forge(model.forge.piece, model.forge.stage), grooves: model.lastGrooves)
             }
         }
         .onChange(of: theme) { _, t in (AppTheme(rawValue: t) ?? .system).apply() }

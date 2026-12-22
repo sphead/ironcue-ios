@@ -211,17 +211,72 @@ private struct SignedOutCard: View {
 
 // MARK: - Feed
 
-private func storyLine(_ p: SocialAPI.Post) -> String {
-    let w = p.workout
-    let title = w.title.isEmpty ? tr("their workout") : w.title
-    if w.volumeKg <= 0 { return tr("{0} sets on {1}.", w.sets, title) }
-    let total = PostUnits.whole(w.volumeKg, postUnit: w.unit)
-    guard let pct = p.extras.changePct, pct != 0 else { return tr("Lifted {0} on {1}.", total, title) }
-    return pct > 0 ? tr("Lifted {0} on {1}, {2}% more than last time.", total, title, pct)
-                   : tr("Lifted {0} on {1}, {2}% less than last time.", total, title, -pct)
-}
+/// The picture or number on top of a post.
+struct PostCover: View {
+    @Environment(AppModel.self) private var model
+    let post: SocialAPI.Post
+    /// The composer asks for one cover; nil = the post's own.
+    var cover: String? = nil
 
-private let muscleShades: [Color] = [Color(hex: 0x2563EB), Color(hex: 0x60A5FA), Color(hex: 0xBFDBFE)]
+    static func big(_ p: SocialAPI.Post) -> (String, String) {
+        let w = p.workout, t = PostUnits.whole(w.volumeKg, postUnit: w.unit)
+        guard w.volumeKg > 0 else { return ("\(w.sets)", w.sets == 1 ? tr("set") : tr("sets")) }
+        let cut = t.lastIndex(of: " ") ?? t.endIndex
+        return (String(t[..<cut]), t[cut...].trimmingCharacters(in: .whitespaces))
+    }
+    static func line(_ p: SocialAPI.Post) -> String {
+        let thing = p.workout.volumeKg > 0 ? RealThing.text(p.workout.volumeKg) : nil
+        guard let pct = p.extras.changePct, pct != 0 else { return thing ?? "" }
+        let change = pct > 0 ? tr("{0}% more than last time", pct) : tr("{0}% less than last time", -pct)
+        return thing.map { $0 + " · " + change } ?? change
+    }
+
+    var body: some View {
+        let kind = cover ?? post.extras.cover, big = Self.big(post), line = Self.line(post)
+        VStack(alignment: .leading, spacing: 10) {
+            if kind == "record", let b = post.extras.broken {
+                panel {
+                    Text(tr(b.name)).font(Typo.bodyBold)
+                    HStack(alignment: .lastTextBaseline, spacing: 4) {
+                        CrackedNumber(text: Units.num(b.from), cracks: 13, size: 72, behind: Color(hex: 0x2A0C14)).frame(width: 118)
+                        Text(Units.num(b.to)).font(.custom("BarlowCondensed-Bold", fixedSize: 124)).foregroundStyle(IronArt.ember).lineLimit(1).minimumScaleFactor(0.5)
+                    }
+                    .frame(height: 130)
+                    Text("\(Units.label) × \(b.reps)").font(Typo.bodyBold)
+                }
+                .accessibilityElement(children: .ignore).accessibilityLabel(tr("New record: {0}, before {1}", "\(tr(b.name)) \(Units.w(b.to))", Units.w(b.from)))
+            } else if kind == "program", let p = post.extras.piece {
+                panel {
+                    HStack(spacing: 10) {
+                        IronImage(name: IronArt.forge(p.kind, 0)).frame(width: 84, height: 84).brightness(0.09)
+                        Image(systemName: "arrow.right").font(.title3.weight(.heavy))
+                        IronImage(name: IronArt.forge(p.kind, Forge.stages)).frame(width: 168, height: 168)
+                    }
+                    Text(tr("{0} weeks, {1} workouts", p.weeks, p.workouts)).font(Typo.jakarta(22, .heavy)).multilineTextAlignment(.center)
+                    if let n = ProgramCatalog.byId(p.program)?.name { Text(n).font(Typo.small) }
+                }
+            } else if kind == "plate" {
+                panel { PlateView(grooves: model.postGrooves(post), big: big.0, small: big.1).frame(height: 236) }
+                if !line.isEmpty { Text(line).font(Typo.bodyBold).foregroundStyle(Brand.ink) }
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .lastTextBaseline, spacing: 6) {
+                        Text(big.0).font(Typo.number(80)).lineLimit(1).minimumScaleFactor(0.5)
+                        Text(big.1).font(Typo.number(28))
+                    }
+                    if !line.isEmpty { Text(line).font(Typo.bodyBold) }
+                }
+                .foregroundStyle(Brand.ink).accessibilityElement(children: .combine)
+                MuscleStrip(muscles: post.extras.muscles.map { (muscleLabel($0.key), $0.sets) })
+            }
+        }
+    }
+
+    private func panel<C: View>(@ViewBuilder _ c: () -> C) -> some View {
+        VStack(spacing: 6, content: c).foregroundStyle(.white).padding(16).frame(maxWidth: .infinity)
+            .background(IronArt.night, in: RoundedRectangle(cornerRadius: 18))
+    }
+}
 
 /// A post in the feed, kept short: who and when, "Lifted 6,506 lb on Legs", a bar of sets per muscle, the top 3
 /// exercises with their pictures, and reactions. Tap it for the post page (muscle chart, every exercise, records,
@@ -238,8 +293,6 @@ struct StoryPostRow: View {
     /// The official account's own posts: pin to / unpin from the top of its page.
     var onPin: (() -> Void)? = nil
     var pinned = false
-    /// Your profile only: your 30-day average per group, drawn behind this workout's spider chart.
-    var avg30: [Double]? = nil
     @State private var reporting = false
     @State private var confirmBlock = false
     @State private var doubleTaps = 0
@@ -298,23 +351,22 @@ struct StoryPostRow: View {
             if post.kind == "workout" {
                 Group {
                     if !post.caption.isEmpty { Text(post.caption).font(Typo.body).lineLimit(compact ? 3 : nil) }
-                    Text(storyLine(post)).font(Typo.headline).foregroundStyle(Brand.ink)
-                    if let avg30 { OwnSpider(post: post, avg: avg30) }
-                    // The best sets on the left, what it worked on the right.
-                    HStack(alignment: .center, spacing: 12) {
+                    if compact || preview { PostCover(post: post) }
+                    // The best three lifts (the post page lists every exercise).
+                    if compact || preview, post.extras.cover != "record", post.extras.cover != "program" {
                         VStack(spacing: 0) {
                             ForEach(Array(w.exercises.filter { !$0.best.isEmpty }.prefix(3).enumerated()), id: \.offset) { n, e in
                                 if n > 0 { Rectangle().fill(Brand.line).frame(height: 1) }
                                 HStack(spacing: 8) {
-                                    Text(tr(e.name)).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                                    Text(tr(e.name)).font(Typo.body).foregroundStyle(Brand.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                                     Spacer(minLength: 4)
                                     Text(PostUnits.best(e.best, postUnit: w.unit)).font(Typo.number(20)).foregroundStyle(Brand.ink).lineLimit(1).fixedSize()
                                 }
                                 .padding(.vertical, 7).accessibilityElement(children: .combine)
                             }
                         }
-                        BodyThumb(heat: model.postHeat(post)).frame(width: 100)
                     }
+                    if !compact && !preview { PostPlate(post: post) }
                 }
                 .contentShape(Rectangle())
                 // Double-tap: react 💪 (moves your reaction there; never stacks). Single tap opens the post.
@@ -407,6 +459,38 @@ struct PostRadarAndLifts: View {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/// The post page: the plate, and every exercise under it. Tap one and its muscle lights up on the plate.
+struct PostPlate: View {
+    @Environment(AppModel.self) private var model
+    let post: SocialAPI.Post
+    @State private var at: Int?
+    var body: some View {
+        let w = post.workout, big = PostCover.big(post)
+        let muscle = at.flatMap { w.exercises.indices.contains($0) ? model.muscle(named: w.exercises[$0].name) : nil }
+        let best = at.flatMap { w.exercises.indices.contains($0) ? w.exercises[$0].best : nil } ?? ""
+        VStack(spacing: 8) {
+            if post.extras.cover == "record" || post.extras.cover == "program" { PostCover(post: post) }
+            PlateView(grooves: model.postGrooves(post), big: muscle == nil || best.isEmpty ? big.0 : String(PostUnits.best(best, postUnit: w.unit).prefix { $0 != " " }), small: muscle?.label ?? big.1, lit: muscle.map(IronPlate.part))
+                .frame(maxWidth: .infinity).frame(height: 250)
+            ForEach(Array(w.exercises.enumerated()), id: \.offset) { i, e in
+                Button { at = at == i ? nil : i } label: {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(tr(e.name)).font(Typo.bodyBold).foregroundStyle(Brand.ink).multilineTextAlignment(.leading)
+                            Small([e.sets == 1 ? tr("1 set") : tr("{0} sets", e.sets), model.muscle(named: e.name)?.label].compactMap { $0 }.joined(separator: " · "))
+                        }
+                        Spacer(minLength: 0)
+                        if !e.best.isEmpty { Text(PostUnits.best(e.best, postUnit: w.unit)).font(Typo.number(22)).foregroundStyle(Brand.ink).lineLimit(1).fixedSize() }
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 8).frame(minHeight: 56)
+                    .background(at == i ? Brand.blueSoft : .clear, in: RoundedRectangle(cornerRadius: 14)).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityAddTraits(at == i ? .isSelected : [])
             }
         }
     }
@@ -521,6 +605,8 @@ struct CommentsSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var list: [SocialAPI.Comment] = []
+    @State private var stamps: [SocialAPI.Stamp] = []
+    @State private var stamping = false
     @State private var text = ""
     @State private var error: String?
     @State private var reporting: SocialAPI.Comment?
@@ -540,6 +626,7 @@ struct CommentsSheet: View {
                         }
                         Divider()
                     }
+                    if post.kind == "workout" { stampBoard }
                     if list.isEmpty { Text(tr("No comments yet.")).font(Typo.body).foregroundStyle(Brand.muted) }
                     ForEach(list) { c in
                         HStack(alignment: .top, spacing: 10) {
@@ -570,8 +657,46 @@ struct CommentsSheet: View {
             .navigationTitle(list.isEmpty ? tr("Comments") : list.count == 1 ? tr("1 comment") : tr("{0} comments", list.count))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Close")) { dismiss() }.tint(Brand.link) } }
-            .task(id: reload) { if case .ok(let l) = await SocialAPI.comments(post.id) { list = l } }
+            .task(id: reload) { if case .ok(let t) = await SocialAPI.comments(post.id) { list = t.comments; stamps = t.stamps } }
             .sheet(item: $reporting) { c in ReportSheet { reason in Task { _ = await SocialAPI.reportComment(c.id, reason: reason) } } }
+        }
+    }
+
+    /// Stamps people left, and the ones you can leave.
+    @ViewBuilder private var stampBoard: some View {
+        if !stamps.isEmpty {
+            VStack(spacing: 12) {
+                ForEach(stamps.sorted { $0.count > $1.count }.prefix(3), id: \.stamp) { s in StampView(stamp: s.stamp, count: s.count) }
+                let names = stamps.flatMap(\.names).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+                if !names.isEmpty { Small(tr("Stamped by {0}", names.prefix(3).joined(separator: ", ")), center: true) }
+            }
+            .frame(maxWidth: .infinity).padding(.vertical, 8)
+        }
+        if post.canComment {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(tr("Stamp it")).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 98), spacing: 8)], spacing: 8) {
+                    ForEach(StampWord.allCases) { w in
+                        let on = stamps.contains { $0.stamp == w && $0.mine }
+                        Button { stamp(w, !on) } label: {
+                            Text(w.word).font(Typo.number(20)).foregroundStyle(on ? .white : Brand.blueInk).lineLimit(1).minimumScaleFactor(0.6)
+                                .padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 44).background(on ? Brand.blue : Brand.blueSoft, in: Capsule())
+                        }
+                        .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                }
+            }
+            Divider()
+        }
+    }
+
+    private func stamp(_ w: StampWord, _ on: Bool) {
+        guard !stamping else { return }
+        stamping = true; error = nil
+        Task {
+            let r = await SocialAPI.stamp(post.id, w, on)
+            stamping = false
+            if case .ok = r { if on { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }; reload += 1 } else { error = tr("Couldn't stamp it. Try again.") }
         }
     }
 
@@ -852,10 +977,11 @@ struct UserPageView: View {
                         }
                     }
                     .padding(.vertical, 4)
+                    if !p.official { Small(tr("Rings: one for each week. Thick means a lot of training; thin and grey is a week off.")) }
                     if !p.mine, let prog = programName(p.programId) { Rows([Line("dumbbell.fill", prog, tr("The program they follow"), action: openPrograms).any()]) }
                     if let pinnedPost = p.pinned {
                         StoryPostRow(post: pinnedPost, onUser: {}, onChanged: { reload += 1 }, onCopy: { copying = pinnedPost },
-                                     onOpen: { opened = pinnedPost }, onPin: pinAction(p, pinnedPost), pinned: true, avg30: average30(p))
+                                     onOpen: { opened = pinnedPost }, onPin: pinAction(p, pinnedPost), pinned: true)
                     }
                     Segments(options: [(true, tr("Grid")), (false, tr("List"))], selected: grid) { grid = $0 }
                     if grid {
@@ -869,7 +995,7 @@ struct UserPageView: View {
                     } else {
                         ForEach(p.posts.filter { $0.id != p.pinned?.id }) { post in
                             StoryPostRow(post: post, onUser: {}, onChanged: { reload += 1 }, onCopy: { copying = post },
-                                         onOpen: { opened = post }, onPin: pinAction(p, post), avg30: average30(p))
+                                         onOpen: { opened = post }, onPin: pinAction(p, post))
                         }
                     }
                 } else {
@@ -891,17 +1017,6 @@ struct UserPageView: View {
             }
             .sheet(item: $copying) { p in CopyWorkoutSheet(post: p, goToWorkout: { dismiss(); goToWorkout() }) }
             .sheet(item: $opened) { p in PostDetailView(post: p, onCopy: { opened = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { copying = p } }, onChanged: { reload += 1 }) }
-    }
-
-    /// Your own posts: the average of the last 30 days, drawn behind each workout's chart.
-    private func average30(_ p: SocialAPI.UserPage) -> [Double]? {
-        guard embedded, p.mine else { return nil }
-        let since = Int64((Date().timeIntervalSince1970 - 30 * 86_400) * 1000)
-        let mine = p.posts.filter { $0.kind == "workout" && $0.createdAt >= since }
-        guard !mine.isEmpty else { return nil }
-        var sums = [Double](repeating: 0, count: 6)
-        for post in mine { for (i, v) in groupRaw(post).enumerated() { sums[i] += Double(v) } }
-        return sums.map { $0 / Double(mine.count) }
     }
 
     /// You can pin any one of your own posts (a second tap unpins).
@@ -948,9 +1063,33 @@ struct PostComposer: View {
         if !showRecords { s["records"] = [Any]() }
         if !showMuscles { s["muscles"] = [Any]() }
         if !showBadges { s["badges"] = [Any]() }
+        s["cover"] = cover
+        if !showWeights {
+            // Only sets and reps leave the phone.
+            s["volumeKg"] = 0; s["records"] = [Any](); s["changePct"] = nil; s["broken"] = nil
+            s["exercises"] = ((s["exercises"] as? [[String: Any]]) ?? []).map { e in
+                var e = e
+                if let b = e["best"] as? String, let r = b.components(separatedBy: " × ").last, b.contains(" × ") { e["best"] = r + " reps" }
+                return e
+            }
+        }
+        if !letCopy { s["noCopy"] = true }
         return s
     }
     @State private var showBadges = true
+    @State private var picked: String?
+    @State private var showWeights = true
+    @State private var letCopy = true
+    private var covers: [(String, String)] {
+        [("plate", tr("Plate")), ("number", tr("Big number"))]
+            + (summary["broken"] != nil && showWeights ? [("record", tr("Record"))] : []) + (summary["piece"] != nil ? [("program", tr("Program"))] : [])
+    }
+    /// What you picked, or the best thing this workout has to show.
+    private var cover: String {
+        let all = covers.map(\.0)
+        if let picked, all.contains(picked) { return picked }
+        return all.contains("program") ? "program" : all.contains("record") ? "record" : "plate"
+    }
     @State private var audience = "everyone"
     @State private var commentsMode = "followers"
     private var badgeCount: Int { ((summary["badges"] as? [Any]) ?? []).count }
@@ -961,7 +1100,7 @@ struct PostComposer: View {
         } bottom: {
             if postedId == nil && !undone {
                 BigButton(busy ? tr("Posting…") : tr("Post"), enabled: !busy) { send() }
-                if let share { ShareCardButton(summary: share) }
+                if let share { ShareCardButton(summary: share, plate: PlateInfo(summary: summary)) }
             }
         }
         .task(id: postedId) {
@@ -996,12 +1135,15 @@ struct PostComposer: View {
                                          caption: caption.trimmingCharacters(in: .whitespacesAndNewlines)) {
             StoryPostRow(post: p, onUser: {}, onChanged: {}, onCopy: {}, preview: true)
         }
+        Segments(options: covers, selected: cover) { picked = $0 }
         TextField(tr("Caption (optional)"), text: Binding(get: { caption }, set: { caption = String($0.prefix(140)) }), axis: .vertical).lineLimit(2...4).box()
         Small("\(caption.count)/140")
         Rows([
+            SwitchLine(nil, tr("Show my weights"), nil, on: showWeights) { showWeights = $0 }.any(),
+            SwitchLine(nil, tr("Let people copy it"), nil, on: letCopy) { letCopy = $0 }.any(),
             SwitchLine(nil, tr("Exercises and best sets"), nil, on: showExercises) { showExercises = $0 }.any(),
             hasMuscles ? SwitchLine(nil, tr("Muscle chart"), nil, on: showMuscles) { showMuscles = $0 }.any() : nil,
-            hasRecords ? SwitchLine(nil, tr("Records"), nil, on: showRecords) { showRecords = $0 }.any() : nil,
+            hasRecords && showWeights ? SwitchLine(nil, tr("Records"), nil, on: showRecords) { showRecords = $0 }.any() : nil,
             badgeCount > 0 ? SwitchLine(nil, tr("Badges ({0} earned in this workout)", badgeCount), nil, on: showBadges) { showBadges = $0 }.any() : nil,
         ])
         Caption(tr("Who can see this"))
@@ -1296,7 +1438,7 @@ struct PostTile: View {
     var body: some View {
         let w = post.workout
         VStack(alignment: .leading, spacing: 4) {
-            BodyThumb(heat: model.postHeat(post)).frame(maxWidth: .infinity)
+            PlateView(grooves: model.postGrooves(post), big: "\(w.sets)", small: tr("sets")).frame(maxWidth: .infinity)
             Text(w.title.isEmpty ? tr("Workout") : w.title).font(Typo.label.weight(.bold)).foregroundStyle(Brand.ink).lineLimit(1)
             Text(tr("{0} sets", w.sets) + " · " + ShortAgo.text(post.createdAt)).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1).minimumScaleFactor(0.8)
         }
@@ -1308,33 +1450,6 @@ struct PostTile: View {
 
 
 // MARK: - your profile as a page (You tab)
-
-/// Sets per chart axis (chest, back, shoulders, arms, legs, core) in a fixed order.
-private func groupRaw(_ post: SocialAPI.Post) -> [Int] {
-    let by = Dictionary(post.extras.muscles.map { ($0.key, $0.sets) }, uniquingKeysWith: +)
-    let g: ([String]) -> Int = { $0.reduce(0) { $0 + (by[$1] ?? 0) } }
-    return [g(["chest"]), g(["back"]), g(["shoulders"]), g(["biceps", "triceps", "arms"]), g(["quads", "hamstrings", "glutes", "calves", "legs"]), g(["core"])]
-}
-
-/// This workout's spider chart over a faint outline of your 30-day average, with the top muscles under it.
-struct OwnSpider: View {
-    let post: SocialAPI.Post
-    let avg: [Double]
-    var body: some View {
-        let raw = groupRaw(post)
-        if Radar.worthShowing(raw) {
-            let top = max(Double(raw.max() ?? 0), avg.max() ?? 0, 1)
-            VStack(spacing: 4) {
-                RadarChart(series: [RadarSeries(values: avg.map { min(max($0 / top, 0.04), 1) }, color: Brand.muted.opacity(0.5), dashed: true, filled: false),
-                                    RadarSeries(values: raw.map { min(max(Double($0) / top, 0.06), 1) }, color: Brand.blue)], size: 170,
-                           description: post.extras.muscles.map { "\(muscleLabel($0.key)) \($0.sets)" }.joined(separator: ", "))
-                Text(post.extras.muscles.prefix(3).map { "\(muscleLabel($0.key)) \($0.sets)" }.joined(separator: " · "))
-                    .font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
-            }
-            .frame(maxWidth: .infinity)
-        }
-    }
-}
 
 /// Your lifter card: level, name, program. Tap it to see your top lifts on the back.
 private struct LifterCard: View {
@@ -1361,7 +1476,7 @@ private struct LifterCard: View {
     private var front: some View {
         ZStack(alignment: .bottomLeading) {
             GeometryReader { g in
-                BarbellPicture(name: "face").frame(width: 380, height: 342).position(x: g.size.width - 90, y: 150)
+                RingsView(weeks: p.weeks.isEmpty ? [0] : p.weeks, seed: p.username).frame(width: 330, height: 330).position(x: g.size.width - 96, y: 128)
             }
             LinearGradient(stops: [.init(color: dark, location: 0.22), .init(color: dark.opacity(0.2), location: 0.75)], startPoint: .leading, endPoint: .trailing)
             LinearGradient(stops: [.init(color: .clear, location: 0.4), .init(color: dark, location: 0.95)], startPoint: .top, endPoint: .bottom)

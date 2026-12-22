@@ -100,6 +100,11 @@ struct CelebrationSheet: View {
         return tr("Workout done")
     }
 
+    private var plate: PlateInfo? {
+        guard let f = celebration.facts, f.sets > 0 else { return nil }
+        return PlateInfo(grooves: IronPlate.grooves(f.muscleSets), volumeKg: f.volumeKg, sets: f.sets)
+    }
+
     private func summaryStat(_ v: Double, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             CountUpText(target: v) { Fmt.number(($0).rounded()) }.font(Typo.number(48)).foregroundStyle(Brand.ink)
@@ -109,20 +114,31 @@ struct CelebrationSheet: View {
     }
 
     var body: some View {
-        let g = model.weekGoal
-        let plates = g.map { PlateCount.on(done: $0.workouts, target: $0.target) }
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    BarbellPicture(name: String(format: "l%02d", (plates ?? 4) * 9)).frame(maxWidth: .infinity).frame(height: 190).padding(.top, 20)
-                    HStack {
-                        Text(title.uppercased()).font(Typo.small.weight(.heavy)).foregroundStyle(Brand.link)
-                        Spacer()
-                        if let plates {
-                            Text(tr("{0} of 4 plates on", plates)).font(Typo.label).foregroundStyle(Brand.ink)
-                                .padding(.horizontal, 12).padding(.vertical, 8).background(Brand.card, in: Capsule())
+                    // The plate this workout made. When it finished a program, the piece comes first.
+                    if let done = celebration.finished, let p = ProgramCatalog.byId(done.program) {
+                        RedCard {
+                            Text(tr("{0} is finished", p.name)).font(Typo.title).foregroundStyle(Brand.ink)
+                            ForgeView(piece: done.piece, stage: Forge.stages).frame(maxWidth: .infinity).frame(height: 210)
+                            Small(tr("{0} workouts shaped it. It goes on your shelf.", done.workouts), center: true)
+                            ShelfRow { ForEach(Array(model.shelf.suffix(4)), id: \.at) { s in IronImage(name: IronArt.forge(s.piece, Forge.stages)).frame(maxWidth: 80) } }
+                        }
+                        .padding(.top, 20)
+                    }
+                    if let i = plate {
+                        PlateView(grooves: i.grooves, big: i.big, small: i.unit, turns: true).frame(maxWidth: .infinity).frame(height: 270).padding(.top, celebration.finished == nil ? 20 : 0)
+                        Small([tr("A groove for every set"), i.thing].compactMap { $0 }.joined(separator: " · "), center: true)
+                    }
+                    if let r = celebration.records.first(where: { $0.kind == .heaviest }) {
+                        RedCard {
+                            Text(r.name).font(Typo.title).foregroundStyle(Brand.ink)
+                            BreakNumber(old: Units.num(r.previous), new: Units.num(r.value), size: 130)
+                            Small(tr("{0} more than your best", Units.w(r.value - r.previous)), center: true)
                         }
                     }
+                    Text(title.uppercased()).font(Typo.small.weight(.heavy)).foregroundStyle(Brand.link)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(celebration.share.title).font(Typo.jakarta(34, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink)
                         Text(celebration.share.subtitle).font(Typo.body).foregroundStyle(Brand.muted)
@@ -183,9 +199,10 @@ struct CelebrationSheet: View {
                         if model.socialProfile?.isPublic == true { posting = true } else { community = true }
                     }
                 }
+                if let i = plate { ShareVideoButton(celebration: celebration, plate: i, user: model.socialProfile?.username) }
                 HStack(spacing: 12) {
                     QuietButton(title: tr("Share image")) {
-                        let r = ImageRenderer(content: ShareCardView(summary: storyShare)); r.scale = 3
+                        let r = ImageRenderer(content: ShareCardView(summary: storyShare, plate: plate)); r.scale = 3
                         if let img = r.uiImage { ImageShare.present(img, caption: tr("Tracked with Ironcue · ironcue.app")) }
                     }
                     Button { dismiss() } label: {
@@ -216,6 +233,7 @@ struct CelebrationSheet: View {
 /// Renders the summary card as an image and offers the iOS share sheet (Instagram, Messages, WhatsApp…).
 struct ShareCardButton: View {
     let summary: ShareSummary
+    var plate: PlateInfo? = nil
     @State private var image: UIImage?
 
     var body: some View {
@@ -233,15 +251,33 @@ struct ShareCardButton: View {
             }
         }
         .task {
-            let renderer = ImageRenderer(content: ShareCardView(summary: summary))
+            let renderer = ImageRenderer(content: ShareCardView(summary: summary, plate: plate))
             renderer.scale = 3
             image = renderer.uiImage
         }
     }
 }
 
+/// What the plate says: grooves per muscle, the total, and that total as a real thing ("About one elephant").
+struct PlateInfo {
+    let grooves: [Int], big: String, unit: String, thing: String?
+    init(grooves: [Int], volumeKg: Double, sets: Int) {
+        self.grooves = grooves
+        let lifted = volumeKg > 0
+        big = lifted ? Fmt.number(Units.toDisplay(volumeKg).rounded()) : "\(sets)"
+        unit = lifted ? Units.label : tr("sets")
+        thing = lifted ? RealThing.text(volumeKg) : nil
+    }
+    /// From a post's summary.
+    init(summary: [String: Any]) {
+        self.init(grooves: IronPlate.grooves(keys: (summary["muscles"] as? [[String: Any]] ?? []).compactMap { m in (m["key"] as? String).map { ($0, m["sets"] as? Int ?? 0) } }),
+                  volumeKg: (summary["volumeKg"] as? NSNumber)?.doubleValue ?? 0, sets: summary["sets"] as? Int ?? 0)
+    }
+}
+
 struct ShareCardView: View {
     let summary: ShareSummary
+    var plate: PlateInfo? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -249,14 +285,16 @@ struct ShareCardView: View {
                 LogoMark(size: 40, inverted: true)
                 Text(tr("Ironcue")).font(Typo.jakarta(22, .heavy)).foregroundStyle(.white)
             }
-            .padding(.bottom, 18)
-            Text(summary.title).font(Typo.jakarta(32, .heavy)).foregroundStyle(.white).lineLimit(1)
-            Text(summary.subtitle).font(Typo.number(24)).foregroundStyle(.white.opacity(0.9))
-            VStack(alignment: .leading, spacing: 6) {
+            .padding(.bottom, plate == nil ? 18 : 4)
+            if let plate { PlateView(grooves: plate.grooves, big: plate.big, small: plate.unit).frame(maxWidth: .infinity).frame(height: 196) }
+            Text(summary.title).font(Typo.jakarta(plate == nil ? 32 : 26, .heavy)).foregroundStyle(.white).lineLimit(1)
+            if let t = plate?.thing { Text(t).font(Typo.jakarta(17, .bold)).foregroundStyle(Color(hex: 0xFFB27A)).lineLimit(1) }
+            Text(summary.subtitle).font(Typo.number(24)).foregroundStyle(.white.opacity(0.9)).lineLimit(1).minimumScaleFactor(0.7)
+            if plate == nil { VStack(alignment: .leading, spacing: 6) {
                 ForEach(summary.lines, id: \.self) { Text($0).font(Typo.jakarta(16)).foregroundStyle(.white).lineLimit(1) }
             }
-            .padding(.top, 8)
-            if !summary.records.isEmpty {
+            .padding(.top, 8) }
+            if plate == nil || summary.records.count == 1, !summary.records.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(tr("★ New personal records")).font(Typo.jakarta(17, .bold)).foregroundStyle(.white)
                     ForEach(summary.records.prefix(4), id: \.self) { Text($0).font(Typo.jakarta(14)).foregroundStyle(.white).lineLimit(1) }
@@ -278,7 +316,7 @@ struct ShareCardView: View {
         }
         .padding(28)
         .frame(width: 360, height: 450, alignment: .topLeading)
-        .background(BarbellArt.night)
+        .background(IronArt.night)
     }
 }
 
@@ -327,7 +365,7 @@ struct ProView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                BarbellPicture(name: "low").frame(maxWidth: .infinity).frame(height: 180)
+                HStack(spacing: 0) { ForEach(IronPiece.allCases, id: \.self) { IronImage(name: IronArt.forge($0, Forge.stages)) } }.frame(maxWidth: .infinity).frame(height: 110)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(model.pro ? tr("You have Pro") : tr("Ironcue Pro")).font(Typo.jakarta(30, .heavy)).foregroundStyle(Brand.ink)
                     Text(tr("Plans, charts and forecasts that grow with you.")).font(Typo.body).foregroundStyle(Brand.muted)

@@ -134,11 +134,10 @@ struct StoryCard: View {
                 Text(tr("Training live with friends on Ironcue, wherever we are.")).font(Typo.jakarta(15)).foregroundStyle(.white.opacity(0.85))
                     .multilineTextAlignment(.center).padding(.top, 50)
             case .record(let r):
-                Image(uiImage: BarbellArt.now("face")).resizable().scaledToFit().frame(width: 330, height: 200).padding(.bottom, 14)
                 Text(tr("PERSONAL RECORD")).font(Typo.jakarta(15, .heavy)).foregroundStyle(Color(hex: 0xFFD5DB))
                 Text(r.name).font(Typo.jakarta(32, .heavy)).foregroundStyle(.white).multilineTextAlignment(.center).padding(.top, 10)
                 Text(r.bodyweightOnly ? tr("{0} reps", r.reps) : "\(Fmt.number(Units.toDisplay(r.weightKg))) \(Units.label) × \(r.reps)")
-                    .font(Typo.number(76)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.5).padding(.top, 18)
+                    .font(.custom("BarlowCondensed-Bold", fixedSize: 118)).foregroundStyle(IronArt.ember).lineLimit(1).minimumScaleFactor(0.5).padding(.top, 18)
                 if !r.bodyweightOnly && r.reps > 1 {
                     Text(tr("Estimated max {0}", Units.w(r.bestMaxKg))).font(Typo.jakarta(18)).foregroundStyle(.white.opacity(0.9)).padding(.top, 6)
                 }
@@ -157,7 +156,7 @@ struct StoryCard: View {
         }
         .padding(.horizontal, 28)
         .frame(width: 360, height: 640)
-        .background(BarbellArt.night)
+        .background(IronArt.night)
         .environment(\.colorScheme, .light)
     }
 }

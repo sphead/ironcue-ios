@@ -179,6 +179,8 @@ public struct Celebration: Sendable {
     public var badges: [EarnedBadge] = []
     /// Totals, change since last time, XP and level for the post-workout summary.
     public var facts: WorkoutFacts? = nil
+    /// Set when this workout finished a program: the piece that goes on your shelf.
+    public var finished: ShelfPiece? = nil
 }
 
 public struct GoalView: Identifiable, Sendable {
@@ -726,13 +728,16 @@ public final class RepWiseStore {
         var badgeCounts = factsBefore
         if warmedUp { badgeCounts = badgeCounts.plus(.warmedUp, now: clock()) }
         if trainedLive { badgeCounts = badgeCounts.plus(.gymPartner, now: clock()) }
+        var finishedPiece: ShelfPiece?
         if fromProgram, let p = data.program {
             if let program = ProgramCatalog.byId(p.id) {
                 let was = ProgramCatalog.progress(program, p), next = ProgramCatalog.progress(program, ProgramCatalog.advance(p))
                 if was.deload, next.finished || next.week != was.week { badgeCounts = badgeCounts.plus(.easyWeek, now: clock()) }
                 if next.finished, !was.finished {
                     badgeCounts = badgeCounts.plus(.finisher, now: clock())
-                    data.shelf = Array((data.shelf + [ShelfPiece(program: p.id, at: clock(), workouts: p.completed + 1)]).suffix(100))
+                    let piece = ShelfPiece(program: p.id, at: clock(), workouts: p.completed + 1)
+                    finishedPiece = piece
+                    data.shelf = Array((data.shelf + [piece]).suffix(100))
                 }
             }
             data.program = ProgramCatalog.advance(p)
@@ -764,7 +769,7 @@ public final class RepWiseStore {
         let badges = Achievements.newlyEarned(before: Achievements.compute(before, infos: infos, weeklyGoal: goal, facts: factsBefore),
                                               after: Achievements.compute(before + logged, infos: infos, weeklyGoal: goal, facts: badgeCounts))
         let facts = WorkoutSummary.compute(workout: logged, history: before, infos: infos, records: records.count)
-        return Celebration(records: records, share: summary, badges: badges, facts: facts)
+        return Celebration(records: records, share: summary, badges: badges, facts: facts, finished: finishedPiece)
     }
 
     // MARK: past workouts (edit after the fact)

@@ -65,6 +65,83 @@ func backupTime(_ t: Date) -> String {
     return shortDay(Int64(t.timeIntervalSince1970 * 1000))
 }
 
+/// The four things people change most: pounds or kilos, reminders, days a week, and whether your profile is public.
+private struct QuickPanel: View {
+    @Environment(AppModel.self) private var model
+    let openAccount: () -> Void, editProfile: () -> Void
+    @State private var notify = Notifier.settings
+    @State private var asking = false
+    @State private var saving = false
+    @State private var failed = false
+
+    var body: some View {
+        let s = model.socialProfile
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+            tile("scalemass", tr("Weight")) { Segments(options: [(true, "lb"), (false, "kg")], selected: model.useLbs) { if $0 != model.useLbs { model.toggleUnits() } } }
+            tile("bell", tr("Reminders")) {
+                HStack { Small(notify.reminders ? time : tr("Off")); Spacer(minLength: 4); Toggle(tr("Reminders"), isOn: Binding(get: { notify.reminders }, set: remind)).labelsHidden().tint(Brand.blue) }.frame(minHeight: 44)
+            }
+            tile("calendar", tr("Days a week")) {
+                HStack {
+                    step("minus", tr("Fewer days"), days > 2) { setDays(days - 1) }
+                    Text("\(days)").font(Typo.number(32)).foregroundStyle(Brand.ink).frame(maxWidth: .infinity)
+                    step("plus", tr("More days"), days < 6) { setDays(days + 1) }
+                }
+            }
+            tile("lock", tr("Profile")) {
+                HStack {
+                    Small(s == nil ? tr("Not set up") : s?.isPublic == true ? tr("Public") : tr("Private")); Spacer(minLength: 4)
+                    Toggle(tr("Public profile"), isOn: Binding(get: { s?.isPublic == true }, set: { _ in if model.account == nil { openAccount() } else if s == nil { editProfile() } else { asking = true } })).labelsHidden().tint(Brand.blue).disabled(saving)
+                }
+                .frame(minHeight: 44)
+            }
+        }
+        if failed { Small(tr("Couldn't save. Try again."), Brand.down) }
+        Color.clear.frame(height: 0)
+            .alert(s?.isPublic == true ? tr("Make your profile private?") : tr("Make your profile public?"), isPresented: $asking) {
+                Button(s?.isPublic == true ? tr("Make it private") : tr("Make it public")) { flip() }
+                Button(tr("Cancel"), role: .cancel) {}
+            } message: {
+                Text(s?.isPublic == true ? tr("Your posts, likes and follows are hidden until you turn it back on.")
+                     : tr("Anyone on Ironcue can see your name, your posts and your training rings. Your body and health data are never shown."))
+            }
+    }
+
+    private var days: Int { model.profile?.daysPerWeek ?? 3 }
+    private func setDays(_ n: Int) { guard var p = model.profile, (2...6).contains(n) else { return }; p.daysPerWeek = n; model.saveProfile(p) }
+    private var time: String {
+        let d = Calendar.current.date(bySettingHour: min(max(notify.hour, 0), 23), minute: min(max(notify.minute, 0), 59), second: 0, of: Date()) ?? Date()
+        return d.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: Locale(identifier: I18n.lang)))
+    }
+    private func remind(_ on: Bool) {
+        Task {
+            let granted = on ? await Notifier.requestPermission() : false
+            var n = Notifier.settings
+            n.reminders = on && granted; n.asked = true
+            if n.reminders, n.days.isEmpty { n.days = Notifier.defaultDays(model.profile?.daysPerWeek) }
+            Notifier.settings = n; notify = n
+            model.refreshNotifications()
+        }
+    }
+    private func flip() {
+        guard var p = model.socialProfile, !saving else { return }
+        p.isPublic.toggle(); saving = true; failed = false
+        Task {
+            if case .ok(let saved) = await SocialAPI.setProfile(p) { model.socialProfile = saved; await model.syncCommunity(force: true) } else { failed = true }
+            saving = false
+        }
+    }
+    private func tile<C: View>(_ icon: String, _ title: String, @ViewBuilder _ c: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 8) { IconTile(icon: icon); Text(title).font(Typo.bodyBold).foregroundStyle(Brand.ink); Spacer(minLength: 0); c() }
+            .padding(14).frame(maxWidth: .infinity, minHeight: 158, alignment: .leading)
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 20)).overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+    }
+    private func step(_ icon: String, _ label: String, _ on: Bool, _ go: @escaping () -> Void) -> some View {
+        Button(action: go) { Image(systemName: icon).font(.body.weight(.bold)).foregroundStyle(Brand.ink).frame(width: 44, height: 44).background(Brand.quiet, in: RoundedRectangle(cornerRadius: 12)) }
+            .buttonStyle(.plain).disabled(!on).opacity(on ? 1 : 0.4).accessibilityLabel(label)
+    }
+}
+
 struct SettingsHome: View {
     @Environment(AppModel.self) private var model
     @AppStorage(AppTheme.key) private var theme = AppTheme.system.rawValue
@@ -74,6 +151,7 @@ struct SettingsHome: View {
         let s = model.socialProfile
         RedPage(tr("Settings")) {
             Button { open(s == nil ? .section(.account) : .profile) } label: { me(s) }.buttonStyle(.plain)
+            QuickPanel(openAccount: { open(.section(.account)) }, editProfile: { open(.profile) })
             Caption(tr("TRAINING"))
             Rows([
                 Line("slider.horizontal.3", tr("Training"), model.profile.map { [tr("{0} days", $0.daysPerWeek), $0.goal.label.lowercased()].joined(separator: " · ") } ?? tr("Goal, experience, days, equipment, about you")) { open(.training) }.any(),
@@ -280,7 +358,6 @@ private struct LookSection: View {
     @AppStorage(WorkoutLook.key) private var workoutDark = false
     @AppStorage(HowToCardPref.key) private var howToCards = true
     @AppStorage(AppLanguage.key) private var language = AppLanguage.system.rawValue
-    @State private var icon = AppIconChoice.current
 
     var body: some View {
         RedCard(hot: true) {
@@ -300,29 +377,6 @@ private struct LookSection: View {
         ])
         Caption(tr("Language"))
         Chips(options: AppLanguage.allCases.map { ($0.rawValue, $0.label) }, selected: { $0 == language }) { language = $0 }
-        Caption(tr("Colour"))
-        Flow(spacing: 12) {
-            ForEach(AccentPreset.allCases) { c in
-                let on = AccentStore.shared.current == c
-                Button { AccentStore.shared.current = c } label: {
-                    Circle().fill(Color(hex: c.values.main)).frame(width: 48, height: 48).overlay { if on { Image(systemName: "checkmark").font(.headline).foregroundStyle(.white) } }.overlay(Circle().inset(by: 1.5).stroke(on ? Brand.ink : .clear, lineWidth: 3))
-                }
-                .buttonStyle(.plain).accessibilityLabel(c.label).accessibilityAddTraits(on ? .isSelected : [])
-            }
-        }
-        Caption(tr("App icon"))
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 12) {
-                ForEach(AppIconChoice.allCases) { ic in
-                    let on = icon == ic
-                    Button {
-                        guard UIApplication.shared.supportsAlternateIcons, !on else { return }
-                        UIApplication.shared.setAlternateIconName(ic.iconName) { e in if e == nil { Task { @MainActor in icon = ic } } }
-                    } label: { Image(ic.preview).resizable().frame(width: 62, height: 62).clipShape(RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).inset(by: 1.5).stroke(on ? Brand.link : .clear, lineWidth: 3)) }
-                        .buttonStyle(.plain).accessibilityLabel(ic.label).accessibilityAddTraits(on ? .isSelected : [])
-                }
-            }
-        }
     }
 }
 
@@ -339,6 +393,8 @@ struct TrainingSettingsPage: View {
 
     var body: some View {
         RedPage(tr("Training settings")) {
+            // Your week with these answers.
+            TicketCard(title: ticket.name, sub: tr("Your week with these answers"), week: ticket.week, piece: IronPiece.of(program: ticket.program?.id), on: true)
             if let error { NoteBox("exclamationmark.triangle", error) }
             Caption(tr("Main goal"))
             Segments(options: [(Goal.strength, tr("Stronger")), (.hypertrophy, tr("Muscle")), (.endurance, tr("Fit"))], selected: p.goal) { p.goal = $0 }
@@ -351,7 +407,6 @@ struct TrainingSettingsPage: View {
             Caption(tr("Experience"))
             Segments(options: [(Experience.beginner, tr("New")), (.intermediate, tr("Some")), (.advanced, tr("Experienced"))], selected: p.experience) { p.experience = $0 }
             Small(p.experience.blurb)
-            NoteBox("sparkles", tr("{0} days", p.daysPerWeek), p.daysPerWeek <= 3 ? tr("Full-body sessions") : p.daysPerWeek == 4 ? tr("Upper / lower split") : tr("Push / pull / legs split"), hot: true)
             Caption(tr("Your name"))
             TextField(tr("Your name"), text: Binding(get: { p.displayName ?? "" }, set: { p.displayName = String($0.prefix(40)) })).textContentType(.givenName).box()
             Caption(tr("About you (optional)"))
@@ -363,6 +418,14 @@ struct TrainingSettingsPage: View {
             }
         }
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("Save")) { save() }.fontWeight(.bold) } }
+    }
+
+    /// The program you follow with these days, or the split the coach would use.
+    private var ticket: (name: String, week: [String?], program: TrainingProgram?) {
+        if let q = model.programView?.program, q.dayOptions.contains(p.daysPerWeek) { return (q.name, ProgramTicket.week(q, days: p.daysPerWeek), q) }
+        let n = p.daysPerWeek
+        let (name, letters): (String, [String]) = n <= 3 ? (tr("Full-body sessions"), ["F", "F", "F"]) : n == 4 ? (tr("Upper / lower split"), ["U", "L", "U", "L"]) : (tr("Push / pull / legs split"), ["P", "P", "L", "P", "P", "L"])
+        return (name, ProgramTicket.spread(letters, days: n), nil)
     }
 
     private func place(_ e: Equipment, _ icon: String, _ title: String, _ sub: String) -> some View { Rows(hot: p.equipment == e, [Line(icon, title, sub, action: { p.equipment = e }) { Tick(on: p.equipment == e) }.any()]) }
@@ -565,6 +628,7 @@ struct PrivacyView: View {
     @State private var error: String?
     @State private var muted: [String] = []
     @State private var people = false
+    @State private var asking = false
 
     var body: some View {
         RedPage(tr("Privacy and safety")) {
@@ -574,6 +638,13 @@ struct PrivacyView: View {
             }
         }
         .task { await reload() }
+        .alert(model.socialProfile?.isPublic == true ? tr("Make your profile private?") : tr("Make your profile public?"), isPresented: $asking) {
+            Button(model.socialProfile?.isPublic == true ? tr("Make it private") : tr("Make it public")) { if var p = model.socialProfile { p.isPublic.toggle(); save(p) } }
+            Button(tr("Cancel"), role: .cancel) {}
+        } message: {
+            Text(model.socialProfile?.isPublic == true ? tr("Your posts, likes and follows are hidden until you turn it back on.")
+                 : tr("Anyone on Ironcue can see your name, your posts and your training rings. Your body and health data are never shown."))
+        }
         .sheet(isPresented: $people) { blocked }
     }
 
@@ -584,7 +655,7 @@ struct PrivacyView: View {
         }
         if let error { Small(error, Brand.down) }
         Rows([
-            SwitchLine("person", tr("Public profile"), tr("Off hides your posts, likes and follows."), on: s.isPublic, enabled: !busy) { var p = s; p.isPublic = $0; save(p) }.any(),
+            SwitchLine("person", tr("Public profile"), tr("Off hides your posts, likes and follows."), on: s.isPublic, enabled: !busy) { _ in asking = true }.any(),
             SwitchLine("magnifyingglass", tr("Show up in search"), tr("People can find you by name, program or gym."), on: s.discoverable, enabled: !busy && s.isPublic) { var p = s; p.discoverable = $0; save(p) }.any(),
             SwitchLine("trophy", tr("Show me on boards"), tr("Your rank appears on leaderboards."), on: s.onBoards, enabled: !busy && s.isPublic) { var p = s; p.onBoards = $0; save(p) }.any(),
             SwitchLine("doc.on.doc", tr("Let people copy my workouts"), tr("Shows Copy workout on your posts."), on: s.allowCopy, enabled: !busy && s.isPublic) { var p = s; p.allowCopy = $0; save(p) }.any(),

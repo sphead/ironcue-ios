@@ -112,7 +112,7 @@ struct ActivityInboxView: View {
             let comments = w.comments == 1 ? tr("1 comment") : tr("{0} comments", w.comments)
             let followers = w.followers == 1 ? tr("1 new follower") : tr("{0} new followers", w.followers)
             HStack(spacing: 4) {
-                BarbellPicture(name: "l09").frame(width: 128, height: 96)
+                IronImage(name: "pl12").frame(width: 84, height: 84).padding(.vertical, 10).padding(.leading, 14)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(tr("THIS WEEK")).font(Typo.small.weight(.heavy)).foregroundStyle(Brand.link)
                     Text(w.cheers == 0 ? tr("Your week in the community") : w.cheers == 1 ? tr("1 cheer") : tr("{0} cheers", w.cheers))

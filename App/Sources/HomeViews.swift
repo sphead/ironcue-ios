@@ -23,8 +23,8 @@ struct HomeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     header
-                    // This week as a barbell: a plate for each workout. Edge to edge, like the design.
-                    if let g = model.weekGoal { BarbellHero(done: g.workouts, target: g.target).padding(.horizontal, -16) }
+                    // The Forge: your iron, shaped a little by every workout of the program.
+                    forge
                     if model.legal.clearanceAdvised {
                         Text(tr("Reminder: your health check suggested talking to a doctor before training hard. Until you have, keep the effort light and stop if you feel unwell."))
                             .font(Typo.small).foregroundStyle(Brand.warnInk).padding(12)
@@ -109,6 +109,17 @@ struct HomeView: View {
         guard let s = item.sets.first else { return "" }
         let w = (s.weightKg ?? 0) > 0 ? " · " + Units.w(s.weightKg ?? 0) : ""
         return item.exercise.timed ? tr("{0} × {1} s", item.sets.count, s.reps) + w : "\(item.sets.count) × \(s.reps)" + w
+    }
+
+    @ViewBuilder private var forge: some View {
+        let v = model.programView, (piece, stage) = model.forge
+        VStack(spacing: 2) {
+            ForgeView(piece: piece, stage: stage).frame(maxWidth: .infinity).frame(height: 230)
+            Text(stage == 0 ? tr("Raw iron. Your first workout starts to shape it.")
+                 : stage >= Forge.stages ? tr("Finished. It's on your shelf.")
+                 : v?.progress.weeks.map { tr("Week {0} of {1} · every workout shapes it", v?.progress.week ?? 1, $0) } ?? tr("Every workout shapes it"))
+                .font(Typo.small).foregroundStyle(Brand.muted).frame(maxWidth: .infinity)
+        }
     }
 
     private var first: String? {
@@ -201,6 +212,7 @@ struct HomeView: View {
 struct TrainView: View {
     @Environment(AppModel.self) private var model
     let goToWorkout: () -> Void
+    @State private var part = 0
     @State private var programs = false
     @State private var routines = false
     @State private var browse = false
@@ -267,23 +279,36 @@ struct TrainView: View {
         }
     }
 
-    /// Today's workout: the muscles it trains, how long you have, and Start.
+    private func partLine(_ item: PlannedExercise) -> String {
+        guard let s = item.sets.first else { return "" }
+        let w = (s.weightKg ?? 0) > 0 ? " · " + Units.w(s.weightKg ?? 0) : ""
+        return (item.exercise.timed ? tr("{0} × {1} s", item.sets.count, s.reps) : "\(item.sets.count) × \(s.reps)") + w + " · " + tr("about {0} min", max(1, Int(SessionPlanner.estimateMinutes([item]).rounded())))
+    }
+
+    /// Today's workout: one bar of its exercises, how long you have, and Start.
     private var todayCard: some View {
         let p = model.plan
         let running = model.active != nil
         let rest = !running && (p?.items.isEmpty ?? true)
-        var heat: [String: Double] = [:]
-        for i in p?.items ?? [] { for g in MuscleWeek.bodyGroups(i.exercise.muscle) { heat[g] = 1 } }
         let label: String = {
             if running { return tr("IN PROGRESS") }
             if let v = model.programView, !v.locked, let w = v.progress.weeks { return tr("{0} · WEEK {1} OF {2}", v.program.name.uppercased(), v.progress.week, w) }
             return tr("PICKED BY THE COACH")
         }()
         return RedCard(hot: true) {
-            if !heat.isEmpty {
-                Body3DView(slots: [BodySlot(female: model.bodyFemale), BodySlot(female: model.bodyFemale, back: true)], heat: heat,
-                           accent: UIColor(Brand.blue), label: tr("Muscles in today's workout"))
-                    .frame(maxWidth: .infinity).frame(height: 210)
+            // The workout as one bar: longer parts take more minutes. Tap one to see it.
+            if !rest, !running, let items = p?.items, !items.isEmpty {
+                let at = min(part, items.count - 1), it = items[at]
+                WorkoutStrip(minutes: items.map { max(1, Int(SessionPlanner.estimateMinutes([$0]).rounded())) }, selected: $part, names: items.map(\.exercise.name))
+                HStack(spacing: 12) {
+                    ExerciseThumb(name: it.exercise.name, size: 48).background(.white, in: RoundedRectangle(cornerRadius: 14)).clipShape(RoundedRectangle(cornerRadius: 14))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(it.exercise.name).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                        Small(partLine(it))
+                    }
+                    Spacer(minLength: 0)
+                }
+                .accessibilityElement(children: .combine)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(label).font(Typo.small.weight(.heavy)).foregroundStyle(Brand.link)

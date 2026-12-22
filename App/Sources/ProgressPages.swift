@@ -24,7 +24,7 @@ struct EmptyBox: View {
     init(_ title: String, _ text: String) { self.title = title; self.text = text }
     var body: some View {
         VStack(spacing: 10) {
-            BarbellPicture(name: "l00").frame(height: 110).frame(maxWidth: .infinity)
+            Image(systemName: "dumbbell.fill").font(.system(size: 28, weight: .bold)).foregroundStyle(Brand.link).frame(width: 72, height: 72).background(Brand.blueSoft, in: Circle()).accessibilityHidden(true)
             Text(title).font(Typo.title).foregroundStyle(Brand.ink).multilineTextAlignment(.center)
             Small(text, center: true)
         }
@@ -87,7 +87,13 @@ struct ProgressLiftsTab: View {
                     IconTile(icon: "dumbbell")
                     VStack(alignment: .leading, spacing: 2) { Text(l.name).font(Typo.title).foregroundStyle(Brand.ink).multilineTextAlignment(.leading); Small(tr("Your fastest growing lift")) }
                 }
-                BarbellPicture(name: String(format: "l%02d", min(Plates.load(b.kg).perSide.count, 4) * 9)).frame(maxWidth: .infinity).frame(height: 150)
+                HStack(alignment: .firstTextBaseline, spacing: 14) {
+                    Text(Units.num(a.kg)).font(Typo.number(40)).foregroundStyle(Brand.muted)
+                    Image(systemName: "arrow.right").font(.title3.weight(.bold)).foregroundStyle(Brand.muted)
+                    Text(Units.num(b.kg)).font(Typo.number(76)).foregroundStyle(IronArt.ember)
+                    Text(Units.label).font(Typo.body).foregroundStyle(Brand.muted)
+                }
+                .frame(maxWidth: .infinity)
                 HStack {
                     Small(tr("{0} in {1}", Units.w(a.kg), name(a)))
                     Spacer()
@@ -125,7 +131,6 @@ struct ProgressHistoryTab: View {
     @Environment(AppModel.self) private var model
     let open: (ProgressRoute) -> Void
     @State private var back = 0
-    @State private var picked: Date?
     @State private var toDelete: HistoryItem?
     private let cal = Calendar.current
 
@@ -137,20 +142,22 @@ struct ProgressHistoryTab: View {
         let byDay = Dictionary(grouping: model.history, by: day)
         let recs = Dictionary(grouping: model.recordHistory.filter { $0.record.kind != .heaviest }, by: \.workoutId).mapValues(\.count)
         let inMonth = model.history.filter { cal.isDate(day($0), equalTo: month, toGranularity: .month) }.sorted { $0.workout.startedAt > $1.workout.startedAt }
-        let shown = picked.flatMap { byDay[$0] } ?? inMonth
+        let shown = inMonth
         let first = byDay.keys.min() ?? thisMonth
         VStack(alignment: .leading, spacing: 12) {
             RedCard {
                 HStack {
-                    Button { back += 1; picked = nil } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }.disabled(month <= first).accessibilityLabel(tr("Previous month"))
+                    Button { back += 1 } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }.disabled(month <= first).accessibilityLabel(tr("Previous month"))
                     Text(monthTitle(month) + " · " + (inMonth.count == 1 ? tr("1 workout") : tr("{0} workouts", inMonth.count))).font(Typo.bodyBold).foregroundStyle(Brand.ink).frame(maxWidth: .infinity)
-                    Button { back = max(0, back - 1); picked = nil } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }.disabled(back == 0).accessibilityLabel(tr("Next month"))
+                    Button { back = max(0, back - 1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }.disabled(back == 0).accessibilityLabel(tr("Next month"))
                 }
                 .tint(Brand.link)
-                grid(month, byDay, recs)
-                Small(tr("Gold = you set a record that day"), center: true)
+                Skyline(houses: inMonth.reversed().map { h in
+                    Skyline.House(id: h.workout.id, day: "\(cal.component(.day, from: day(h)))", kg: h.volumeKg, sets: h.setCount)
+                })
+                Small(inMonth.isEmpty ? tr("Every workout adds a building. Lift more and it gets taller.") : tr("Taller is more weight. Every lit window is a set."), center: true)
             }
-            if model.history.isEmpty { EmptyBox(tr("Your bar is waiting"), tr("Finished workouts will show up here.")) }
+            if model.history.isEmpty { EmptyBox(tr("Your first building goes here"), tr("Finished workouts will show up here.")) }
             else if shown.isEmpty { Small(tr("No workouts this month."), center: true) }
             else { Rows(shown.map { h in row(h, recs[h.workout.id] ?? 0).any() }) }
         }
@@ -158,32 +165,6 @@ struct ProgressHistoryTab: View {
             Button(tr("Cancel"), role: .cancel) { toDelete = nil }
             Button(tr("Delete"), role: .destructive) { if let id = toDelete?.id { model.deleteWorkout(id) }; toDelete = nil }
         } message: { Text(tr("This also removes it from your stats and the coach's history.")) }
-    }
-
-    private func grid(_ month: Date, _ byDay: [Date: [HistoryItem]], _ recs: [Int64: Int]) -> some View {
-        let count = cal.range(of: .day, in: .month, for: month)?.count ?? 30
-        let lead = (cal.component(.weekday, from: month) + 5) % 7   // Monday first
-        var c = cal; c.locale = Locale(identifier: I18n.lang)
-        let s = c.veryShortStandaloneWeekdaySymbols
-        let letters = s.count == 7 ? Array(s[1...]) + [s[0]] : []
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 7), spacing: 2) {
-            ForEach(Array(letters.enumerated()), id: \.offset) { _, l in Text(l).font(Typo.caps).foregroundStyle(Brand.muted).accessibilityHidden(true) }
-            ForEach(100..<(100 + lead + count), id: \.self) { j in
-                let n = j - 100 - lead + 1
-                if n >= 1, let date = cal.date(byAdding: .day, value: n - 1, to: month) { cell(n, date, byDay[date] ?? [], recs) } else { Color.clear.frame(height: 46) }
-            }
-        }
-    }
-
-    @ViewBuilder private func cell(_ n: Int, _ date: Date, _ items: [HistoryItem], _ recs: [Int64: Int]) -> some View {
-        if !items.isEmpty {
-            let gold = items.contains { (recs[$0.workout.id] ?? 0) > 0 }
-            Button { if items.count == 1 { open(.workout(items[0].workout.id)) } else { picked = picked == date ? nil : date } } label: { MiniPlate(text: "\(n)", gold: gold, size: 44) }
-                .buttonStyle(.plain).frame(height: 46).accessibilityLabel(tr("{0}: trained", n) + (gold ? ", " + tr("New record") : ""))
-        } else {
-            Text("\(n)").font(Typo.body).foregroundStyle(date > Date() ? Brand.muted.opacity(0.5) : Brand.muted).frame(width: 40, height: 40)
-                .overlay(Circle().stroke(cal.isDateInToday(date) ? Brand.link : .clear, lineWidth: 2)).frame(height: 46)
-        }
     }
 
     private func row(_ h: HistoryItem, _ n: Int) -> some View {
@@ -299,6 +280,9 @@ struct RecordsView: View {
         let list = RecordsWall.list(best, muscleOf: model.muscleOf, group: group)
         RedPage(tr("Records")) {
             if best.isEmpty { EmptyBox(tr("Your records show up here"), tr("Your best set on every exercise shows up here.")) } else {
+                RecordBanners(banners: roof(best).map { r in
+                    RecordBanners.Banner(id: r.exerciseId, name: r.name, value: r.bodyweightOnly ? "\(r.reps)" : Units.num(r.weightKg), unit: r.bodyweightOnly ? tr("reps") : Units.label + " × \(r.reps)", day: shortDay(r.at))
+                })
                 if let r = best.filter({ RecordsWall.isNew($0, now: now) }).max(by: { $0.bestMaxKg < $1.bestMaxKg }) { newest(r) }
                 ChipRow(options: [(nil as MuscleGroup?, tr("All"))] + Radar.axes.map { (Optional($0), $0.label) }, selected: Optional(group)) { group = $0 }
                 if list.isEmpty { Small(tr("No records here yet.")) } else { Rows(list.map { r in row(r, now).any() }) }
@@ -307,6 +291,15 @@ struct RecordsView: View {
             }
         }
         .sheet(item: $story) { r in LiftStoryPage(lift: r.lift) }
+    }
+
+    /// Three banners: your main lifts, heaviest first.
+    private func roof(_ best: [BestLift]) -> [BestLift] {
+        let main = Set(model.stats.tracked.map(\.id))
+        return Array(best.sorted { a, b in
+            let x = (main.contains(a.exerciseId) ? 0 : 1, a.bodyweightOnly ? 1 : 0), y = (main.contains(b.exerciseId) ? 0 : 1, b.bodyweightOnly ? 1 : 0)
+            return x != y ? x < y : a.bestMaxKg > b.bestMaxKg
+        }.prefix(3))
     }
 
     private func newest(_ r: BestLift) -> some View {
@@ -376,22 +369,6 @@ enum TrophyBar {
     }
 }
 
-/// A bar holding badge plates in their own metals.
-struct TrophyBarPicture: View {
-    let tiers: [Int]
-    @State private var images: [UIImage] = []
-    @Environment(\.colorScheme) private var scheme
-    var body: some View {
-        ZStack { ForEach(Array(images.enumerated()), id: \.offset) { _, i in Image(uiImage: i).resizable().scaledToFit() } }
-            .brightness(scheme == .dark ? 0 : -0.07).contrast(scheme == .dark ? 1 : 1.12)
-            .task(id: tiers) {
-                var out: [UIImage] = []
-                for n in ["l00"] + tiers.prefix(4).enumerated().map({ "y\($0.offset)\(min(max($0.element, 0), 4))" }) { if let i = await BarbellArt.load(n) { out.append(i) } }
-                images = out
-            }
-    }
-}
-
 private func kindTitle(_ k: BadgeKind) -> String {
     switch k {
     case .workouts: return tr("Workouts"); case .streak: return tr("Streaks"); case .volume: return tr("Weight lifted"); case .records: return tr("Records"); case .plateClub: return tr("Plate clubs")
@@ -412,15 +389,26 @@ struct BadgesView: View {
         let t = model.trophies, xp = model.xpLevel
         let top = TrophyBar.of(t.earned, chosen)
         RedPage(tr("Badges and level")) {
-            TrophyBarPicture(tiers: top.map(\.def.tier)).frame(maxWidth: .infinity).frame(height: 176)
-                .accessibilityElement().accessibilityLabel(tr("Your trophy bar") + ": " + top.map { $0.def.title() }.joined(separator: ", "))
-            HStack(alignment: .lastTextBaseline, spacing: 4) {
-                VStack(alignment: .leading, spacing: 2) { Text(tr("Your trophy bar")).font(Typo.title).foregroundStyle(Brand.ink); Small(top.isEmpty ? tr("Finish a workout to earn your first badge.") : tr("Your best badges")) }
-                Spacer()
-                Text("\(xp.level)").font(Typo.number(46)).foregroundStyle(Brand.ink); Small(tr("level"))
+            RedCard {
+                HStack(alignment: .lastTextBaseline) {
+                    VStack(alignment: .leading, spacing: 2) { Text(tr("Your badge shelf")).font(Typo.title).foregroundStyle(Brand.ink); Small(top.isEmpty ? tr("Finish a workout to earn your first badge.") : tr("Your best badges")) }
+                    Spacer(minLength: 0)
+                }
+                ShelfRow {
+                    ForEach(top, id: \.def.id) { b in Button { open = BadgeRef(badge: b) } label: { HexMedal(text: b.def.medal(), tier: b.def.tier, size: 70) }.buttonStyle(.plain).frame(maxWidth: .infinity).accessibilityLabel(b.def.title()) }
+                    if top.isEmpty { Color.clear.frame(height: 60) }
+                }
             }
-            Meter(part: xp.fraction)
-            Small(tr("{0} XP to level {1}", xp.needed - xp.into, xp.level + 1))
+            RedCard {
+                LevelPour(level: xp.level + 1, part: xp.fraction, size: 170)
+                Small(tr("{0} XP to level {1}", xp.needed - xp.into, xp.level + 1), center: true)
+            }
+            if !model.shelf.isEmpty {
+                RedCard {
+                    Text(tr("Pieces you finished")).font(Typo.title).foregroundStyle(Brand.ink)
+                    ShelfRow { ForEach(Array(model.shelf.suffix(4)), id: \.at) { p in IronImage(name: IronArt.forge(p.piece, Forge.stages)).frame(maxWidth: 90).accessibilityLabel(ProgramCatalog.byId(p.program)?.name ?? "") } }
+                }
+            }
             if !t.next.isEmpty { Caption(tr("Up next")) }
             ForEach(t.next.prefix(3), id: \.def.id) { p in nextCard(p) }
             if let st = model.streak { NoteBox("flame", st.weeks == 0 ? tr("Start a streak this week") : tr("{0}-week streak", st.weeks), tr("Weeks count, not days: hit your {0} sessions any time this week.", st.target)) }
@@ -602,9 +590,11 @@ struct GoalsPage: View {
         let part = min(1, max(0, (g.status.currentKg ?? 0) / max(g.goal.targetKg, 1)))
         let color: Color = switch g.status.state { case .achieved, .onTrack: Brand.up; case .behind, .missed: Brand.behind; case .needData: Brand.muted }
         let by = shortDay(g.goal.deadline)
-        return RedCard(hot: true) {
+        return RedCard {
+            // The number cracks more the closer you get.
+            CrackedNumber(text: Units.num(g.goal.targetKg), cracks: GoalCracks.count(g.status.currentKg ?? 0, g.goal.targetKg), size: 150)
             HStack(spacing: 16) {
-                Ring(part: part, size: 112, width: 8) { MiniPlate(text: "\(Int(part * 100))%", size: 92) }
+                Text("\(Int(part * 100))%").font(Typo.number(40)).foregroundStyle(Brand.ink)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(g.name).font(Typo.title).foregroundStyle(Brand.ink)
                     Small(g.status.currentKg.map { tr("{0} of {1} estimated max, by {2}", Units.num($0), Units.w(g.goal.targetKg), by) } ?? tr("{0} by {1}", Units.w(g.goal.targetKg), by))
@@ -741,6 +731,9 @@ struct MusclesExplorerView: View {
     }
 }
 
+/// Muscles as hot iron: red-hot after training, then warm, then cool steel when ready.
+enum RecoveryLook { static let hot = Color(hex: 0xD8323F), warm = Color(hex: 0xE0962E), cool = Color(hex: 0x8B909C) }
+
 struct RecoveryView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -755,7 +748,7 @@ struct RecoveryView: View {
         RedPage(tr("Recovery")) {
             Body3DView(slots: [BodySlot(female: model.bodyFemale), BodySlot(female: model.bodyFemale, back: true)], fixed: model.pro ? colors(r) : [:], accent: UIColor(Brand.blue), reduceMotion: reduceMotion, label: tr("Recovery map"))
                 .frame(height: 360).blur(radius: model.pro ? 0 : 6)
-            HStack(spacing: 16) { dotLabel(Color(rgb: BodyMaps.ready), tr("Ready")); dotLabel(Color(rgb: BodyMaps.almost), tr("Almost")); dotLabel(Color(rgb: BodyMaps.resting), tr("Resting")) }.frame(maxWidth: .infinity)
+            HStack(spacing: 16) { dotLabel(RecoveryLook.hot, tr("Hot: rest it")); dotLabel(RecoveryLook.warm, tr("Warm: almost")); dotLabel(RecoveryLook.cool, tr("Cool: ready")) }.frame(maxWidth: .infinity)
             if !model.pro { LockedCard(title: tr("Recovery map"), blurb: tr("See which muscles are rested and ready, and which need another day.")) { showPro = true } } else {
                 RedCard {
                     Caption(tr("Best today"), Brand.link)
@@ -772,7 +765,7 @@ struct RecoveryView: View {
 
     private func colors(_ r: [String: BodyMaps.Recovery]) -> [String: UIColor] {
         var out: [String: UIColor] = [:]
-        for g in BodyMaps.groups { out[g] = UIColor(Color(rgb: r[g] == .resting ? BodyMaps.resting : r[g] == .almost ? BodyMaps.almost : BodyMaps.ready)) }
+        for g in BodyMaps.groups { out[g] = UIColor(r[g] == .resting ? RecoveryLook.hot : r[g] == .almost ? RecoveryLook.warm : RecoveryLook.cool) }
         return out
     }
 }
@@ -964,8 +957,8 @@ struct ShareWeekView: View {
         let w = ProgressWeek.compute(model.history.map { ($0.workout.startedAt, $0.volumeKg) }, now: model.nowMs)
         let grey = Color(hex: 0xA8A9B2)
         return ZStack(alignment: .top) {
-            BarbellArt.night
-            Image(uiImage: BarbellArt.now("l09")).resizable().scaledToFill().frame(width: 300, height: 130).clipped()
+            IronArt.night
+            IronImage(name: "hd12").frame(width: 170, height: 100).padding(.top, 6)
             VStack(alignment: .leading, spacing: 4) {
                 Color.clear.frame(height: 96)
                 Text(tr("MY WEEK · {0}", shortDay(WeekGoal.weekStart(model.nowMs)).uppercased())).font(Typo.caps).foregroundStyle(Color(hex: 0xF0637A))
@@ -1056,7 +1049,7 @@ struct WorkoutDetailView: View {
         let won = Set(model.recordHistory.filter { $0.workoutId == workoutId && $0.record.kind != .heaviest }.map(\.record.exerciseId))
         RedCard {
             HStack(spacing: 18) {
-                BodyThumb(heat: heatOf(Set(w.sets.map(\.exerciseId)).compactMap { model.exercise($0) }), female: model.bodyFemale).frame(width: 150)
+                PlateView(grooves: grooves(w), turns: true).frame(width: 150, height: 150)
                 VStack(alignment: .leading, spacing: 0) {
                     number("\(w.sets.filter(\.completed).count)", tr("sets"))
                     if let item { number("\(item.durationMin)", tr("min")); number(Units.short(item.volumeKg), Units.label) }
@@ -1067,8 +1060,12 @@ struct WorkoutDetailView: View {
         ForEach(w.blocks.map { DetailBlock(order: $0.order, sets: $0.sets) }) { b in blockCard(b, won) }
         if item != nil { BigButton(tr("Do it again")) { model.repeatWorkout(workoutId); start() } }
         if canPost { BigButton(tr("Post to feed"), quiet: true) { post() } }
-        if let item { ShareCardButton(summary: model.shareSummary(item)) }
+        if let item { ShareCardButton(summary: model.shareSummary(item), plate: PlateInfo(grooves: grooves(w), volumeKg: item.volumeKg, sets: w.sets.filter(\.completed).count)) }
         Small(tr("Changes update your stats and your coach's next plan."))
+    }
+
+    private func grooves(_ w: Workout) -> [Int] {
+        IronPlate.grooves(w.blocks.compactMap { b in (b.sets.first.flatMap { model.exercise($0.exerciseId)?.muscle }).map { ($0, b.sets.filter(\.completed).count) } })
     }
 
     private func number(_ n: String, _ u: String) -> some View { HStack(alignment: .lastTextBaseline, spacing: 5) { Text(n).font(Typo.number(36)).foregroundStyle(Brand.ink); Small(u) } }

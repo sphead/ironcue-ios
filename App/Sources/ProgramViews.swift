@@ -432,6 +432,19 @@ func goalColor(_ id: String) -> Color {
     }
 }
 
+/// A program's week on its ticket: a letter for each training day, spread over the week.
+enum ProgramTicket {
+    static func week(_ p: TrainingProgram, days: Int) -> [String?] {
+        spread(ProgramCatalog.weekDays(p, ProgramCatalog.start(p, daysPerWeek: days, now: 0)).map { String($0.day.title.prefix(1)).uppercased() }, days: days)
+    }
+    static func spread(_ letters: [String], days: Int) -> [String?] {
+        let slots = [[], [0], [0, 3], [0, 2, 4], [0, 1, 3, 4], [0, 1, 2, 3, 4], [0, 1, 2, 3, 4, 5], [0, 1, 2, 3, 4, 5, 6]][min(max(days, 0), 7)]
+        var out = [String?](repeating: nil, count: 7)
+        for (i, s) in slots.enumerated() { out[s] = i < letters.count ? letters[i] : "•" }
+        return out
+    }
+}
+
 /// One program as a card: the body with the worked muscles coloured, its name, what it's for, days and gear.
 struct ProgramCube: View {
     @Environment(AppModel.self) private var model
@@ -444,20 +457,9 @@ struct ProgramCube: View {
     var body: some View {
         let badge: String? = active ? tr("Active") : isNew ? tr("NEW") : program.free ? tr("Free") : pro ? nil : tr("Pro")
         Button(action: action) {
-            RedCard(hot: active) {
-                HStack(spacing: 14) {
-                    BodyThumb(heat: model.heatOfNames(program.days.flatMap { d in d.slots.compactMap { $0.names.first } }), female: model.bodyFemale).frame(width: 104)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(program.name).font(Typo.headline).foregroundStyle(Brand.ink)
-                        Small(program.line)
-                        Small(ProgramShelf.gearText(program))
-                        if let badge { Text(badge.uppercased()).font(Typo.caps).foregroundStyle(active ? Brand.link : isNew ? Brand.gold : program.free ? Brand.up : Brand.link) }
-                    }
-                    .multilineTextAlignment(.leading)
-                    Spacer(minLength: 0)
-                    Arrow()
-                }
-            }
+            let days = program.dayOptions.first ?? 3
+            TicketCard(title: program.name, sub: [badge, program.line, ProgramShelf.gearText(program)].compactMap { $0 }.joined(separator: " · "),
+                       week: ProgramTicket.week(program, days: days), piece: IronPiece.of(program: program.id), on: active)
         }
         .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
     }

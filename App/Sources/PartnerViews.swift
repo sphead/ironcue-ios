@@ -572,6 +572,7 @@ struct CrewHeroCard: View {
     let progress: CrewProgress
     /// Your next program day, when you follow one.
     let next: String?
+    @Environment(PartnerModel.self) private var pm
 
     var body: some View {
         let order = crewOrder(crew, myId)
@@ -582,7 +583,16 @@ struct CrewHeroCard: View {
                 Spacer()
                 Text(tr("{0} of {1} together this week", p.total, p.weeklyGoal)).font(Typo.small).foregroundStyle(Brand.muted)
             }
-            BarbellPicture(name: "crew").frame(maxWidth: .infinity).frame(height: 160)
+            CrewPlateView(parts: crewParts(crew, myId, p.perMember)).frame(maxWidth: .infinity).frame(height: 210)
+            let past = crewPastWeeks(pm, crew)
+            if !past.isEmpty {
+                // The plates you finished together in the last weeks.
+                HStack(spacing: 14) {
+                    ForEach(past, id: \.ago) { w in
+                        VStack(spacing: 4) { CrewPlateView(parts: w.parts).frame(width: 58, height: 58); Small(w.ago == 1 ? tr("Last week") : tr("{0} weeks ago", w.ago), center: true) }.frame(maxWidth: .infinity)
+                    }
+                }
+            }
             HStack(alignment: .top, spacing: 4) {
                 ForEach(Array(order.prefix(6).enumerated()), id: \.element.id) { i, m in person(i, m) }
             }

@@ -64,7 +64,7 @@ struct InviteView: View {
             Small(f.number.map { tr("You're founding member #{0}", $0) } ?? (f.left > 0 ? tr("{0} of {1} founder spots left", f.left, f.total) : tr("All {0} founder spots are taken", f.total)), Brand.gold)
         }
         VStack(alignment: .leading, spacing: 0) {
-            BarbellPicture(name: "low").frame(maxWidth: .infinity).frame(height: 170)
+            HalvesView(joined: i.friendsQualified > 0).frame(maxWidth: .infinity).frame(height: 200).padding(.top, 14)
             VStack(alignment: .leading, spacing: 0) {
                 Caption(tr("Your code"), Brand.link)
                 Text(i.code).font(Typo.number(54)).foregroundStyle(Brand.ink).textSelection(.enabled).accessibilityLabel(i.code.map(String.init).joined(separator: " "))

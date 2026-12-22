@@ -15,6 +15,15 @@ enum ImageShare {
         top.present(vc, animated: true)
     }
 
+    /// The moving share card. No caption: Instagram rejects a video with text attached.
+    @MainActor static func present(video: URL) {
+        guard let top = topController() else { return }
+        let vc = UIActivityViewController(activityItems: [video], applicationActivities: nil)
+        vc.popoverPresentationController?.sourceView = top.view
+        vc.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.maxY - 80, width: 1, height: 1)
+        top.present(vc, animated: true)
+    }
+
     @MainActor private static func topController() -> UIViewController? {
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
             ?? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first

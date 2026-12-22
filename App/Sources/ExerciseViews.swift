@@ -200,6 +200,7 @@ struct ExercisePage: View {
         FullPage(exercise.name) {
             if let n = next { nextCard(n) }
             works
+            climb(st, weighted: weighted)
             // Free: one line (estimated max, or reps) over 3 months. Other measures and ranges are Pro.
             RedCard { progress(st, weighted: weighted, metric: model.pro ? m : (weighted ? .estMax : .reps)) }
             records(st, weighted: weighted)
@@ -210,6 +211,19 @@ struct ExercisePage: View {
         }
         .task { next = model.coachNext(exercise.id) }
         .sheet(isPresented: $how) { HowToSheet(name: exercise.name) }
+    }
+
+    /// The climb: the heaviest set of each of the last 12 workouts, with a flag on the best.
+    @ViewBuilder private func climb(_ st: ExerciseStats, weighted: Bool) -> some View {
+        let tops = st.sessions.sorted { $0.at < $1.at }.compactMap { d in d.sets.map(\.weightKg).max() }.filter { $0 > 0 }.suffix(12)
+        if weighted, tops.count >= 2, let hi = tops.max() {
+            let goal = (next?.sets.first?.weightKg).flatMap { $0 > (tops.last ?? 0) ? $0 : nil }
+            RedCard {
+                Text(tr("The climb")).font(Typo.title).foregroundStyle(Brand.ink)
+                ClimbChart(kg: Array(tops), next: goal)
+                Small(goal.map { tr("Next camp: {0}", Units.w($0)) } ?? tr("Your best set so far is {0}", Units.w(hi)))
+            }
+        }
     }
 
     /// What it works, and how to do it.

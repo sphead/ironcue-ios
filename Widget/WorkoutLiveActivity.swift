@@ -65,6 +65,15 @@ private struct LockScreenWorkout: View {
             ActionRow(state: state)
         }
         .padding(14)
+        // The heat bar: how much of the workout is done.
+        .background(alignment: .leading) {
+            if let d = state.done, let n = state.total, n > 0, d > 0 {
+                GeometryReader { g in
+                    LinearGradient(colors: [Color(red: 0.55, green: 0.12, blue: 0.19), Color(red: 0.73, green: 0.18, blue: 0.23), Color(red: 0.88, green: 0.4, blue: 0.17)], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: g.size.width * CGFloat(min(1, Double(d) / Double(n))))
+                }
+            }
+        }
     }
 }
 

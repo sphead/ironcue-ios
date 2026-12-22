@@ -42,34 +42,15 @@ struct PostDetailView: View {
     @State private var showComments = false
 
     var body: some View {
-        let w = post.workout
         FullPage(tr("Post")) {
             StoryPostRow(post: post, onUser: onUser, onChanged: { onChanged(); dismiss() }, onCopy: onCopy)
-            if !w.exercises.isEmpty {
-                RedCard {
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(tr("All exercises")).font(Typo.bodyBold).foregroundStyle(Brand.ink)
-                            Small(tr("{0} exercises", w.exercises.count) + " · " + tr("{0} min · {1} sets", w.minutes, w.sets))
-                        }
-                        Spacer(minLength: 0)
-                        if post.copyable && !post.mine { SmallButton(tr("Copy this workout"), action: onCopy).fixedSize() }
-                    }
-                    ForEach(Array(w.exercises.enumerated()), id: \.offset) { _, e in
-                        Rectangle().fill(Brand.line).frame(height: 1)
-                        ExerciseLine(e.name, e.sets == 1 ? tr("1 set") : tr("{0} sets", e.sets)) {
-                            if !e.best.isEmpty { Text(PostUnits.best(e.best, postUnit: w.unit)).font(Typo.bodyBold).foregroundStyle(Brand.ink) }
-                        }
-                    }
-                }
-            }
+            if post.copyable && !post.mine { BigButton(tr("Copy this workout"), action: onCopy) }
             let extra = [post.extras.live ? nil : tr("Added later"), post.extras.watch ? "✓ " + tr("Tracked with watch") : nil].compactMap { $0 }
             if !extra.isEmpty { Small(extra.joined(separator: " · ")) }
-            PostRadarAndLifts(post: post, liftsToo: false)
             PostBadgesRow(keys: post.extras.badges)
             if post.canComment || post.comments > 0 {
                 Caption(tr("Comments · {0}", post.comments))
-                BigButton(post.comments > 0 ? tr("See the comments") : tr("Add a comment"), quiet: true) { showComments = true }
+                BigButton(post.comments > 0 ? tr("See the comments") : tr("Stamp it or say something"), quiet: true) { showComments = true }
             }
         }
         .sheet(isPresented: $showComments, onDismiss: onChanged) { CommentsSheet(post: post) }
@@ -389,25 +370,25 @@ struct BoardsSection: View {
         return weeks == 1 ? tr("1 more week on goal to pass #{0}", rank) : tr("{0} more weeks on goal to pass #{1}", weeks, rank)
     }
 
-    /// The top 3: second, first, third, on steps of different heights.
+    /// The top 3 as stacks of plates. Improvers get a plate for every 2%.
     private func steps(_ top: [SocialAPI.BoardEntry]) -> some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            ForEach([(1, CGFloat(96)), (0, CGFloat(132)), (2, CGFloat(74))], id: \.0) { i, h in
-                let e = top[i]
-                Button { openUser(e.username) } label: {
-                    VStack(spacing: 4) {
-                        Avatar(name: e.displayName, size: i == 0 ? 58 : 48, username: e.username)
-                        Text(e.mine ? tr("You") : e.displayName).font(Typo.label).foregroundStyle(Brand.ink).lineLimit(1)
-                        VStack(spacing: 0) { Text("\(e.rank)").font(Typo.number(40)); Text(value(e.value)).font(Typo.small) }
-                            .foregroundStyle(i == 0 ? Color.white : Brand.blueInk)
-                            .frame(maxWidth: .infinity, minHeight: h)
-                            .background(i == 0 ? Brand.blue : Brand.blueSoft, in: UnevenRoundedRectangle(topLeadingRadius: 18, topTrailingRadius: 18))
+        let plates = top.map { max(1, Int(improvers ? ($0.value / 2).rounded() : $0.value)) }
+        return RedCard {
+            HStack(alignment: .bottom, spacing: 12) {
+                ForEach([1, 0, 2], id: \.self) { i in
+                    let e = top[i]
+                    Button { openUser(e.username) } label: {
+                        VStack(spacing: 8) {
+                            PlateStack(count: plates[i], most: plates.max() ?? 1, mine: e.mine)
+                            Avatar(name: e.displayName, size: 44, username: e.username)
+                            Text(e.mine ? tr("You") : e.displayName).font(Typo.label).foregroundStyle(Brand.ink).lineLimit(1)
+                            Small("#\(e.rank) · " + value(e.value), center: true)
+                        }
                     }
+                    .buttonStyle(.plain).allowsHitTesting(!e.mine).frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.plain).allowsHitTesting(!e.mine).frame(maxWidth: .infinity)
             }
         }
-        .padding(.vertical, 8)
     }
 }
 

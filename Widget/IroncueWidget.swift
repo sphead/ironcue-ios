@@ -9,6 +9,9 @@ struct TodaySnapshot: Codable {
     var workouts: Int
     var target: Int
     var weekText: String
+    var piece: Data?
+    var minutes: [Int]?
+    var grooves: [Int]?
 
     static let empty = TodaySnapshot(label: "IRONCUE", title: "Open Ironcue to plan today", muscles: "", workouts: 0, target: 0, weekText: "this week")
 
@@ -37,31 +40,65 @@ struct TodayProvider: TimelineProvider {
     }
 }
 
+private let red = Color(red: 0xB8 / 255, green: 0x2A / 255, blue: 0x43 / 255)
+private let page = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.106, green: 0.11, blue: 0.13, alpha: 1) : .white })
+
+/// Small: the piece you're forging. Wide: today's workout as a strip, with the piece beside it.
 struct TodayWidgetView: View {
     let entry: TodayEntry
     @Environment(\.widgetFamily) private var family
-    private let rose = Color(red: 0xF0 / 255, green: 0x63 / 255, blue: 0x7A / 255)
-    private let muted = Color(red: 0xA8 / 255, green: 0xA9 / 255, blue: 0xB2 / 255)
-    private static let bar: UIImage? = Bundle.main.url(forResource: "bar_low", withExtension: "webp").flatMap { try? Data(contentsOf: $0) }.flatMap { UIImage(data: $0) }
+    private var pic: UIImage? { entry.snapshot.piece.flatMap { UIImage(data: $0) }?.preparingThumbnail(of: CGSize(width: 360, height: 360)) }
 
     var body: some View {
         let s = entry.snapshot
-        let small = family == .systemSmall
-        VStack(alignment: .leading, spacing: 4) {
-            if small { Spacer(minLength: 0) }
-            Text(s.label).font(.system(size: 11, weight: .bold)).foregroundStyle(rose).lineLimit(1)
-            Text(s.title).font(.system(size: small ? 18 : 22, weight: .heavy)).foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.8)
-            if !small, !s.muscles.isEmpty { Text(s.muscles).font(.system(size: 12)).foregroundStyle(muted).lineLimit(1) }
-            if s.target > 0 { Text("\(s.workouts)/\(s.target) \(s.weekText)").font(.system(size: 13, weight: .semibold)).foregroundStyle(muted) }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .padding(.trailing, small ? 0 : 110)
-        .containerBackground(for: .widget) {
-            ZStack(alignment: small ? .topTrailing : .trailing) {
-                Color(red: 0x16 / 255, green: 0x17 / 255, blue: 0x1B / 255)
-                if let bar = Self.bar { Image(uiImage: bar).resizable().scaledToFit().frame(width: small ? 130 : 190).offset(x: small ? 24 : 30, y: small ? -10 : 0) }
+        Group {
+            if family == .systemSmall {
+                VStack(alignment: .leading, spacing: 2) {
+                    if let pic { Image(uiImage: pic).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity) } else { Spacer() }
+                    Text(s.title).font(.system(size: 15, weight: .heavy)).lineLimit(2).minimumScaleFactor(0.8)
+                    if s.target > 0 { Text("\(s.workouts)/\(s.target) \(s.weekText)").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1) }
+                }
+            } else {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(s.label).font(.system(size: 11, weight: .bold)).foregroundStyle(red).lineLimit(1)
+                        Text(s.title).font(.system(size: 22, weight: .heavy)).lineLimit(2).minimumScaleFactor(0.7)
+                        if let m = s.minutes, !m.isEmpty { strip(m) }
+                        if s.target > 0 { Text("\(s.workouts)/\(s.target) \(s.weekText)").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary) }
+                    }
+                    Spacer(minLength: 0)
+                    if let pic { Image(uiImage: pic).resizable().scaledToFit().frame(width: 104, height: 104) }
+                }
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .containerBackground(for: .widget) { page }
+    }
+
+    private func strip(_ m: [Int]) -> some View {
+        GeometryReader { g in
+            let total = CGFloat(m.reduce(0) { $0 + max($1, 1) }), w = g.size.width - 4 * CGFloat(m.count - 1)
+            HStack(spacing: 4) {
+                ForEach(Array(m.enumerated()), id: \.offset) { i, n in RoundedRectangle(cornerRadius: 5).fill(i == 0 ? red : red.opacity(0.42)).frame(width: max(2, w * CGFloat(max(n, 1)) / max(total, 1))) }
+            }
+        }
+        .frame(height: 20).accessibilityHidden(true)
+    }
+}
+
+/// The plate from your last workout, with your week in the middle.
+struct PlateWidgetView: View {
+    let entry: TodayEntry
+    var body: some View {
+        let s = entry.snapshot
+        ZStack {
+            Canvas { c, size in PlateDrawing.face(&c, size, s.grooves ?? [], nil); PlateDrawing.rim(&c, size) }.aspectRatio(1, contentMode: .fit)
+            VStack(spacing: 0) {
+                Text("\(s.workouts)/\(max(s.target, s.workouts))").font(.system(size: 22, weight: .heavy)).foregroundStyle(.white)
+                Text(s.weekText).font(.system(size: 8, weight: .bold)).foregroundStyle(.white.opacity(0.85)).lineLimit(1).minimumScaleFactor(0.6).frame(width: 44)
+            }
+        }
+        .containerBackground(for: .widget) { page }
     }
 }
 
@@ -69,6 +106,7 @@ struct TodayWidgetView: View {
 struct IroncueWidgets: WidgetBundle {
     var body: some Widget {
         IroncueWidget()
+        PlateWidget()
         WorkoutLiveActivity()
     }
 }
@@ -79,5 +117,14 @@ struct IroncueWidget: Widget {
             .configurationDisplayName("Ironcue")
             .description(NSLocalizedString("Today's workout and your weekly goal", comment: ""))
             .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
+struct PlateWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "IroncuePlate", provider: TodayProvider()) { PlateWidgetView(entry: $0) }
+            .configurationDisplayName(NSLocalizedString("Your plate", comment: ""))
+            .description(NSLocalizedString("Your last workout as a plate, and your week", comment: ""))
+            .supportedFamilies([.systemSmall])
     }
 }

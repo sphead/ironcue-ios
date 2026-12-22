@@ -57,6 +57,21 @@ struct MiddleTitle: View {
     CrewGoals.compute(pm.feed.map { PairSession(userId: $0.userId, startedAt: $0.startedAt) }, members: crew.members.map(\.id), weeklyGoal: crew.weeklyGoal, now: nowMillis(), since: crew.createdAt)
 }
 
+/// Each person's part of the crew plate, 0 to 1: their own weekly target when they show it, else an equal share of the goal.
+func crewParts(_ crew: IroncueAPI.Crew, _ myId: String?, _ done: [String: Int]) -> [Double] {
+    let share = max(1, Int((Double(crew.weeklyGoal) / Double(max(crew.members.count, 1))).rounded(.up)))
+    return crewOrder(crew, myId).map { m in min(1, Double(done[m.id] ?? 0) / Double(max(1, m.target ?? share))) }
+}
+/// The crew's last finished weeks, oldest first, as parts of a plate (only weeks someone trained).
+@MainActor func crewPastWeeks(_ pm: PartnerModel, _ crew: IroncueAPI.Crew) -> [(ago: Int, parts: [Double])] {
+    let list = pm.feed.map { PairSession(userId: $0.userId, startedAt: $0.startedAt) }
+    return (1...4).reversed().compactMap { w in
+        let p = CrewGoals.compute(list, members: crew.members.map(\.id), weeklyGoal: crew.weeklyGoal, now: nowMillis() - Int64(w) * 604_800_000, since: crew.createdAt)
+        let parts = crewParts(crew, pm.myId, p.perMember)
+        return parts.contains { $0 > 0 } ? (w, parts) : nil
+    }
+}
+
 // MARK: - Community's top part
 
 /// Community's top part, above the feed: requests, your crew's bar (or "Your plate is on. Who's next?"), who's training
@@ -115,12 +130,11 @@ private struct StartCrewCard: View {
     @Environment(AppModel.self) private var model
     let invite: () -> Void, crew: () -> Void
     var body: some View {
-        let on = (model.weekGoal?.workouts ?? 0) > 0
-        RedCard(hot: true) {
+        RedCard {
             Caption(tr("Start a crew"), Brand.link)
-            BarbellPicture(name: on ? "l09" : "l00").frame(maxWidth: .infinity).frame(height: 150)
-            Text(on ? tr("Your plate is on. Who's next?") : tr("Your bar is waiting. Who's in?")).font(Typo.title).foregroundStyle(Brand.ink)
-            Small(tr("Each friend adds their own plate when they hit their week."))
+            HalvesView().frame(maxWidth: .infinity).frame(height: 210)
+            Text(tr("You have half a plate")).font(Typo.title).foregroundStyle(Brand.ink)
+            Small(tr("Invite a friend and they bring the other half."))
             BigButton(tr("Invite a friend"), action: crew)
             Button(tr("You both get Pro days"), action: invite).font(Typo.label).foregroundStyle(Brand.link).frame(maxWidth: .infinity, minHeight: 44).buttonStyle(.plain)
         }
@@ -163,7 +177,7 @@ private struct CrewCard: View {
             Button(action: open) {
                 VStack(spacing: 12) {
                     HStack { Caption(tr("Your crew"), Brand.link); Spacer(); Small(tr("{0} of {1} workouts together", p.total, p.weeklyGoal)) }
-                    BarbellPicture(name: "crew").frame(maxWidth: .infinity).frame(height: 150)
+                    CrewPlateView(parts: crewParts(crew, pm.myId, p.perMember)).frame(maxWidth: .infinity).frame(height: 190)
                     HStack(alignment: .top, spacing: 4) {
                         ForEach(Array(crewOrder(crew, pm.myId).prefix(4).enumerated()), id: \.element.id) { i, m in CrewPerson(m: m, me: m.id == pm.myId, color: crewColor(i), done: p.perMember[m.id] ?? 0) }
                     }
@@ -618,10 +632,8 @@ struct DuelsCard: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                GeometryReader { g in
-                    HStack(spacing: 4) { Capsule().fill(Brand.blue).frame(width: max(0, (g.size.width - 4) * part)); Capsule().fill(themColor) }
-                }
-                .frame(height: 9).accessibilityHidden(true)
+                // Whoever does more pushes the plate toward the other side.
+                DuelLane(part: part)
                 if d.status == "done" {
                     Text(d.result == "won" ? tr("You won 🏆") : d.result == "lost" ? tr("They won") : tr("Tie")).font(Typo.headline).foregroundStyle(d.result == "won" ? Brand.up : Brand.muted).frame(maxWidth: .infinity)
                 }
@@ -694,7 +706,6 @@ struct CompareSheet: View {
 
     @ViewBuilder private func content(_ d: SocialAPI.Compare) -> some View {
         let you = groups(d.you), them = groups(d.them)
-        let top = max(1, (Array(you.values) + Array(them.values)).max() ?? 1)
         HStack(spacing: 12) {
             Avatar(name: model.socialProfile?.displayName ?? tr("You"), size: 52, username: model.socialProfile?.username)
             Text(tr("You")).font(Typo.title).foregroundStyle(Brand.ink)
@@ -707,30 +718,11 @@ struct CompareSheet: View {
         } else {
             RedCard {
                 Small(tr("Sets this week"), center: true)
-                ForEach(Radar.axes, id: \.self) { g in bar(g.label, you[g] ?? 0, them[g] ?? 0, top) }
+                ForEach(Radar.axes, id: \.self) { g in MirrorRow(title: g.label, a: Double(you[g] ?? 0), b: Double(them[g] ?? 0), textA: "\(you[g] ?? 0)", textB: "\(them[g] ?? 0)") }
             }
             RedCard { CrewBodies(compare: d) }
             BigButton(tr("Start a duel"), quiet: true) { duel = true }
         }
-    }
-
-    private func bar(_ label: String, _ a: Int, _ b: Int, _ top: Int) -> some View {
-        VStack(spacing: 3) {
-            HStack {
-                Text("\(a)").font(Typo.number(24)).foregroundStyle(Brand.ink)
-                Text(label).font(Typo.bodyBold).foregroundStyle(Brand.ink).frame(maxWidth: .infinity)
-                Text("\(b)").font(Typo.number(24)).foregroundStyle(Brand.ink)
-            }
-            GeometryReader { g in
-                let half = max(0, (g.size.width - 4) / 2)
-                HStack(spacing: 4) {
-                    Capsule().fill(Brand.track).frame(width: half).overlay(alignment: .trailing) { Capsule().fill(Brand.blue).frame(width: half * CGFloat(a) / CGFloat(top)) }
-                    Capsule().fill(Brand.track).frame(width: half).overlay(alignment: .leading) { Capsule().fill(themColor).frame(width: half * CGFloat(b) / CGFloat(top)) }
-                }
-            }
-            .frame(height: 9)
-        }
-        .accessibilityElement(children: .combine)
     }
 
     private func groups(_ m: [String: Int]) -> [MuscleGroup: Int] {
@@ -798,8 +790,8 @@ private struct MonthChallenges: View {
             if let c = d.list.first(where: { $0.kind == "workouts" }) {
                 let n = c.joined ? min(local[c.kind] ?? c.progress, c.target) : 0
                 RedCard {
+                    JarView(filled: n, total: c.target).frame(maxWidth: .infinity)
                     HStack(spacing: 14) {
-                        IconTile(icon: "trophy.fill")
                         VStack(alignment: .leading, spacing: 2) {
                             Text(tr("{0} challenge", monthLabel(Date()))).font(Typo.bodyBold).foregroundStyle(Brand.ink)
                             Small((c.joined ? tr("{0} of {1} workouts", n, c.target) : challengeTitle(c.kind, c.target)) + " · " + tr("{0} days left", daysLeft(c.endsAt)))
@@ -807,7 +799,7 @@ private struct MonthChallenges: View {
                         Spacer(minLength: 0)
                         if !c.joined { SmallButton(tr("Join")) { Task { await model.joinChallenge(c.id, true) } } }
                     }
-                    if c.joined { Meter(part: Double(n) / Double(max(c.target, 1))) }
+                    if c.joined, n >= c.target { Small(tr("Full! The badge is yours."), Brand.up) }
                     if c.following > 0 { Small(c.following == 1 ? tr("1 person you follow is in it.") : tr("{0} people you follow are in it.", c.following)) }
                     if c.joined { Button(tr("Leave")) { Task { await model.joinChallenge(c.id, false) } }.font(Typo.label).foregroundStyle(Brand.link).buttonStyle(.plain).frame(maxWidth: .infinity, minHeight: 32) }
                 }
@@ -1104,9 +1096,9 @@ private struct PendingJoin: View {
     @Environment(PartnerModel.self) private var pm
     let code: String
     var body: some View {
-        BarbellPicture(name: "crew").frame(maxWidth: .infinity).frame(height: 170)
+        HalvesView().frame(maxWidth: .infinity).frame(height: 230)
         Text(tr("Crew invite").uppercased()).font(Typo.caps).kerning(0.7).foregroundStyle(Brand.link).frame(maxWidth: .infinity)
-        MiddleTitle(tr("A friend wants you on the bar"), pm.crew != nil ? tr("You're already in a crew. Leave it first to join another one.") : tr("Share workouts, one weekly goal and live sessions. Free for you, always."))
+        MiddleTitle(tr("A friend has the other half"), pm.crew != nil ? tr("You're already in a crew. Leave it first to join another one.") : tr("Share workouts, one weekly goal and live sessions. Free for you, always."))
         BigButton(tr("Join"), enabled: !pm.busy && pm.crew == nil) { pm.join(code: code) }
         LineButton(tr("Not now")) { pm.pendingCode = nil }
     }
@@ -1118,6 +1110,7 @@ struct CrewWelcomeView: View {
     let myId: String?
     @Binding var share: Bool
     let onStart: () -> Void
+    @State private var joined = false
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         let owner = crew.members.first { $0.id == crew.ownerId }?.name ?? tr("your friend")
@@ -1127,9 +1120,10 @@ struct CrewWelcomeView: View {
         }()
         ScrollView {
             VStack(spacing: 14) {
-                BarbellPicture(name: "crew").frame(maxWidth: .infinity).frame(height: 170)
+                HalvesView(joined: joined).frame(maxWidth: .infinity).frame(height: 230)
+                    .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { joined = true } }
                 Text(tr("Welcome to the crew").uppercased()).font(Typo.caps).kerning(0.7).foregroundStyle(Brand.link)
-                MiddleTitle(tr("You're on {0}'s bar", owner), plan)
+                MiddleTitle(tr("You and {0} have a whole plate", owner), plan)
                 HStack(spacing: 8) { ForEach(Array(crewOrder(crew, myId).prefix(6).enumerated()), id: \.element.id) { i, m in CrewAvatar(name: m.name, color: crewColor(i), size: 48) } }
                 Rows([SwitchLine(nil, tr("Share my workouts with the crew"), tr("A summary only: title, time, sets, total weight and best sets. Never your body log or health answers."), on: share) { share = $0 }.any()])
                 BigButton(tr("Start training"), action: onStart)
@@ -1265,6 +1259,18 @@ private struct LivePage: View {
 
     @ViewBuilder private func lanes(_ others: [(progress: LiveProgress, online: Bool)]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
+            if let one = others.max(by: { $0.progress.setsDone < $1.progress.setsDone }) {
+                let mine = model.active?.sets.filter(\.completed).count ?? 0, theirs = one.progress.setsDone, name = firstName(one.progress.name)
+                RedCard {
+                    TiltBar(left: theirs, right: mine)
+                    HStack {
+                        VStack(spacing: 0) { Text("\(theirs)").font(Typo.number(40)).foregroundStyle(Brand.ink); Small(name) }.frame(maxWidth: .infinity)
+                        VStack(spacing: 0) { Text("\(mine)").font(Typo.number(40)).foregroundStyle(Brand.ink); Small(tr("You")) }.frame(maxWidth: .infinity)
+                    }
+                    Text(theirs == mine ? tr("Level. Keep it there!") : theirs > mine ? tr("{0} is {1} sets ahead. Lift to level it.", name, theirs - mine) : tr("You're {0} sets ahead of {1}.", mine - theirs, name))
+                        .font(Typo.bodyBold).foregroundStyle(Brand.ink).frame(maxWidth: .infinity)
+                }
+            }
             if let blocks = model.active?.blocks, let b = blocks.first(where: { $0.sets.contains { !$0.completed } }) ?? blocks.last, let first = b.sets.first {
                 Lane(name: tr("You"), user: model.socialProfile?.username, sub: model.exercise(first.exerciseId).map { tr($0.name) } ?? "", done: b.sets.filter(\.completed).count, of: b.sets.count, note: nil, online: true)
             }
@@ -1320,8 +1326,8 @@ struct CrewRecapView: View {
 
     var body: some View {
         FullPage(tr("Your crew's week")) {
-            BarbellPicture(name: "crew").frame(maxWidth: .infinity).frame(height: 190)
-            MiddleTitle(r.full ? tr("Full bar!") : r.reached ? tr("Goal reached!") : tr("Your week together"),
+            CrewPlateView(parts: r.rows.map { $0.hit ? 1 : min(0.8, Double($0.done) * 0.25) }).frame(maxWidth: .infinity).frame(height: 230)
+            MiddleTitle(r.full ? tr("The plate is whole!") : r.reached ? tr("Goal reached!") : tr("Your week together"),
                         r.full ? tr("Everyone hit their goal.") + " " + tr("{0} workouts together", r.total) + "." : tr("{0} of {1} workouts together", r.total, r.goal))
             Rows(Array(r.rows.enumerated()).map { i, row in line(i, row).any() })
             if r.streakWeeks > 0 {

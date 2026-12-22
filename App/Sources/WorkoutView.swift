@@ -17,7 +17,7 @@ struct WorkoutView: View {
                 NoActiveWorkout(goToCoach: goToCoach)
             }
         }
-        .overlay { RecordBurst(trigger: model.recordBurst, name: model.recordName) }
+        .overlay { RecordBurst(trigger: model.recordBurst, name: model.recordName, from: model.recordFrom, to: model.recordTo, reps: model.recordReps) }
         .toolbarBackground(model.active != nil ? Focus.bg : Brand.card, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
         .modifier(WorkoutScheme(alwaysDark: alwaysDark))
@@ -152,7 +152,7 @@ private struct FocusWorkout: View {
                             chosenOrder: $onOrder
                         )
                         .id(model.useLbs)
-                        footer
+                        footer.padding(.horizontal, 14).padding(.vertical, 4).background(Focus.card, in: RoundedRectangle(cornerRadius: 22)).overlay(RoundedRectangle(cornerRadius: 22).stroke(Focus.border))
                     }
                 }
                 .padding(.horizontal, 18)
@@ -189,7 +189,17 @@ private struct FocusWorkout: View {
                 }
             }
         }
-        .background(Focus.bg.ignoresSafeArea())
+        // Heat rises with every set you log, and sinks while you rest.
+        .background {
+            ZStack {
+                Focus.bg.ignoresSafeArea()
+                if bigRest {
+                    TimelineView(.periodic(from: .now, by: 1)) { c in
+                        HeatFill(part: 0.62 * min(1, max(0, (model.restEndsAt?.timeIntervalSince(c.date) ?? 0) / max(model.restTotal, 1))))
+                    }
+                } else { HeatFill(part: sets.isEmpty ? 0 : 0.78 * Double(sets.filter(\.completed).count) / Double(sets.count)) }
+            }
+        }
         // Dark only inside this screen. (preferredColorScheme would switch the whole window, so sheets,
         // the tab bar and other tabs turned dark while their own colours stayed light.)
         .environment(\.colorScheme, .dark)
@@ -390,7 +400,8 @@ private struct FocusWorkout: View {
             )
             // Weights are stored in kg; a new id redraws the card in kg or lb as soon as the switch changes,
             // and with the lighter weight right after "Too heavy today".
-            .id("\(f.id)-\(model.useLbs)-\(f.targetWeightKg ?? 0)") }
+            .id("\(f.id)-\(model.useLbs)-\(f.targetWeightKg ?? 0)")
+            .padding(16).background(Focus.card, in: RoundedRectangle(cornerRadius: 22)).overlay(RoundedRectangle(cornerRadius: 22).stroke(Focus.border)) }
         } else if let fo = finishedOrder, let doneSets = workout.blocks.first(where: { $0.order == fo })?.sets {
             let name = model.exercise(doneSets[0].exerciseId)?.name ?? ""
             let upcoming = sets.first { !$0.completed }
@@ -443,6 +454,7 @@ private struct FocusWorkout: View {
             }
             footer
         }
+        .padding(16).background(Focus.card, in: RoundedRectangle(cornerRadius: 22)).overlay(RoundedRectangle(cornerRadius: 22).stroke(Focus.border))
     }
 
     private var footer: some View {
@@ -604,18 +616,12 @@ private struct RestView: View {
                 Text(saved ?? tr("Set saved")).font(Typo.headline).foregroundStyle(Focus.text)
             }
             SetLine(done: block.map(\.completed), current: block.firstIndex { !$0.completed } ?? -1)
-            ZStack {
-                Circle().stroke(Focus.track, lineWidth: 16)
-                Circle().trim(from: 0, to: min(max(left / max(total, 1), 0), 1))
-                    .stroke(Focus.fill, style: StrokeStyle(lineWidth: 16, lineCap: .round)).rotationEffect(.degrees(-90))
-                    .animation(.linear(duration: 1), value: left)
-                VStack(spacing: 0) {
-                    Text(tr("Rest")).font(Typo.body).foregroundStyle(Focus.muted)
-                    Text(fmtDuration(Int(left.rounded(.up)))).font(Typo.number(84)).foregroundStyle(Focus.text)
-                    Text(tr("of {0}", fmtDuration(Int(total)))).font(Typo.body).foregroundStyle(Focus.muted)
-                }
+            // The number, with the heat behind it sinking to nothing.
+            VStack(spacing: 0) {
+                Text(fmtDuration(Int(left.rounded(.up)))).font(Typo.number(132)).foregroundStyle(Focus.text).lineLimit(1).minimumScaleFactor(0.6)
+                Text(tr("The heat sinks as you rest")).font(Typo.body).foregroundStyle(Focus.muted)
             }
-            .padding(8).frame(width: 260, height: 260).frame(maxWidth: .infinity).padding(.vertical, 10)
+            .frame(maxWidth: .infinity).padding(.vertical, 26)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(tr("Rest, {0} left", fmtDuration(Int(left))))
             HStack(spacing: 8) {
@@ -623,6 +629,7 @@ private struct RestView: View {
                 pill(tr("Skip rest"), tr("Skip rest"), onSkip)
                 pill("+ 15 s", tr("15 seconds more")) { onChange(15) }
             }
+            .padding(10).background(Focus.card, in: RoundedRectangle(cornerRadius: 20)).overlay(RoundedRectangle(cornerRadius: 20).stroke(Focus.border))
             .frame(maxWidth: .infinity)
             HStack(spacing: 14) {
                 IconTile(icon: "dumbbell.fill")
@@ -1162,36 +1169,36 @@ struct DarkChip: View {
 }
 
 
-/// New record during the workout (approved Dec 13): a gold burst with the exercise name, about 1.6 s.
+/// New record during the workout: the old number breaks and the new one drops in, about 3 s. Tap to close it sooner.
 struct RecordBurst: View {
     let trigger: Int
     let name: String
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let from: Double, to: Double, reps: Int
     @State private var shown = false
-    @State private var scale: CGFloat = 0.6
     var body: some View {
         ZStack {
             if shown {
-                VStack(spacing: 6) {
-                    Text("🏆").font(.system(size: 54))
-                    Text(tr("New record!")).font(Typo.title).foregroundStyle(.white)
-                    if !name.isEmpty { Text(name).font(Typo.label).foregroundStyle(.white.opacity(0.85)) }
+                ZStack {
+                    Color(hex: 0x14060A).opacity(0.94).ignoresSafeArea()
+                    VStack(spacing: 10) {
+                        Text(tr("New record!")).font(Typo.jakarta(26, .heavy)).foregroundStyle(.white)
+                        if !name.isEmpty { Text("\(name) · " + tr("{0} reps", reps)).font(Typo.body).foregroundStyle(Color(hex: 0xF0CDD3)).multilineTextAlignment(.center) }
+                        BreakNumber(old: Units.num(from), new: Units.num(to), size: 170).id(trigger)
+                        Text(tr("{0} more than your best", Units.w(to - from))).font(Typo.bodyBold).foregroundStyle(.white)
+                    }
+                    .padding(24)
                 }
-                .padding(24)
-                .background(Color(red: 0.96, green: 0.72, blue: 0.24).opacity(0.95), in: RoundedRectangle(cornerRadius: 28))
-                .scaleEffect(scale)
                 .transition(.opacity)
-                .accessibilityElement(children: .combine)
+                .onTapGesture { withAnimation(.easeIn(duration: 0.2)) { shown = false } }
+                .accessibilityElement(children: .combine).accessibilityAddTraits(.isModal)
             }
         }
-        .allowsHitTesting(false)
-        .onChange(of: trigger) { _, _ in
+        .allowsHitTesting(shown)
+        .onChange(of: trigger) { _, n in
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             UIAccessibility.post(notification: .announcement, argument: tr("New record!") + " " + name)
-            scale = reduceMotion ? 1 : 0.6
             withAnimation(.easeOut(duration: 0.2)) { shown = true }
-            if !reduceMotion { withAnimation(.spring(duration: 0.45, bounce: 0.5)) { scale = 1 } }
-            Task { try? await Task.sleep(for: .seconds(1.6)); withAnimation(.easeIn(duration: 0.25)) { shown = false } }
+            Task { try? await Task.sleep(for: .seconds(3.2)); if n == trigger { withAnimation(.easeIn(duration: 0.25)) { shown = false } } }
         }
     }
 }

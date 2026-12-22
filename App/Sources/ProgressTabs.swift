@@ -68,10 +68,10 @@ private struct ProgressWeekTab: View {
         let s = model.stats
         let levels = MuscleWeek.levels(s.weeklySets, target: s.weeklyTarget)
         VStack(alignment: .leading, spacing: 12) {
-            BarThenAndNow()
+            LiftRaces()
             musclesCard(levels, w)
             if model.history.isEmpty {
-                EmptyBox(tr("Your bar is waiting"), tr("Your first week starts with your first workout."))
+                EmptyBox(tr("Your first week"), tr("Your first week starts with your first workout."))
             } else {
                 chevronRow("chart.bar", tr("Muscle balance"), tr("Sets per muscle and what's behind")) { open(.muscles) }
             }
@@ -200,47 +200,42 @@ private struct ProgressWeekTab: View {
 }
 
 /// Your main barbell lift: the headline, then the bar as it was each month. Nothing to show without a barbell lift.
-private struct BarThenAndNow: View {
+/// Race your old self: your main lifts a month ago and today, on the way to a goal.
+private struct LiftRaces: View {
     @Environment(AppModel.self) private var model
-    @State private var at: Int?
 
-    private var pick: (BestLift, [MonthlyBar.Month])? {
-        let barbell = Set(model.exercises.filter { $0.equipType == .barbell }.map(\.id))
-        let all = model.bestLifts.filter { !$0.bodyweightOnly && barbell.contains($0.exerciseId) }.map { l in
-            (l, MonthlyBar.of(model.exerciseStats(l.exerciseId).sessions.flatMap { d in d.sets.map { (d.at, $0.weightKg) } }))
+    private struct Race: Identifiable { let id: Int64, name: String, then: Double, now: Double, goal: Double }
+
+    private var races: [Race] {
+        let tracked = model.stats.tracked.map(\.id), now = model.nowMs
+        let lifts = model.bestLifts.filter { !$0.bodyweightOnly }.sorted { a, b in
+            let x = tracked.firstIndex(of: a.exerciseId) ?? Int.max, y = tracked.firstIndex(of: b.exerciseId) ?? Int.max
+            return x != y ? x < y : a.bestMaxKg > b.bestMaxKg
         }
-        return all.filter { !$0.1.isEmpty }.max { a, b in (a.1.count, a.0.bestMaxKg) < (b.1.count, b.0.bestMaxKg) }
-    }
-
-    private func name(_ m: MonthlyBar.Month, short: Bool) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: I18n.lang)
-        let n = (short ? f.shortStandaloneMonthSymbols : f.standaloneMonthSymbols) ?? []
-        let t = n.indices.contains(m.month - 1) ? n[m.month - 1] : ""
-        return short ? t.prefix(1).uppercased() + t.dropFirst() : t
+        var out: [Race] = []
+        for l in lifts.prefix(12) where out.count < 3 {
+            let sets = model.exerciseStats(l.exerciseId).sessions.flatMap { d in d.sets.map { (d.at, $0.weightKg) } }
+            guard let p = LiftRace.pair(sets, now: now) else { continue }
+            // Your own goal when it's still ahead, else the next round number about 10% up.
+            let mine = model.goals.first { $0.goal.exerciseId == l.exerciseId }?.goal.targetKg ?? 0, best = max(p.then, p.now)
+            let step = Units.lbs ? Units.fromDisplay(10) : 5
+            out.append(Race(id: l.exerciseId, name: l.name, then: p.then, now: p.now, goal: mine > best ? mine : (best * 1.1 / step).rounded(.up) * step))
+        }
+        return out
     }
 
     var body: some View {
-        if let (lift, months) = pick {
-            let i = min(at ?? months.count - 1, months.count - 1)
+        let list = races
+        if !list.isEmpty {
+            let ahead = list.filter { $0.now > $0.then }.count, most = list.max { $0.now - $0.then < $1.now - $1.then }
             VStack(alignment: .leading, spacing: 12) {
-                if let g = MonthlyBar.gain(months) {
-                    Text(tr("You're lifting {0} more than in {1}", Units.w(g), name(months[0], short: false)))
-                        .font(Typo.jakarta(24, .heavy, relativeTo: .title2)).foregroundStyle(Brand.ink)
-                }
+                Text(tr("Race your old self")).font(Typo.jakarta(24, .heavy, relativeTo: .title2)).foregroundStyle(Brand.ink)
                 RedCard {
-                    HStack(alignment: .lastTextBaseline, spacing: 4) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(lift.name).font(Typo.headline).foregroundStyle(Brand.ink)
-                            Text(months.count > 1 ? tr("Your bar, then and now") : tr("Your heaviest this month")).font(Typo.small).foregroundStyle(Brand.muted)
-                        }
-                        Spacer()
-                        Text(Units.num(months[i].kg)).font(Typo.number(52)).foregroundStyle(Brand.ink)
-                        Text(Units.label).font(Typo.body).foregroundStyle(Brand.muted)
-                    }
-                    LoadedBar(kg: months[i].kg)
-                    if months.count > 1 {
-                        Segments(options: months.indices.map { ($0, name(months[$0], short: true)) }, selected: i) { at = $0 }
-                    }
+                    ForEach(list) { r in RaceLane(name: r.name, then: r.then, now: r.now, goal: r.goal) }
+                    Small(tr("Dashed: a month ago. Red: the last 30 days."))
+                }
+                if ahead > 0, let most, most.now > most.then {
+                    NoteBox("flag.checkered", ahead == list.count ? tr("You're ahead on all of them") : tr("You're ahead on {0} of {1}", ahead, list.count), tr("{0} moved most: {1}", most.name, Units.w(most.now - most.then)))
                 }
             }
         }
