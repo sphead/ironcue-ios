@@ -179,8 +179,8 @@ struct CoachView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 4)
-            .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
         }
 
         if editable && !p.items.isEmpty {
@@ -188,8 +188,8 @@ struct CoachView: View {
                 Label(tr("Adjust today") + adjustSummary, systemImage: "slider.horizontal.3")
                     .font(Typo.bodyBold).foregroundStyle(Brand.ink)
                     .frame(maxWidth: .infinity, minHeight: 48)
-                    .background(Brand.card, in: RoundedRectangle(cornerRadius: 14))
-                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line))
+                    .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
             }
             .buttonStyle(.plain)
         }
@@ -213,8 +213,8 @@ struct CoachView: View {
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
     }
 
     /// The program and week, the day's name and one line about it.
@@ -319,8 +319,8 @@ struct NoteCard: View {
             .foregroundStyle(warning ? Brand.warnInk : Brand.ink)
             .padding(.horizontal, 14).padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(warning ? Brand.warnBg : Brand.card, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(warning ? Brand.warnBg : Brand.line))
+            .background(warning ? Brand.warnBg : Brand.card, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(warning ? Brand.warnBg : Brand.line))
     }
 }
 
@@ -624,8 +624,8 @@ struct WeekPlanCard: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
     }
 }
 
@@ -762,8 +762,8 @@ private struct SwapSuggestionCard: View {
             }
         }
         .padding(14)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.blue))
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.blue))
     }
 }
 
@@ -839,8 +839,8 @@ private struct AdjustTodaySheet: View {
                     if selectable { Image(systemName: picked == d.position ? "largecircle.fill.circle" : "circle").foregroundStyle(Brand.link) }
                 }
                 .padding(14)
-                .background(picked == d.position ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(picked == d.position ? Brand.blue : Brand.line))
+                .background(picked == d.position ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(picked == d.position ? Brand.blue : Brand.line))
                 .opacity(d.state == .done ? 0.5 : 1)
             }
             .buttonStyle(.plain).disabled(!selectable)
@@ -863,8 +863,8 @@ private struct AdjustTodaySheet: View {
                 else if on { Image(systemName: "checkmark").foregroundStyle(Brand.link) }
             }
             .padding(14)
-            .background(on ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? Brand.blue : Brand.line))
+            .background(on ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(on ? Brand.blue : Brand.line))
         }
         .buttonStyle(.plain)
     }

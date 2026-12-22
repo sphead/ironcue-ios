@@ -105,8 +105,8 @@ struct LegalScrollBox: View {
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line))
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
     }
 }
 
@@ -380,8 +380,8 @@ struct OnboardingDetailsView: View {
                 .textContentType(.givenName)
                 .font(Typo.headline)
                 .padding(16)
-                .background(Brand.card, in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line))
+                .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
         case 1:
             title(tr("What's your main goal?"))
             ForEach(Goal.allCases, id: \.self) { g in option(p.goal == g, g.label, g.blurb) { p.goal = g } }
@@ -461,8 +461,8 @@ struct OnboardingDetailsView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
             .padding(.horizontal, 18)
-            .background(selected ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(selected ? Brand.blue : Brand.line, lineWidth: selected ? 2 : 1))
+            .background(selected ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(selected ? Brand.blue : Brand.line, lineWidth: selected ? 2 : 1))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -688,8 +688,8 @@ func miniCard(_ title: String, _ sub: String?, _ selected: Bool, _ action: @esca
         }
         .padding(10)
         .frame(maxWidth: .infinity, minHeight: sub == nil ? 48 : 64, alignment: sub == nil ? .center : .leading)
-        .background(selected ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(selected ? Brand.blue : Brand.line, lineWidth: selected ? 1.5 : 1))
+        .background(selected ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(selected ? Brand.blue : Brand.line, lineWidth: selected ? 1.5 : 1))
     }
     .buttonStyle(.plain)
     .accessibilityAddTraits(selected ? .isSelected : [])

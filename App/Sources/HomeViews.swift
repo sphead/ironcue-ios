@@ -100,8 +100,8 @@ struct HomeView: View {
             WeekStripRow(days: WeekStrip.compute(trainedAt: model.history.map(\.workout.startedAt), now: Date()), goal: nil)
         }
         .padding(14)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
     }
 
     /// "4 × 7 · 110 lb" for a planned exercise.
@@ -256,8 +256,8 @@ struct TrainView: View {
                                 Text(d.day.title).font(Typo.bodyBold).foregroundStyle(d.state == .done ? Brand.muted : Brand.ink)
                             }
                             .padding(.horizontal, 16).padding(.vertical, 10)
-                            .background(d.state == .today ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 16))
-                            .overlay(RoundedRectangle(cornerRadius: 16).stroke(d.state == .today ? Brand.blueBorder : Brand.line))
+                            .background(d.state == .today ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 20))
+                            .overlay(RoundedRectangle(cornerRadius: 20).stroke(d.state == .today ? Brand.blueBorder : Brand.line))
                         }
                         .buttonStyle(.plain).disabled(d.state == .done)
                         .accessibilityAddTraits(d.state == .today ? .isSelected : [])
@@ -339,8 +339,8 @@ struct TrainView: View {
                 Text(title).font(Typo.small.weight(.semibold)).foregroundStyle(Brand.ink).lineLimit(1).minimumScaleFactor(0.75)
             }
             .padding(.horizontal, 2).frame(maxWidth: .infinity, minHeight: 84)
-            .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
             .opacity(enabled ? 1 : 0.5)
         }
         .buttonStyle(SquishStyle()).disabled(!enabled).accessibilityLabel(label ?? title)
@@ -360,8 +360,8 @@ struct TrainView: View {
                 Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Brand.muted)
             }
             .padding(12)
-            .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
@@ -656,8 +656,8 @@ struct TipRow: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
         }
         .buttonStyle(.plain)
         .accessibilityHint(open ? tr("Shows less") : tr("Shows the whole tip"))

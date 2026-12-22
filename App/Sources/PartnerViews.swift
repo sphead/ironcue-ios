@@ -760,8 +760,8 @@ struct CrewWelcomeView: View {
                         }
                     }
                     .padding(14)
-                    .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
-                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+                    .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
                     Text(tr("Free for you. Always.")).font(Typo.bodyBold).foregroundStyle(Brand.up)
                 }
             }
@@ -852,8 +852,8 @@ struct CrewHomeRow: View {
                     Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Brand.muted)
                 }
                 .padding(14)
-                .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
-                .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
+                .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
             }
             .buttonStyle(.plain)
         }

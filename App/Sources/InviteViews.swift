@@ -97,8 +97,8 @@ struct InviteView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
 
         (Text(tr("Your friend gets ")) + Text(tr("2 weeks of Pro")).bold() + Text(tr(" after 2 workouts. You earn more at each step:"))).font(Typo.body)
         let milestones = i.milestones.isEmpty
@@ -113,8 +113,8 @@ struct InviteView: View {
                 }
                 .padding(.vertical, 10)
                 .frame(maxWidth: .infinity)
-                .background(m.reached ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(m.reached ? Brand.blue : Brand.line))
+                .background(m.reached ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(m.reached ? Brand.blue : Brand.line))
             }
         }
         if let n = i.nextMilestone {
@@ -160,8 +160,8 @@ struct InviteView: View {
                 }
             }
             .padding(.horizontal, 14).padding(.vertical, 4)
-            .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
             if i.rewards.contains(where: { (fetched[$0.kind] ?? $0).platform == "android" }) {
                 Text(tr("This is a Google Play code: redeem it on your Android phone.")).font(Typo.small).foregroundStyle(Brand.muted)
             }

@@ -212,8 +212,8 @@ struct ProgramCoachCard: View {
                     ProgramArtwork(art: .pushPullLegs).padding(6).frame(width: 76).background(c.bg, in: RoundedRectangle(cornerRadius: 10))
                 }
                 .padding(14)
-                .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+                .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
             }
         }
         .buttonStyle(.plain)
@@ -348,8 +348,8 @@ struct RoutinesSection: View {
                         .disabled(model.active != nil)
                 }
                 .padding(14)
-                .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+                .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
             }
             if Routine.canCreate(count: model.routines.count, pro: model.pro) {
                 Button { editingRoutine = Routine() } label: {
@@ -548,8 +548,8 @@ struct ProgramDetailSheet: View {
                         Text(tr("Miss a day and the plan moves with you.")).font(Typo.small).foregroundStyle(Brand.muted)
                     }
                     .padding(14)
-                    .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
-                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+                    .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
                 }
                 Text(p.blurb).font(Typo.body).foregroundStyle(Brand.muted)
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -667,8 +667,8 @@ struct WhatProAdds: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line))
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
     }
 }
 

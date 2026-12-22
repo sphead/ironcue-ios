@@ -404,8 +404,8 @@ struct ExercisePage: View {
                 Text(tr("Pro")).font(Typo.caps).foregroundStyle(Brand.link)
             }
             .padding(12)
-            .background(Brand.card, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line))
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
             .accessibilityElement(children: .combine)
             .accessibilityLabel(tr("Your best for each number of reps") + ", " + tr("Part of Pro"))
         } else if !shown.isEmpty {
@@ -417,8 +417,8 @@ struct ExercisePage: View {
                         Text(r.reps == 1 ? tr("1 rep") : tr("{0} reps", r.reps)).font(Typo.small).foregroundStyle(Brand.muted)
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, 10)
-                    .background(Brand.card, in: RoundedRectangle(cornerRadius: 14))
-                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line))
+                    .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
                     .accessibilityElement(children: .combine)
                 }
             }
@@ -477,8 +477,8 @@ struct ExercisePage: View {
                     }
                 }
                 .padding(12)
-                .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+                .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
             }
         }
     }
@@ -526,7 +526,7 @@ struct ExercisePage: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
     }
 }

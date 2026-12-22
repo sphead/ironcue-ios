@@ -286,8 +286,8 @@ private struct CommunityHome: View {
                     .accessibilityLabel(tr("Edit profile"))
             }
             .padding(14)
-            .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
         } else {
             VStack(alignment: .leading, spacing: 8) {
                 Text(tr("Share your workouts with the community")).font(Typo.bodyBold).foregroundStyle(Brand.blueInk)
@@ -343,8 +343,8 @@ private struct CommunityHome: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, minHeight: 112, alignment: .leading)
-            .background(blue ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(blue ? Brand.blueBorder : Brand.line))
+            .background(blue ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(blue ? Brand.blueBorder : Brand.line))
         }
         .buttonStyle(.plain)
     }
@@ -361,8 +361,8 @@ private struct CommunityHome: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
         }
         .buttonStyle(.plain)
     }
@@ -1849,8 +1849,8 @@ struct PostComposer: View {
                                                          caption: caption.trimmingCharacters(in: .whitespacesAndNewlines)) {
                             StoryPostRow(post: p, onUser: {}, onChanged: {}, onCopy: {}, preview: true)
                                 .padding(14)
-                                .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
-                                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+                                .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+                                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
                         }
                         VStack(alignment: .trailing, spacing: 4) {
                             TextField(tr("Caption (optional)"), text: $caption, axis: .vertical)
@@ -2335,8 +2335,8 @@ struct PostTile: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, minHeight: 110, alignment: .topLeading)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line))
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
     }
 }
 

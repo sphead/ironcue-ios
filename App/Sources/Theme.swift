@@ -209,8 +209,8 @@ struct SecondaryButton: View {
                 .font(Typo.headline)
                 .foregroundStyle(Brand.ink)
                 .frame(maxWidth: .infinity, minHeight: 52)
-                .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+                .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
         }
     }
 }

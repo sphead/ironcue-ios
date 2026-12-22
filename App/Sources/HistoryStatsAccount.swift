@@ -263,8 +263,8 @@ struct StatsView: View {
                                     Image(systemName: "chevron.right").foregroundStyle(Brand.muted)
                                 }
                                 .padding(14).frame(minHeight: 56)
-                                .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
-                                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+                                .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+                                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
                             }
                             .buttonStyle(.plain)
                         case .body:
@@ -298,8 +298,8 @@ struct StatsView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line))
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
     }
 
     private func pctChange(_ now: Double, _ before: Double) -> String {

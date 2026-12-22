@@ -538,8 +538,8 @@ struct ProView: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
-            .background(on ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(on ? Brand.blue : Brand.line, lineWidth: on ? 2 : 1))
+            .background(on ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(on ? Brand.blue : Brand.line, lineWidth: on ? 2 : 1))
             .contentShape(RoundedRectangle(cornerRadius: 16))
         }
         .buttonStyle(.plain)
@@ -563,8 +563,8 @@ struct LockedCard: View {
                 Spacer(minLength: 0)
             }
             .padding(16)
-            .background(Brand.card, in: RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.line))
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
         }
         .buttonStyle(.plain)
     }

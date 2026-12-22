@@ -100,8 +100,8 @@ struct ExercisePicker: View {
                         .onChange(of: query) { _, q in if q.count > 40 { query = String(q.prefix(40)) } }
                 }
                 .padding(.horizontal, 14).frame(minHeight: 46)
-                .background(Brand.card, in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.blue, lineWidth: 1.5))
+                .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.blue, lineWidth: 1.5))
                 Button(tr("Done")) { searching = false }.font(Typo.label).frame(minHeight: 44)
             }
             .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 6)
@@ -268,8 +268,8 @@ struct ExercisePicker: View {
             .accessibilityLabel(n.map { tr("Number {0}, tap to remove", $0) } ?? tr("Add {0}", e.name))
         }
         .padding(12)
-        .background(selected ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(selected ? Brand.blueBorder : Brand.line))
+        .background(selected ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(selected ? Brand.blueBorder : Brand.line))
         .contentShape(RoundedRectangle(cornerRadius: 16))
         .onTapGesture { toggle(e) }
         .accessibilityAddTraits(selected ? [.isSelected] : [])

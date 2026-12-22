@@ -73,8 +73,8 @@ struct CommunityTop: View {
                 if let badge { Text(badge).font(Typo.caps).foregroundStyle(.white).padding(.horizontal, 6).padding(.vertical, 2).background(Brand.blue, in: Capsule()) }
             }
             .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 44)
-            .background(Brand.card, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line))
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
         }
         .buttonStyle(.plain)
     }
