@@ -92,29 +92,42 @@ struct SplashView: View {
     private func seg(_ t: Double, _ a: Double, _ b: Double) -> Double { min(max((t - a) / (b - a), 0), 1) }
 
     private func scene(_ t: Double, _ size: CGSize) -> some View {
-        let open = seg(t, Self.open, Self.end)
+        let open: Double = seg(t, Self.open, Self.end)
         let centre = CGPoint(x: size.width / 2, y: size.height / 2 - 45)
-        let short = min(size.width, size.height)
-        let side = short * (1 + 3 * open)
-        let rise = 1 - pow(1 - seg(t, Self.wordIn, Self.wordIn + 0.35), 3)
-        let img = reduceMotion ? still : (start == nil ? nil : frames.image(at: t))
+        let short: CGFloat = min(size.width, size.height)
+        let img: UIImage? = reduceMotion ? still : (start == nil ? nil : frames.image(at: t))
+        // The app shows through a hexagon that grows out of the logo.
+        let hole: CGFloat = hypot(size.width, size.height) * CGFloat(pow(open, 2.2))
         return ZStack {
             Self.black
-            if let img {
-                Image(uiImage: img).resizable().interpolation(.medium).frame(width: side, height: side)
-                    .opacity(1 - seg(open, 0.1, 0.55))
-                    .position(centre)
-            }
-            (Text(verbatim: "Iron").foregroundColor(.white) + Text(verbatim: "cue").foregroundColor(Self.rose))
-                .font(Font(UIFont(name: "PlusJakartaSans-ExtraBold", size: 44) ?? .systemFont(ofSize: 44, weight: .heavy)))
-                .tracking(-1.2)
-                .opacity(rise * (1 - seg(t, Self.wordOut, Self.wordOut + 0.15)))
-                .position(x: centre.x, y: centre.y + short * 0.42 + 28 + 14 * (1 - rise))
+            barbell(img, side: short * CGFloat(1 + 3 * open), opacity: 1 - seg(open, 0.1, 0.55)).position(centre)
+            word(t, centre: centre, short: short)
         }
         .frame(width: size.width, height: size.height)
         .clipped()
-        // The app shows through a hexagon that grows out of the logo.
-        .mask(HexHole(radius: hypot(size.width, size.height) * pow(open, 2.2), up: 45).fill(style: FillStyle(eoFill: true)))
+        .mask(HexHole(radius: hole, up: 45).fill(style: FillStyle(eoFill: true)))
+    }
+
+    @ViewBuilder
+    private func barbell(_ img: UIImage?, side: CGFloat, opacity: Double) -> some View {
+        if let img {
+            Image(uiImage: img).resizable().interpolation(.medium).frame(width: side, height: side).opacity(opacity)
+        }
+    }
+
+    private func word(_ t: Double, centre: CGPoint, short: CGFloat) -> some View {
+        let rise: Double = 1 - pow(1 - seg(t, Self.wordIn, Self.wordIn + 0.35), 3)
+        let gone: Double = seg(t, Self.wordOut, Self.wordOut + 0.15)
+        let y: CGFloat = centre.y + short * 0.42 + 28 + CGFloat(14 * (1 - rise))
+        let font = UIFont(name: "PlusJakartaSans-ExtraBold", size: 44) ?? UIFont.systemFont(ofSize: 44, weight: .heavy)
+        return HStack(spacing: 0) {
+            Text(verbatim: "Iron").foregroundStyle(Color.white)
+            Text(verbatim: "cue").foregroundStyle(Self.rose)
+        }
+        .font(Font(font))
+        .tracking(-1.2)
+        .opacity(rise * (1 - gone))
+        .position(x: centre.x, y: y)
     }
 }
 
