@@ -30,21 +30,11 @@ struct EmptyStateCard: View {
     var onSecondary: () -> Void = {}
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(Typo.headline).foregroundStyle(Brand.ink)
-            Text(message).font(Typo.body).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
-            if action != nil || secondary != nil {
-                HStack(spacing: 8) {
-                    if let action { Button(action, action: onAction).buttonStyle(.borderedProminent) }
-                    if let secondary { Button(secondary, action: onSecondary).buttonStyle(.bordered) }
-                }
-                .padding(.top, 4)
-            }
+        VStack(spacing: 12) {
+            EmptyBox(title, message)
+            if let action { BigButton(action, action: onAction) }
+            if let secondary { BigButton(secondary, quiet: true, action: onSecondary) }
         }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
     }
 }
 

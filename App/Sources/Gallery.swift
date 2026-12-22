@@ -20,7 +20,7 @@ struct GalleryRoot: View {
 
     var body: some View {
         Group { if ready { page(Gallery.name ?? "").environment(\.locale, Locale(identifier: "en")) } else { Brand.page.ignoresSafeArea() } }
-            .modifier(EndIfAsked())
+            .tint(Brand.blue).modifier(EndIfAsked())
             .task {
                 model.signedIn(Account(userId: UserDefaults.standard.string(forKey: "galleryUser") ?? "", name: "Sam", email: nil))
                 model.acceptTerms(); model.completeHealthCheck(clearanceAdvised: false)

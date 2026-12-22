@@ -84,7 +84,7 @@ struct CoachView: View {
             if model.active == nil { model.startPlannedWorkout() }
             goToWorkout()
         }
-        .padding(.horizontal, 18).padding(.vertical, 10).background(Brand.page.opacity(0.92))
+        .padding(.horizontal, 18).padding(.vertical, 10).background(Brand.page)
     }
 
     @ViewBuilder private func content(_ p: WorkoutPlan) -> some View {
@@ -742,11 +742,11 @@ struct PlateLoadView: View {
                 Small(tr("On each side"))
                 Flow(spacing: 12) {
                     ForEach(Array(load.perSide.enumerated()), id: \.offset) { _, p in
-                        ZStack { HexMedal(text: "", tier: p >= top * 0.5 ? 3 : 0, size: 46 + 26 * p / top); Text(Fmt.number(p)).font(Typo.number(19)).foregroundStyle(.white) }.accessibilityElement(children: .combine)
+                        ZStack { HexMedal(text: "", tier: p >= top * 0.5 ? 3 : 0, size: 46 + 26 * p / top); Text(plateNo(p)).font(Typo.number(19)).foregroundStyle(.white) }.accessibilityElement(children: .combine)
                     }
                 }
             }
-            if !load.exact { Small(tr("Can't make exactly {0} {1} with your plates; {2} {3} short. Use the closest you can.", Fmt.number(load.total), Units.label, trimNum(load.remainder), Units.label), Brand.behind, center: true) }
+            if !load.exact { Small(tr("Can't make exactly {0} {1} with your plates; {2} {3} short. Use the closest you can.", plateNo(load.total), Units.label, trimNum(load.remainder), Units.label), Brand.behind, center: true) }
         }
         .frame(maxWidth: .infinity)
     }
@@ -759,7 +759,7 @@ struct PlatesSheet: View {
         let load = Plates.load(weightKg)
         BottomSheet(tr("Load {0} {1}", trimNum(load.total), Units.label)) {
             PlateLoadView(load: load)
-            Small(tr("Bar {0} {1}", Fmt.number(load.bar), Units.label) + ". " + tr("Uses your bar and plates from the plate calculator."))
+            Small(tr("Bar {0} {1}", plateNo(load.bar), Units.label) + ". " + tr("Uses your bar and plates from the plate calculator."))
             BigButton(tr("Done")) { dismiss() }
         }
     }
@@ -783,9 +783,9 @@ struct PlateCalculatorView: View {
                 PlateLoadView(load: Plates.load(Units.fromDisplay(total), lbs: lbs, bar: setup.bar(lbs), available: setup.plates(lbs)))
             }
             Caption(tr("YOUR BAR"))
-            Chips(options: (lbs ? Plates.barsLb : Plates.barsKg).map { ($0, "\(Fmt.number($0)) \(Units.label)") }, selected: { $0 == setup.bar(lbs) }) { if lbs { setup.barLb = $0 } else { setup.barKg = $0 }; PlatePrefs.save(setup) }
+            Chips(options: (lbs ? Plates.barsLb : Plates.barsKg).map { ($0, "\(plateNo($0)) \(Units.label)") }, selected: { $0 == setup.bar(lbs) }) { if lbs { setup.barLb = $0 } else { setup.barKg = $0 }; PlatePrefs.save(setup) }
             Caption(tr("YOUR PLATES"))
-            Chips(options: (lbs ? Plates.lb : Plates.kg).map { ($0, Fmt.number($0)) }, selected: { (lbs ? setup.plateLb : setup.plateKg).contains($0) }) { p in
+            Chips(options: (lbs ? Plates.lb : Plates.kg).map { ($0, plateNo($0)) }, selected: { (lbs ? setup.plateLb : setup.plateKg).contains($0) }) { p in
                 if lbs { setup.plateLb.formSymmetricDifference([p]) } else { setup.plateKg.formSymmetricDifference([p]) }
                 PlatePrefs.save(setup)
             }

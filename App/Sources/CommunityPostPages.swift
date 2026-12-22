@@ -366,7 +366,7 @@ struct BoardsSection: View {
             }
             .frame(minHeight: 60).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).disabled(e.mine)
+        .buttonStyle(.plain).allowsHitTesting(!e.mine)
     }
 
     private func value(_ v: Double) -> String {
@@ -404,7 +404,7 @@ struct BoardsSection: View {
                             .background(i == 0 ? Brand.blue : Brand.blueSoft, in: UnevenRoundedRectangle(topLeadingRadius: 18, topTrailingRadius: 18))
                     }
                 }
-                .buttonStyle(.plain).disabled(e.mine).frame(maxWidth: .infinity)
+                .buttonStyle(.plain).allowsHitTesting(!e.mine).frame(maxWidth: .infinity)
             }
         }
         .padding(.vertical, 8)

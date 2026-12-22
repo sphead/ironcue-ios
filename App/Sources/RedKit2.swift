@@ -96,14 +96,14 @@ struct Flow: Layout {
         var at: [CGPoint] = [], x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0, widest: CGFloat = 0
         for v in subviews {
             let s = v.sizeThatFits(ProposedViewSize(width: width, height: nil))
-            if x > 0, x + s.width > width { x = 0; y += line + spacing; line = 0 }
+            if x > 0, x + s.width > width + 0.5 { x = 0; y += line + spacing; line = 0 }
             at.append(CGPoint(x: x, y: y)); x += s.width + spacing; line = max(line, s.height); widest = max(widest, x - spacing)
         }
         return (CGSize(width: widest, height: y + line), at)
     }
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { lines(proposal.width ?? .infinity, subviews).size }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let p = lines(bounds.width, subviews).at
+        let p = lines(max(proposal.width ?? 0, bounds.width), subviews).at   // the width it was measured with, or the lines move
         for (i, v) in subviews.enumerated() { v.place(at: CGPoint(x: bounds.minX + p[i].x, y: bounds.minY + p[i].y), proposal: ProposedViewSize(width: bounds.width, height: nil)) }
     }
 }
@@ -341,8 +341,7 @@ struct RedPage<C: View>: View {
     var body: some View {
         ScrollView { VStack(alignment: .leading, spacing: 12, content: content).padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 28) }
             .background(TabPageBackground())
-            .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.hidden, for: .navigationBar)
+            .navigationTitle(title).navigationBarTitleDisplayMode(.inline)   // the bar turns solid once you scroll
     }
 }
 
@@ -361,7 +360,7 @@ struct FullPage<C: View, A: View, B: View>: View {
         NavigationStack {
             RedPage(title, content: content)
                 .safeAreaInset(edge: .bottom) {
-                    if B.self != EmptyView.self { VStack(spacing: 10, content: bottom).padding(.horizontal, 18).padding(.vertical, 10).background(Brand.page.opacity(0.92)) }
+                    if B.self != EmptyView.self { VStack(spacing: 10, content: bottom).padding(.horizontal, 18).padding(.vertical, 10).background(Brand.page) }
                 }
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button { if let back { back() } else { dismiss() } } label: { Image(systemName: "chevron.left").fontWeight(.semibold) }.accessibilityLabel(tr("Back")) }
@@ -544,6 +543,8 @@ struct WeekBars: View {
 }
 
 /// "145" or "62.5".
+/// A plate's or a bar's weight, 1.25 included.
+func plateNo(_ v: Double) -> String { (v * 100).rounded().truncatingRemainder(dividingBy: 10) == 0 ? Fmt.number(v) : v.formatted(.number.precision(.fractionLength(2)).locale(Locale(identifier: I18n.lang))) }
 func trimNum(_ v: Double) -> String {
     let r = (v * 10).rounded() / 10
     if r == r.rounded() { return String(Int64(r)) }

@@ -4,7 +4,7 @@ set -u
 APP=build/Build/Products/Debug-iphonesimulator/Ironcue.app; ID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist"); OUT=${OUT:-shots}; mkdir -p "$OUT"
 /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" "$APP/Info.plist" 2>/dev/null; /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$APP/Info.plist"
 python3 scripts/gallery/fake_api.py 2> "$OUT/api.log" & API=$!
-sleep 2; curl -s http://127.0.0.1:8787/test/full
+for i in $(seq 30); do curl -sf http://127.0.0.1:8787/test/full && break; sleep 1; done
 TOKEN=$(python3 -c "import json;print(json.load(open('scripts/gallery/people.json'))['token'])"); USER_ID=$(python3 -c "import json;print(json.load(open('scripts/gallery/people.json'))['userId'])")
 DEV=$(xcrun simctl create shots "iPhone 16"); xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b >/dev/null
 xcrun simctl ui "$DEV" appearance dark; xcrun simctl install "$DEV" "$APP"
@@ -16,7 +16,7 @@ shot() { # name, end?, wait
 }
 shot home NO 25
 for p in ${PAGES:-home train progress history community you today workout finish programs quiz routine picker howto own avoid plates ask strength records badges badge level founder goals goal-new muscles recovery month balance review share-week detail settings training look health data help account delete body privacy notifications pro invite edit-profile crew crew-manage welcome recap compete challenges boards friends requests together duel compare make search saved shared report person bell post comments copy join offline}; do
-  shot "$p" NO 7
+  case $p in home|progress|community) w=14;; *) w=7;; esac; shot "$p" NO $w
   case $p in home|train|progress|history|community|you|today|records|badges|goals|balance|review|detail|training|data|privacy|notifications|pro|invite|edit-profile|crew|crew-manage|compete|challenges|boards|friends|compare|person|post|copy|muscles) shot "$p" YES 7;; esac
 done
 kill $API

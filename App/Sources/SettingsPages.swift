@@ -39,7 +39,7 @@ extension View {
     /// The system's form in the approved colours: glow behind, our cards.
     func redForm(_ title: String) -> some View {
         scrollContentBackground(.hidden).background(TabPageBackground()).tint(Brand.blue)
-            .navigationTitle(title).navigationBarTitleDisplayMode(.inline).toolbarBackground(.hidden, for: .navigationBar)
+            .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
     }
 }
 

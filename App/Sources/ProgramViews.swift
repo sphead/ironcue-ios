@@ -302,7 +302,6 @@ struct ProgramsTab: View {
                 }
             }
             .background(TabPageBackground())
-            .toolbarBackground(.hidden, for: .navigationBar)
             .navigationTitle(single && mine ? tr("My routines") : tr("Programs"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

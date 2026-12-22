@@ -76,7 +76,6 @@ struct ExercisePicker: View {
             }
             .background(TabPageBackground())
             .navigationTitle(title ?? (multi ? tr("Build workout") : tr("Pick an exercise"))).navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button { dismiss() } label: { Image(systemName: "chevron.left").fontWeight(.semibold) }.accessibilityLabel(tr("Back")) }
                 if let onCreate { ToolbarItem(placement: .confirmationAction) { Button(tr("+ Own"), action: onCreate) } }
