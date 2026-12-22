@@ -295,6 +295,7 @@ enum SocialAPI {
         let kind: String, at: Int64
         var username: String? = nil, displayName: String? = nil, postId: String? = nil, title: String? = nil
         var count = 0, names: [String] = [], challengeId: String? = nil, muscles: [String] = []
+        var users: [String] = [], following = false
     }
     static func activity(since: Int64? = nil) async -> Outcome<[ActivityItem]> {
         await call("GET", "/v1/social/activity" + (since.map { "?since=\($0)" } ?? ""), nil) { o in
@@ -303,7 +304,8 @@ enum SocialAPI {
                 return ActivityItem(kind: kind, at: (i["at"] as? NSNumber)?.int64Value ?? 0, username: i["username"] as? String,
                                     displayName: i["displayName"] as? String, postId: i["postId"] as? String, title: i["title"] as? String,
                                     count: int(i["count"]), names: i["names"] as? [String] ?? [], challengeId: i["challengeId"] as? String,
-                                    muscles: i["muscles"] as? [String] ?? [])
+                                    muscles: i["muscles"] as? [String] ?? [], users: i["users"] as? [String] ?? [],
+                                    following: i["following"] as? Bool ?? false)
             }
         }
     }
@@ -560,6 +562,47 @@ enum SocialAPI {
         c.timeoutIntervalForRequest = 20
         return URLSession(configuration: c)
     }()
+
+    // MARK: Profile photos
+
+    private static func validKey(_ k: String) -> Bool { k.range(of: "^[0-9a-f]{32}$", options: .regularExpression) != nil }
+
+    /// Photo keys by username, for people whose photo you may see.
+    static func photoKeys(_ usernames: [String]) async -> Outcome<[String: String]> {
+        let u = usernames.filter { $0.range(of: "^[a-z0-9_.]{3,20}$", options: .regularExpression) != nil }.prefix(50)
+        if u.isEmpty { return .ok([:]) }
+        return await call("GET", "/v1/photos?u=" + u.joined(separator: ","), nil) { o in
+            (o["photos"] as? [String: String])?.filter { validKey($0.value) }
+        }
+    }
+    static func reportPhoto(_ username: String) async -> Outcome<Void> {
+        await call("POST", "/v1/social/report", ["reason": "offensive", "username": username, "photo": true]) { _ in () }
+    }
+    static func removePhoto() async -> Outcome<Void> { await call("DELETE", "/v1/me/photo", nil) { _ in () } }
+
+    /// The picture itself (at most 60 kB); nil when it's gone or offline.
+    static func photo(_ key: String) async -> Data? {
+        guard validKey(key), let token = SessionKeychain.token, let url = URL(string: IroncueAPI.base.absoluteString + "/v1/photo?k=\(key)") else { return nil }
+        var r = URLRequest(url: url)
+        r.setValue("Bearer \(token)", forHTTPHeaderField: "authorization")
+        guard let (d, resp) = try? await session.data(for: r), (resp as? HTTPURLResponse)?.statusCode == 200, d.count <= 60_000 else { return nil }
+        return d
+    }
+
+    static func setPhoto(_ jpeg: Data) async -> Outcome<Void> {
+        guard let token = SessionKeychain.token else { return .failed(message("signed_out", code: 401), code: 401) }
+        guard let url = URL(string: IroncueAPI.base.absoluteString + "/v1/me/photo") else { return .failed(message("", code: 0), code: 0) }
+        var r = URLRequest(url: url)
+        r.httpMethod = "PUT"
+        r.setValue("Bearer \(token)", forHTTPHeaderField: "authorization")
+        r.setValue("image/jpeg", forHTTPHeaderField: "content-type")
+        r.httpBody = jpeg
+        guard let (d, resp) = try? await session.data(for: r) else { return .failed(message("offline", code: 0), code: 0) }
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        if (200..<300).contains(code) { return .ok(()) }
+        let e = ((try? JSONSerialization.jsonObject(with: d)) as? [String: Any])?["error"] as? String
+        return .failed(e == "under_review" ? tr("Your photo was reported and is being reviewed. You can change it after that.") : tr("Your photo couldn't be saved. Try again."), code: code)
+    }
 
     private static func call<T>(_ method: String, _ path: String, _ body: [String: Any]?, auth: Bool = true,
                                 parse: ([String: Any]) -> T?) async -> Outcome<T> {

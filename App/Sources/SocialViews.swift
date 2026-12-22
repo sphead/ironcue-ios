@@ -47,13 +47,23 @@ private let avatarColors: [Color] = [Color(hex: 0x0F766E), Color(hex: 0x9333EA),
 struct Avatar: View {
     let name: String
     var size: CGFloat = 40
+    /// Shows their photo when they have one you may see; otherwise the letter.
+    var username: String? = nil
     var body: some View {
+        Group {
+            if let img = Photos.shared.of(username) {
+                Image(uiImage: img).resizable().scaledToFill().frame(width: size, height: size).clipShape(Circle())
+            } else { initial }
+        }
+        .accessibilityHidden(true)
+        .task(id: username) { Photos.shared.want(username) }
+    }
+    private var initial: some View {
         let letter = name.trimmingCharacters(in: .whitespaces).first.map { String($0).uppercased() } ?? "?"
         var h = 0
         for u in name.lowercased().unicodeScalars { h = (h &* 31 &+ Int(u.value)) & 0x7fffffff }
         return Text(letter).font(.system(size: size * 0.4, weight: .bold)).foregroundStyle(.white)
             .frame(width: size, height: size).background(avatarColors[h % avatarColors.count], in: Circle())
-            .accessibilityHidden(true)
     }
 }
 
@@ -229,7 +239,7 @@ private struct CommunityHome: View {
                     ForEach(latest) { p in
                         Button { openUser(p.username) } label: {
                             HStack(spacing: 10) {
-                                Avatar(name: p.displayName, size: 36)
+                                Avatar(name: p.displayName, size: 36, username: p.username)
                                 VStack(alignment: .leading, spacing: 2) {
                                     NameLine(name: p.displayName, official: p.official)
                                     Text(storyLine(p)).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(2).multilineTextAlignment(.leading)
@@ -260,7 +270,7 @@ private struct CommunityHome: View {
             HStack(spacing: 12) {
                 Button { openUser(p.username) } label: {
                     HStack(spacing: 12) {
-                        Avatar(name: p.displayName, size: 52)
+                        Avatar(name: p.displayName, size: 52, username: p.username)
                         VStack(alignment: .leading, spacing: 2) {
                             NameLine(name: p.displayName, official: p.official, font: Typo.headline)
                             Text("@\(p.username)").font(Typo.small).foregroundStyle(Brand.muted)
@@ -424,7 +434,7 @@ private struct FeedSection: View {
                         HStack(spacing: 10) {
                             ForEach(suggested) { p in
                                 VStack(spacing: 4) {
-                                    Button { openUser(p.username) } label: { Avatar(name: p.displayName) }.buttonStyle(.plain)
+                                    Button { openUser(p.username) } label: { Avatar(name: p.displayName, username: p.username) }.buttonStyle(.plain)
                                     NameLine(name: p.displayName, official: p.official, font: Typo.label)
                                     Text(reasonText(p)).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(2)
                                         .multilineTextAlignment(.center).frame(height: 34)
@@ -533,7 +543,7 @@ struct StoryPostRow: View {
             HStack {
                 Button(action: onUser) {
                     HStack(spacing: 10) {
-                        Avatar(name: post.displayName, size: 36)
+                        Avatar(name: post.displayName, size: 36, username: post.username)
                         VStack(alignment: .leading, spacing: 1) {
                             NameLine(name: post.displayName, official: post.official)
                             Text(headerLine).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
@@ -879,10 +889,10 @@ struct CommentsSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 18) {
                     if !post.caption.isEmpty {
                         HStack(alignment: .top, spacing: 10) {
-                            Avatar(name: post.displayName, size: 36)
+                            Avatar(name: post.displayName, size: 36, username: post.username)
                             (Text(post.username).font(Typo.bodyBold) + Text("  ") + Text(post.caption).font(Typo.body)).foregroundStyle(Brand.ink)
                         }
                         Divider()
@@ -890,7 +900,7 @@ struct CommentsSheet: View {
                     if list.isEmpty { Text(tr("No comments yet.")).font(Typo.body).foregroundStyle(Brand.muted) }
                     ForEach(list) { c in
                         HStack(alignment: .top, spacing: 10) {
-                            Avatar(name: c.displayName, size: 36)
+                            Avatar(name: c.displayName, size: 36, username: c.username)
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 4) {
                                     Text(c.username).font(Typo.bodyBold).foregroundStyle(Brand.ink)
@@ -912,11 +922,11 @@ struct CommentsSheet: View {
                 }
                 .padding(18)
             }
-            .background(Brand.page)
+            .background(Brand.card)
             .safeAreaInset(edge: .bottom) { inputBar }
-            .navigationTitle(tr("Comments"))
+            .navigationTitle(list.isEmpty ? tr("Comments") : list.count == 1 ? tr("1 comment") : tr("{0} comments", list.count))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Close")) { dismiss() }.tint(Brand.blue) } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Close")) { dismiss() }.tint(Brand.link) } }
             .task(id: reload) { if case .ok(let l) = await SocialAPI.comments(post.id) { list = l } }
             .sheet(item: $reporting) { c in ReportSheet { reason in Task { _ = await SocialAPI.reportComment(c.id, reason: reason) } } }
         }
@@ -924,12 +934,25 @@ struct CommentsSheet: View {
 
     @ViewBuilder private var inputBar: some View {
         if post.canComment {
-            VStack(spacing: 4) {
+            VStack(spacing: 10) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(["💪", "🔥", "👏", "😅", "🎉"], id: \.self) { e in
+                            Button { if text.count < 300 { text += e } } label: {
+                                Text(e).font(.title3).padding(.horizontal, 16).frame(height: 44)
+                                    .background(Brand.page, in: Capsule()).overlay(Capsule().stroke(Brand.line))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
                 if let error { Text(error).font(Typo.small).foregroundStyle(Brand.down) }
                 HStack(spacing: 10) {
-                    Avatar(name: model.socialProfile?.displayName ?? "?", size: 32)
+                    Avatar(name: model.socialProfile?.displayName ?? "?", size: 36, username: model.socialProfile?.username)
                     TextField(tr("Add a comment…"), text: $text, axis: .vertical)
                         .lineLimit(1...4)
+                        .padding(.horizontal, 16).padding(.vertical, 12)
+                        .background(Brand.page, in: RoundedRectangle(cornerRadius: 26)).overlay(RoundedRectangle(cornerRadius: 26).stroke(Brand.line))
                         .onChange(of: text) { _, t in if t.count > 300 { text = String(t.prefix(300)) } }
                     let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
                     Button(tr("Post")) {
@@ -939,12 +962,12 @@ struct CommentsSheet: View {
                             sending = false
                         }
                     }
-                    .font(Typo.bodyBold).foregroundStyle(t.isEmpty ? Brand.muted : Brand.blue)
+                    .font(Typo.bodyBold).foregroundStyle(t.isEmpty ? Brand.muted : Brand.link)
                     .disabled(t.isEmpty || sending)
                 }
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
-            .background(.bar)
+            .background(Brand.card)
         } else if !post.mine {
             Text(tr("Comments are limited on this post.")).font(Typo.small).foregroundStyle(Brand.muted).padding(12).frame(maxWidth: .infinity).background(.bar)
         }
@@ -1091,7 +1114,7 @@ private struct SearchSheet: View {
         HStack(spacing: 10) {
             Button { openUser(p.username) } label: {
                 HStack(spacing: 10) {
-                    Avatar(name: p.displayName)
+                    Avatar(name: p.displayName, username: p.username)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(p.displayName).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1)
                         Text(["@\(p.username)", detail].filter { !$0.isEmpty }.joined(separator: " · ")).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
@@ -1229,7 +1252,7 @@ private struct BoardsSection: View {
                 let e = top[i]
                 Button { openUser(e.username) } label: {
                     VStack(spacing: 4) {
-                        Avatar(name: e.displayName, size: i == 0 ? 52 : 42)
+                        Avatar(name: e.displayName, size: i == 0 ? 52 : 42, username: e.username)
                         Text(e.mine ? tr("You") : e.displayName).font(Typo.label).foregroundStyle(Brand.ink).lineLimit(1)
                         Text(value(e.value)).font(Typo.small).foregroundStyle(Brand.muted)
                         Text("\(e.rank)").font(Typo.title).foregroundStyle(i == 0 ? Color.white : Brand.blueInk)
@@ -1420,12 +1443,8 @@ struct ProfileEditor: View {
 
     private var page: some View {
             Form {
-                if asPage {
-                    Section {
-                        Avatar(name: name.isEmpty ? (username.isEmpty ? "?" : username) : name, size: 84)
-                            .frame(maxWidth: .infinity)
-                    }
-                    .listRowBackground(Color.clear)
+                if asPage || model.socialProfile?.isPublic == true {
+                    Section { PhotoEditor() }.listRowBackground(Color.clear)
                 }
                 Section {
                     HStack(spacing: 2) {
@@ -1595,7 +1614,7 @@ struct UserPageView: View {
                     }
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(spacing: 14) {
-                            Avatar(name: p.displayName, size: 64)
+                            Avatar(name: p.displayName, size: 64, username: p.username)
                             VStack(alignment: .leading, spacing: 2) {
                                 NameLine(name: p.displayName, official: p.official, font: Typo.title)
                                 let sub = [p.level.map { tr("Level {0}", $0) }, programName(p.programId)].compactMap { $0 }.joined(separator: " · ")
@@ -1682,7 +1701,9 @@ struct UserPageView: View {
                 }
             }
             .sheet(isPresented: $reporting) {
-                ReportSheet { reason in Task { _ = await SocialAPI.report(postId: nil, username: username, reason: reason) } }
+                ReportSheet(photo: Photos.shared.of(username) != nil) { reason in
+                    Task { _ = reason == "photo" ? await SocialAPI.reportPhoto(username) : await SocialAPI.report(postId: nil, username: username, reason: reason) }
+                }
             }
             .sheet(item: $copying) { p in CopyWorkoutSheet(post: p, goToWorkout: { dismiss(); goToWorkout() }) }
             .sheet(item: $opened) { p in PostDetailView(post: p, onCopy: { opened = nil; copying = p }, onChanged: { reload += 1 }) }
@@ -1716,15 +1737,16 @@ struct UserPageView: View {
 }
 
 struct ReportSheet: View {
+    var photo = false
     var onReport: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var pick = "offensive"
     @State private var sent = false
 
-    private let reasons: [(String, String)] = [
+    private var reasons: [(String, String)] { (photo ? [("photo", tr("Their photo"))] : []) + [
         ("spam", tr("Spam or advertising")), ("offensive", tr("Offensive or hateful")), ("harassment", tr("Harassment or bullying")),
         ("unsafe", tr("Dangerous advice or content")), ("fake", tr("Looks fake (impossible numbers)")), ("other", tr("Something else")),
-    ]
+    ] }
 
     var body: some View {
         NavigationStack {
@@ -2025,7 +2047,7 @@ struct PickToFollowSheet: View {
                         if picked.contains(p.username) { picked.remove(p.username) } else { picked.insert(p.username) }
                     } label: {
                         HStack(spacing: 10) {
-                            Avatar(name: p.displayName)
+                            Avatar(name: p.displayName, username: p.username)
                             VStack(alignment: .leading, spacing: 2) {
                                 NameLine(name: p.displayName, official: p.official)
                                 Text(reasonText(p)).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
@@ -2263,7 +2285,7 @@ struct StoriesRow: View {
                             if new { seenRaw = (Array(seen.suffix(200)) + [p.id]).joined(separator: ",") }
                         } label: {
                             VStack(spacing: 4) {
-                                Avatar(name: p.displayName, size: 56)
+                                Avatar(name: p.displayName, size: 56, username: p.username)
                                     .padding(3)
                                     .overlay(Circle().stroke(new ? Brand.blue : Brand.line, lineWidth: new ? 2.5 : 1))
                                 Text(p.username).font(Typo.small).foregroundStyle(Brand.ink).lineLimit(1).frame(width: 66)

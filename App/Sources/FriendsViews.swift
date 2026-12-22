@@ -408,7 +408,7 @@ struct FriendsView: View {
         let live = f.live
         let asked = live.flatMap { friends.asked[$0.session.id] ?? $0.status }
         HStack(spacing: 10) {
-            Avatar(name: f.name, size: 40)
+            Avatar(name: f.name, size: 40, username: f.username)
             VStack(alignment: .leading, spacing: 2) {
                 Text(f.name).font(Typo.label).lineLimit(1)
                 Group {
@@ -475,7 +475,7 @@ struct TrainingNowStrip: View {
                             Button { joining = live.session } label: {
                                 VStack(alignment: .leading, spacing: 6) {
                                     // Live dot: pulses next to friends training right now.
-                                    Avatar(name: f.name, size: 36).overlay(alignment: .bottomTrailing) { LiveDot(size: 11).offset(x: 3, y: 3) }
+                                    Avatar(name: f.name, size: 36, username: f.username).overlay(alignment: .bottomTrailing) { LiveDot(size: 11).offset(x: 3, y: 3) }
                                     Text(f.name).font(Typo.label).foregroundStyle(Brand.ink).lineLimit(1)
                                     let st = friends.asked[live.session.id] ?? live.status
                                     Text(st == "quiet" ? tr("Not taking anyone right now") : live.invited ? tr("Invited you") : liveLine(live.session))
@@ -839,7 +839,7 @@ struct TrainTogetherSheet: View {
             if on { chosen.remove(f.id) } else if chosen.count < 5 { chosen.insert(f.id) }
         } label: {
             HStack(spacing: 12) {
-                Avatar(name: f.name, size: 40)
+                Avatar(name: f.name, size: 40, username: f.username)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(f.name).font(Typo.bodyBold).foregroundStyle(Brand.ink)
                     Text(sub).font(Typo.small).foregroundStyle(Brand.muted)

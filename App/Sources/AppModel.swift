@@ -506,6 +506,7 @@ final class AppModel {
             refresh()
             await Push.unregister(sessionToken: SessionKeychain.token)
             self.friends?.reset()
+            Photos.shared.clear()
             if let t = SessionKeychain.token { _ = await IroncueAPI.signOut(t) }
             await partner.reset()
         }
