@@ -32,7 +32,7 @@ final class I18nTests: EngineTestCase {
         XCTAssertEqual("12\u{202F}340 kg", Units.whole(12340))
         I18n.setLanguage("es")
         XCTAssertEqual("12.340 kg", Units.whole(12340))
-        XCTAssertEqual("Evitando: rodilla", tr("Avoiding: {0}", "rodilla"))
+        XCTAssertEqual("Nivel 7", tr("Level {0}", 7))
     }
 
     func testExerciseNamesAndHowTosTranslate() {
