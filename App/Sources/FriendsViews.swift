@@ -490,8 +490,8 @@ struct TrainingNowStrip: View {
                     }
                     Button(action: onAdd) {
                         VStack(spacing: 6) {
-                            Image(systemName: "plus").font(.title2).foregroundStyle(Brand.blue)
-                            Text(tr("Add")).font(Typo.label).foregroundStyle(Brand.blue)
+                            Image(systemName: "plus").font(.title2).foregroundStyle(Brand.link)
+                            Text(tr("Add")).font(Typo.label).foregroundStyle(Brand.link)
                         }
                         .frame(width: 84, height: 96)
                         .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
@@ -640,7 +640,7 @@ struct JoinFriendSheet: View {
                 HStack(spacing: 12) {
                     if thumbs.isEmpty {
                         Image(systemName: p == .routine ? "list.bullet.rectangle" : p == .empty ? "plus" : "figure.strengthtraining.traditional")
-                            .font(.title3).foregroundStyle(Brand.blue).frame(width: 44, height: 44)
+                            .font(.title3).foregroundStyle(Brand.link).frame(width: 44, height: 44)
                     } else {
                         HStack(spacing: 3) { ForEach(Array(thumbs.enumerated()), id: \.offset) { _, n in ExerciseThumb(name: n, size: 26) } }
                     }
@@ -808,7 +808,7 @@ struct TrainTogetherSheet: View {
                     if p == .plan, let plan, !plan.items.isEmpty {
                         HStack(spacing: 3) { ForEach(Array(plan.items.prefix(3).enumerated()), id: \.offset) { _, i in ExerciseThumb(name: i.exercise.name, size: 26) } }
                     } else {
-                        Image(systemName: p == .routine ? "list.bullet.rectangle" : "plus").font(.title3).foregroundStyle(Brand.blue).frame(width: 44, height: 44)
+                        Image(systemName: p == .routine ? "list.bullet.rectangle" : "plus").font(.title3).foregroundStyle(Brand.link).frame(width: 44, height: 44)
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(title).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1)

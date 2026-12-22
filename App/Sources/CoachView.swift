@@ -107,7 +107,7 @@ struct CoachView: View {
                     let first = (model.profile?.displayName ?? "").split(separator: " ").first.map(String.init) ?? ""
                     Text(first.isEmpty ? hello : "\(hello), \(first)").font(Typo.title).foregroundStyle(Brand.ink)
                     Button(action: openPrograms) {
-                        Text(programLine).font(Typo.small).foregroundStyle(Brand.blue).lineLimit(1)
+                        Text(programLine).font(Typo.small).foregroundStyle(Brand.link).lineLimit(1)
                     }
                     .buttonStyle(.plain)
                 }
@@ -208,7 +208,7 @@ struct CoachView: View {
             }
             if !others.isEmpty {
                 Button(moreNotes ? tr("Less") : tr("More")) { withAnimation(.easeOut(duration: 0.2)) { moreNotes.toggle() } }
-                    .font(Typo.label).foregroundStyle(Brand.blue).frame(minHeight: 32)
+                    .font(Typo.label).foregroundStyle(Brand.link).frame(minHeight: 32)
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
@@ -227,7 +227,7 @@ struct CoachView: View {
         }()
         let muscles = p.day.muscles.prefix(2).map { $0.label.lowercased() }.joined(separator: tr(" and "))
         return VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(Typo.caps).foregroundStyle(Brand.blue)
+            Text(label).font(Typo.caps).foregroundStyle(Brand.link)
             Text(p.items.isEmpty ? tr("Rest day") : (p.program?.day.title ?? p.title)).font(Typo.jakarta(30, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink)
             if !p.items.isEmpty {
                 Text([p.items.count == 1 ? tr("1 exercise") : tr("{0} exercises", p.items.count), tr("about {0} min", p.estimatedMinutes), muscles]
@@ -415,7 +415,7 @@ struct PlanRow: View {
                     ExerciseThumb(name: item.exercise.name, size: 40)
                     VStack(alignment: .leading, spacing: 2) {
                         if let g = item.supersetGroup {
-                            Text(tr("BACK TO BACK · PAIR {0}", String(UnicodeScalar(UInt8(64 + g))))).font(Typo.caps).foregroundStyle(Brand.blue)
+                            Text(tr("BACK TO BACK · PAIR {0}", String(UnicodeScalar(UInt8(64 + g))))).font(Typo.caps).foregroundStyle(Brand.link)
                         }
                         Text(item.exercise.name).font(Typo.label).foregroundStyle(Brand.ink)
                         Text(setsSummary).font(Typo.small).foregroundStyle(Brand.muted)
@@ -446,7 +446,7 @@ struct PlanRow: View {
                         Text("• \(plainLanguage(line))").font(Typo.small).foregroundStyle(Brand.muted)
                     }
                     Button(tr("How to do it, your records and history →"), action: onAbout)
-                        .font(Typo.label).foregroundStyle(Brand.blue).frame(minHeight: 36)
+                        .font(Typo.label).foregroundStyle(Brand.link).frame(minHeight: 36)
                     if editable {
                         HStack(spacing: 8) {
                             if !item.exercise.repsOnly && !item.exercise.timed {
@@ -505,7 +505,7 @@ struct TimeSheet: View {
                         HStack {
                             Text(m.map { "\($0) minutes" } ?? tr("No limit")).font(Typo.body).foregroundStyle(Brand.ink)
                             Spacer()
-                            if m == current { Image(systemName: "checkmark").foregroundStyle(Brand.blue) }
+                            if m == current { Image(systemName: "checkmark").foregroundStyle(Brand.link) }
                         }
                     }
                 }
@@ -615,7 +615,7 @@ struct WeekPlanCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(tr("YOUR WEEK")).font(Typo.caps).foregroundStyle(Brand.blue)
+                Text(tr("YOUR WEEK")).font(Typo.caps).foregroundStyle(Brand.link)
                 Spacer()
                 Button(tr("Got it"), action: onClose).font(Typo.label)
             }
@@ -836,7 +836,7 @@ private struct AdjustTodaySheet: View {
                             .font(Typo.small).foregroundStyle(Brand.muted)
                     }
                     Spacer()
-                    if selectable { Image(systemName: picked == d.position ? "largecircle.fill.circle" : "circle").foregroundStyle(Brand.blue) }
+                    if selectable { Image(systemName: picked == d.position ? "largecircle.fill.circle" : "circle").foregroundStyle(Brand.link) }
                 }
                 .padding(14)
                 .background(picked == d.position ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 14))
@@ -860,7 +860,7 @@ private struct AdjustTodaySheet: View {
                 }
                 Spacer()
                 if chevron { Image(systemName: "chevron.right").foregroundStyle(Brand.muted) }
-                else if on { Image(systemName: "checkmark").foregroundStyle(Brand.blue) }
+                else if on { Image(systemName: "checkmark").foregroundStyle(Brand.link) }
             }
             .padding(14)
             .background(on ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 14))

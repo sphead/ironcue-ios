@@ -328,17 +328,17 @@ struct ExercisePage: View {
                             .foregroundStyle(LinearGradient(colors: [Brand.blue.opacity(0.35), Brand.blue.opacity(0)], startPoint: .top, endPoint: .bottom))
                             .interpolationMethod(.monotone)
                         LineMark(x: .value(tr("Date"), Date(timeIntervalSince1970: Double(p.timestamp) / 1000)), y: .value("v", p.value), series: .value("s", "main"))
-                            .foregroundStyle(Brand.blue).lineStyle(StrokeStyle(lineWidth: 2.5)).interpolationMethod(.monotone)
+                            .foregroundStyle(Brand.link).lineStyle(StrokeStyle(lineWidth: 2.5)).interpolationMethod(.monotone)
                     }
                     if let l = pts.last {
                         PointMark(x: .value(tr("Date"), Date(timeIntervalSince1970: Double(l.timestamp) / 1000)), y: .value("v", l.value))
-                            .foregroundStyle(Brand.blue).symbolSize(70)
+                            .foregroundStyle(Brand.link).symbolSize(70)
                     }
                     // Where you're heading: dashed, 8 weeks on at today's pace (Pro).
                     if let ah = ahead(pts, m) {
                         ForEach([ah.0, ah.1], id: \.timestamp) { p in
                             LineMark(x: .value(tr("Date"), Date(timeIntervalSince1970: Double(p.timestamp) / 1000)), y: .value("v", p.value), series: .value("s", "ahead"))
-                                .foregroundStyle(Brand.blue).lineStyle(StrokeStyle(lineWidth: 2.5, dash: [5, 5]))
+                                .foregroundStyle(Brand.link).lineStyle(StrokeStyle(lineWidth: 2.5, dash: [5, 5]))
                         }
                     }
                 }
@@ -401,7 +401,7 @@ struct ExercisePage: View {
                 Image(systemName: "lock.fill").foregroundStyle(Brand.muted)
                 Text(tr("Your best for each number of reps")).font(Typo.bodyBold).foregroundStyle(Brand.ink)
                 Spacer()
-                Text(tr("Pro")).font(Typo.caps).foregroundStyle(Brand.blue)
+                Text(tr("Pro")).font(Typo.caps).foregroundStyle(Brand.link)
             }
             .padding(12)
             .background(Brand.card, in: RoundedRectangle(cornerRadius: 14))
@@ -492,7 +492,7 @@ struct ExercisePage: View {
             if let h = ExerciseHowTo.forName(exercise.name) {
                 ForEach(Array(([h.setup] + h.cues).enumerated()), id: \.offset) { i, step in
                     HStack(alignment: .top, spacing: 10) {
-                        Text("\(i + 1)").font(Typo.number(24)).foregroundStyle(Brand.blue).frame(width: 22)
+                        Text("\(i + 1)").font(Typo.number(24)).foregroundStyle(Brand.link).frame(width: 22)
                         Text(step).font(Typo.body).foregroundStyle(Brand.ink).padding(.top, 2)
                     }
                 }

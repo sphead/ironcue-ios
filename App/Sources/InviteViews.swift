@@ -258,7 +258,7 @@ struct FounderBadge: View {
     let number: Int
     var body: some View {
         Text("🏅 " + tr("Founding member #{0}", number))
-            .font(Typo.small.weight(.semibold)).foregroundStyle(Brand.blue)
+            .font(Typo.small.weight(.semibold)).foregroundStyle(Brand.link)
             .padding(.horizontal, 10).padding(.vertical, 3)
             .background(Capsule().fill(Brand.blue.opacity(0.12)))
             .overlay(Capsule().stroke(Brand.blue.opacity(0.4), lineWidth: 1))

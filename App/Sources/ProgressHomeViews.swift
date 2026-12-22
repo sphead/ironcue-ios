@@ -13,13 +13,14 @@ enum ProgressRoute: Hashable {
 /// Progress tab: This week, Lifts and History (ProgressTabs.swift). Each row opens its own screen.
 struct ProgressHub: View {
     @Binding var showHistory: Bool
+    var goToWorkout: () -> Void = {}
     @State private var path: [ProgressRoute] = []
     @State private var tab: ProgressPane = .week
     @Environment(AppModel.self) private var model
 
     var body: some View {
         NavigationStack(path: $path) {
-            ProgressTabsView(open: { path.append($0) }, tab: $tab)
+            ProgressTabsView(open: { path.append($0) }, tab: $tab, start: { model.startPlannedWorkout(); goToWorkout() })
                 .navigationTitle(tr("Progress"))
                 .navigationBarTitleDisplayMode(.large)
                 .toolbar { ToolbarItem(placement: .primaryAction) { BellButton() }; ToolbarItem(placement: .primaryAction) { AccountButton() } }

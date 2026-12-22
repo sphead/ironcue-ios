@@ -359,7 +359,7 @@ struct RoutinesSection: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(Brand.blue)
+                .foregroundStyle(Brand.link)
             } else {
                 LockedCard(title: tr("Unlimited routines"),
                            blurb: tr("Free accounts can keep {0} routines. Go Pro to build as many as you like.", Routine.freeLimit), onUnlock: openPro)
@@ -525,7 +525,7 @@ struct ProgramDetailSheet: View {
                         }
                     }
                 }
-                Text(tr("YOUR PLAN")).font(Typo.caps).foregroundStyle(Brand.blue)
+                Text(tr("YOUR PLAN")).font(Typo.caps).foregroundStyle(Brand.link)
                 Text(p.name).font(Typo.title).foregroundStyle(Brand.ink)
                 Text(p.line).font(Typo.body).foregroundStyle(Brand.muted)
                 HStack(spacing: 12) {
@@ -534,7 +534,7 @@ struct ProgramDetailSheet: View {
                     Text(tr("Where this program puts the work. Bigger = more sets.")).font(Typo.small).foregroundStyle(Brand.muted)
                 }
                 if let main = BodyMap.mainText(levels) {
-                    Text(tr("Works {0}", main.lowercased())).font(Typo.bodyBold).foregroundStyle(Brand.blue)
+                    Text(tr("Works {0}", main.lowercased())).font(Typo.bodyBold).foregroundStyle(Brand.link)
                 }
                 if let w = p.weeks, !isCurrent {
                     let finish = Calendar.current.date(byAdding: .weekOfYear, value: w, to: Date()) ?? Date()

@@ -23,28 +23,58 @@ struct HexShape: Shape {
     }
 }
 
+/// A badge as a weight plate: iron, bronze, steel, red, gold. Not earned yet: grey and faded.
 struct HexMedal: View {
     let text: String
     let tier: Int
     var earned = true
     var size: CGFloat = 64
 
+    /// The five plates, cut from one picture once.
+    private static let plates: [UIImage] = {
+        guard let url = Bundle.main.url(forResource: "bar_med", withExtension: "webp"), let d = try? Data(contentsOf: url),
+              let cg = UIImage(data: d)?.cgImage else { return [] }
+        let w = cg.width / 5
+        return (0..<5).compactMap { cg.cropping(to: CGRect(x: $0 * w, y: 0, width: w, height: cg.height)).map { UIImage(cgImage: $0) } }
+    }()
+
     var body: some View {
         ZStack {
-            if earned {
-                HexShape().fill(tierColor(tier))
-                HexShape().stroke(.white.opacity(0.85), style: StrokeStyle(lineWidth: size * 0.04, lineJoin: .round))
-            } else {
-                HexShape().stroke(Brand.divider, style: StrokeStyle(lineWidth: size * 0.04, lineJoin: .round))
+            let i = min(max(tier, 0), 4)
+            if Self.plates.indices.contains(i) {
+                Image(uiImage: Self.plates[i]).resizable().interpolation(.high).saturation(earned ? 1 : 0).opacity(earned ? 1 : 0.4)
             }
             Text(text)
-                .font(Typo.jakarta(size * 0.26, .heavy))
+                .font(Typo.number(size * (text.count <= 2 ? 0.25 : text.count == 3 ? 0.19 : 0.15)))
                 .foregroundStyle(earned ? .white : Brand.muted)
-                .lineLimit(1).minimumScaleFactor(0.5)
-                .padding(.horizontal, size * 0.12)
+                .lineLimit(1).offset(x: -size * 0.025, y: -size * 0.015)
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
+    }
+}
+
+/// Your newest badges in one row, on You.
+struct BadgeShelf: View {
+    @Environment(AppModel.self) private var model
+    let all: () -> Void
+    var body: some View {
+        let t = model.trophies
+        RedCard {
+            HStack {
+                Text(tr("Badges")).font(Typo.headline).foregroundStyle(Brand.ink)
+                Spacer()
+                Button(tr("See all"), action: all).font(Typo.label).foregroundStyle(Brand.link).buttonStyle(.plain).frame(minHeight: 44)
+            }
+            if t.earned.isEmpty { Text(tr("Finish a workout to earn your first badge.")).font(Typo.small).foregroundStyle(Brand.muted) }
+            else {
+                HStack(spacing: 8) {
+                    ForEach(t.earned.prefix(5), id: \.def.id) { b in
+                        HexMedal(text: b.def.medal(), tier: b.def.tier, size: 54).accessibilityHidden(false).accessibilityLabel(b.def.title())
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -117,7 +147,7 @@ struct TrophiesContent: View {
                         ForEach(t.earned, id: \.def.id) { b in
                             Button { open = b } label: {
                                 VStack(spacing: 6) {
-                                    HexMedal(text: b.def.medal(), tier: b.def.tier, size: 72)
+                                    HexMedal(text: b.def.medal(), tier: b.def.tier, size: 92)
                                     Text(b.def.title()).font(Typo.small).foregroundStyle(Brand.ink)
                                         .multilineTextAlignment(.center).lineLimit(2)
                                 }
@@ -131,7 +161,7 @@ struct TrophiesContent: View {
                     Text(tr("UP NEXT")).font(Typo.caps).foregroundStyle(Brand.muted).padding(.top, 8)
                     ForEach(t.next, id: \.def.id) { p in
                         HStack(spacing: 12) {
-                            HexMedal(text: p.def.medal(), tier: p.def.tier, earned: false, size: 48)
+                            HexMedal(text: p.def.medal(), tier: p.def.tier, earned: false, size: 68)
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(p.def.title()).font(Typo.body).foregroundStyle(Brand.ink)
                                 ProgressView(value: p.fraction)
@@ -227,14 +257,15 @@ struct BadgeSheet: View {
 // MARK: - Story-sized share cards (360 × 640 points, rendered at 3× = 1080 × 1920)
 
 struct StoryCard: View {
-    enum Kind { case badge(EarnedBadge), record(BestLift), together(names: [String], title: String, subtitle: String) }
+    enum Kind { case badge(EarnedBadge), record(BestLift), together(names: [String], title: String, subtitle: String)
+        case lifter(name: String, username: String, level: Int, program: String?, lifts: [(String, String)]) }
     let kind: Kind
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 LogoMark(size: 40, inverted: true)
-                (Text("Iron").foregroundColor(.white) + Text("cue").foregroundColor(Color(hex: 0xC9DAFF)))
+                (Text("Iron").foregroundColor(.white) + Text("cue").foregroundColor(Color(hex: 0xFFD5DB)))
                     .font(Typo.jakarta(20, .heavy))
                 Spacer()
             }
@@ -243,38 +274,51 @@ struct StoryCard: View {
             switch kind {
             case .badge(let b):
                 ZStack {
-                    HexShape().fill(.white.opacity(0.2)).frame(width: 220, height: 220)
-                    HexMedal(text: b.def.medal(), tier: b.def.tier, size: 180)
+                    Circle().fill(.white.opacity(0.18)).frame(width: 226, height: 226)
+                    HexMedal(text: b.def.medal(), tier: b.def.tier, size: 220)
                 }
                 .padding(.bottom, 28)
-                Text(tr("BADGE EARNED")).font(Typo.jakarta(13, .heavy)).foregroundStyle(Color(hex: 0xC9DAFF))
+                Text(tr("BADGE EARNED")).font(Typo.jakarta(13, .heavy)).foregroundStyle(Color(hex: 0xFFD5DB))
                 Text(b.def.title()).font(Typo.jakarta(30, .heavy)).foregroundStyle(.white).multilineTextAlignment(.center).padding(.top, 6)
                 Text(b.def.description()).font(Typo.jakarta(16)).foregroundStyle(.white.opacity(0.9)).multilineTextAlignment(.center).padding(.top, 8)
-                Text(dayText(b.earnedAt)).font(Typo.jakarta(14)).foregroundStyle(Color(hex: 0xC9DAFF)).padding(.top, 14)
+                Text(dayText(b.earnedAt)).font(Typo.jakarta(14)).foregroundStyle(Color(hex: 0xFFD5DB)).padding(.top, 14)
+            case .lifter(let name, let username, let level, let program, let lifts):
+                Text(tr("Level {0}", level)).font(Typo.jakarta(20, .heavy)).foregroundStyle(Color(hex: 0xFFD5DB))
+                Text(name).font(Typo.jakarta(40, .heavy)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.5).padding(.top, 8)
+                Text((["@" + username] + (program.map { [$0] } ?? [])).joined(separator: " · ")).font(Typo.jakarta(15)).foregroundStyle(.white.opacity(0.9)).padding(.top, 6)
+                VStack(spacing: 16) {
+                    ForEach(Array(lifts.prefix(3).enumerated()), id: \.offset) { _, l in
+                        VStack(spacing: 0) {
+                            Text(l.0).font(Typo.jakarta(15)).foregroundStyle(.white.opacity(0.9))
+                            Text(l.1).font(Typo.number(38)).foregroundStyle(.white)
+                        }
+                    }
+                }
+                .padding(.top, 36)
             case .together(let names, let title, let subtitle):
-                Text(tr("TRAINED TOGETHER")).font(Typo.jakarta(15, .heavy)).foregroundStyle(Color(hex: 0xC9DAFF))
+                Text(tr("TRAINED TOGETHER")).font(Typo.jakarta(15, .heavy)).foregroundStyle(Color(hex: 0xFFD5DB))
                 Text(([tr("Me")] + names.prefix(5)).joined(separator: " + ")).font(Typo.jakarta(30, .heavy)).foregroundStyle(.white)
                     .multilineTextAlignment(.center).padding(.top, 12)
                 Text(title).font(Typo.jakarta(20)).foregroundStyle(.white).multilineTextAlignment(.center).padding(.top, 14)
-                Text(subtitle).font(Typo.number(22)).foregroundStyle(Color(hex: 0xDBE6FF)).padding(.top, 8)
+                Text(subtitle).font(Typo.number(22)).foregroundStyle(Color(hex: 0xFFE3E8)).padding(.top, 8)
                 Text(tr("Training live with friends on Ironcue, wherever we are.")).font(Typo.jakarta(15)).foregroundStyle(.white.opacity(0.85))
                     .multilineTextAlignment(.center).padding(.top, 50)
             case .record(let r):
-                Text(tr("PERSONAL RECORD")).font(Typo.jakarta(15, .heavy)).foregroundStyle(Color(hex: 0xC9DAFF))
+                Text(tr("PERSONAL RECORD")).font(Typo.jakarta(15, .heavy)).foregroundStyle(Color(hex: 0xFFD5DB))
                 Text(r.name).font(Typo.jakarta(32, .heavy)).foregroundStyle(.white).multilineTextAlignment(.center).padding(.top, 10)
                 Text(r.bodyweightOnly ? tr("{0} reps", r.reps) : "\(Fmt.number(Units.toDisplay(r.weightKg))) \(Units.label) × \(r.reps)")
                     .font(Typo.number(76)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.5).padding(.top, 18)
                 if !r.bodyweightOnly && r.reps > 1 {
                     Text(tr("Estimated max {0}", Units.w(r.bestMaxKg))).font(Typo.jakarta(18)).foregroundStyle(.white.opacity(0.9)).padding(.top, 6)
                 }
-                Text(dayText(r.at)).font(Typo.jakarta(14)).foregroundStyle(Color(hex: 0xC9DAFF)).padding(.top, 14)
+                Text(dayText(r.at)).font(Typo.jakarta(14)).foregroundStyle(Color(hex: 0xFFD5DB)).padding(.top, 14)
                 Text(tr("Planned by my coach in Ironcue")).font(Typo.jakarta(15)).foregroundStyle(.white.opacity(0.85)).padding(.top, 60)
             }
             Spacer()
             HStack(alignment: .bottom) {
                 Spacer().frame(width: 62)
                 Spacer()
-                Text("ironcue.app").font(Typo.jakarta(14, .heavy)).foregroundStyle(Color(hex: 0xDBE6FF))
+                Text("ironcue.app").font(Typo.jakarta(14, .heavy)).foregroundStyle(Color(hex: 0xFFE3E8))
                 Spacer()
                 ShareQR(size: 54)
             }
@@ -282,7 +326,7 @@ struct StoryCard: View {
         }
         .padding(.horizontal, 28)
         .frame(width: 360, height: 640)
-        .background(LinearGradient(colors: [Color(hex: 0x3B82F6), Color(hex: 0x1D4ED8)], startPoint: .topLeading, endPoint: .bottomTrailing))
+        .background(LinearGradient(colors: [Color(hex: 0xE5405A), Color(hex: 0x9A1A30)], startPoint: .topLeading, endPoint: .bottomTrailing))
         .environment(\.colorScheme, .light)
     }
 }
@@ -300,7 +344,7 @@ struct ShareImageButton<Card: View>: View {
                 Button { ImageShare.present(image, caption: tr("Tracked with Ironcue · ironcue.app")) } label: {
                     if compact {
                         Image(systemName: "square.and.arrow.up").font(.system(size: 18, weight: .semibold))
-                            .foregroundStyle(Brand.blue).frame(width: 44, height: 44)
+                            .foregroundStyle(Brand.link).frame(width: 44, height: 44)
                     } else {
                         Label(tr("Share"), systemImage: "square.and.arrow.up")
                             .font(Typo.headline).foregroundStyle(.white)

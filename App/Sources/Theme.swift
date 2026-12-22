@@ -254,7 +254,7 @@ struct StepHeader: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(tr("STEP {0} OF {1} · {2}", step, Self.total, title.uppercased()))
                 .font(Typo.caps)
-                .foregroundStyle(Brand.blue)
+                .foregroundStyle(Brand.link)
             HStack(spacing: 6) {
                 ForEach(1...Self.total, id: \.self) { i in
                     Capsule().fill(i <= step ? Brand.blue : Brand.line).frame(height: 4)

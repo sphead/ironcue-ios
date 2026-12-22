@@ -131,7 +131,7 @@ struct TogetherView: View {
     private func startSection() -> some View {
         let pm = partnerModel
         Section {
-            Image(systemName: "person.3.fill").font(.title2).foregroundStyle(Brand.blue)
+            Image(systemName: "person.3.fill").font(.title2).foregroundStyle(Brand.link)
                 .frame(width: 56, height: 56).background(Brand.blueSoft, in: Circle())
             Text(tr("Train together")).font(Typo.title)
             Text(tr("Invite up to 2 friends for free, or up to 5 if you have Pro. Members never pay. Everyone keeps their own weights.")).font(Typo.body).foregroundStyle(Brand.muted)
@@ -173,7 +173,7 @@ struct InviteSection: View {
             }
             HStack {
                 Text(tr("Code")).font(Typo.small).foregroundStyle(Brand.muted)
-                Text(String(invite.code.prefix(4)) + "-" + String(invite.code.suffix(4))).font(Typo.title).foregroundStyle(Brand.blue)
+                Text(String(invite.code.prefix(4)) + "-" + String(invite.code.suffix(4))).font(Typo.title).foregroundStyle(Brand.link)
                     .accessibilityLabel(invite.code.map(String.init).joined(separator: " "))
                 Spacer()
                 Button(tr("New link")) { pm.createInvite(fresh: true) }.disabled(pm.busy).buttonStyle(.borderless)

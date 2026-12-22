@@ -13,7 +13,7 @@ struct LevelCard: View {
             HStack {
                 Text(tr("Level {0}", level.level)).font(Typo.headline).foregroundStyle(Brand.ink)
                 Spacer()
-                Text(gained.map { tr("+{0} XP", $0) } ?? tr("{0} XP", level.total)).font(Typo.label).foregroundStyle(Brand.blue)
+                Text(gained.map { tr("+{0} XP", $0) } ?? tr("{0} XP", level.total)).font(Typo.label).foregroundStyle(Brand.link)
             }
             ProgressView(value: level.fraction).tint(Brand.blue)
             Text(tr("{0} XP to level {1}", level.needed - level.into, level.level + 1)).font(Typo.small).foregroundStyle(Brand.muted)
@@ -87,7 +87,7 @@ private func reasonText(_ p: SocialAPI.Person) -> String {
 struct OfficialBadge: View {
     var size: CGFloat = 14
     var body: some View {
-        Image(systemName: "checkmark.seal.fill").font(.system(size: size)).foregroundStyle(Brand.blue)
+        Image(systemName: "checkmark.seal.fill").font(.system(size: size)).foregroundStyle(Brand.link)
             .accessibilityLabel(tr("Official Ironcue account"))
     }
 }
@@ -275,7 +275,7 @@ private struct CommunityHome: View {
                             NameLine(name: p.displayName, official: p.official, font: Typo.headline)
                             Text("@\(p.username)").font(Typo.small).foregroundStyle(Brand.muted)
                             if let n = p.founder { FounderBadge(number: n) }
-                            Text(tr("My profile")).font(Typo.label).foregroundStyle(Brand.blue)
+                            Text(tr("My profile")).font(Typo.label).foregroundStyle(Brand.link)
                         }
                         Spacer(minLength: 0)
                     }
@@ -354,7 +354,7 @@ private struct CommunityHome: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
                     OfficialBadge()
-                    Text(tr("TIP OF THE WEEK")).font(Typo.caps).foregroundStyle(Brand.blue)
+                    Text(tr("TIP OF THE WEEK")).font(Typo.caps).foregroundStyle(Brand.link)
                 }
                 Text(t.tip.flatMap { OfficialTips.text($0) } ?? tr("Update Ironcue to see this tip.")).font(Typo.bodyBold).foregroundStyle(Brand.ink).multilineTextAlignment(.leading)
                 Text(OfficialTips.disclaimer).font(Typo.small).foregroundStyle(Brand.muted).multilineTextAlignment(.leading)
@@ -568,11 +568,11 @@ struct StoryPostRow: View {
                 }
                 .accessibilityLabel(tr("More")) }
             }
-            if pinned { Text(tr("PINNED")).font(Typo.small.weight(.bold)).foregroundStyle(Brand.blue) }
+            if pinned { Text(tr("PINNED")).font(Typo.small.weight(.bold)).foregroundStyle(Brand.link) }
             if post.kind == "text" {
                 Text(post.text ?? "").font(Typo.body)
             } else if post.kind == "tip" {
-                Text(tr("TIP OF THE WEEK")).font(Typo.small.weight(.bold)).foregroundStyle(Brand.blue)
+                Text(tr("TIP OF THE WEEK")).font(Typo.small.weight(.bold)).foregroundStyle(Brand.link)
                 Text(post.tip.flatMap { OfficialTips.text($0) } ?? tr("Update Ironcue to see this tip.")).font(Typo.bodyBold)
                 Text(OfficialTips.disclaimer).font(Typo.small).foregroundStyle(Brand.muted)
             }
@@ -613,7 +613,7 @@ struct StoryPostRow: View {
                 ReactionRow(post: post, doubleTaps: doubleTaps, onComments: { if let onOpen { onOpen() } else { showComments = true } })
             }
             if compact && !preview && post.kind == "workout" {
-                Button { onOpen?() } label: { Text(tr("See the whole workout")).font(Typo.label).foregroundStyle(Brand.blue) }
+                Button { onOpen?() } label: { Text(tr("See the whole workout")).font(Typo.label).foregroundStyle(Brand.link) }
                     .buttonStyle(.plain).frame(minHeight: 32)
             }
         }
@@ -1570,6 +1570,7 @@ struct UserPageView: View {
     /// Embedded = your own profile as the You tab: no sheet chrome (the tab has its own bar).
     var embedded = false
     var onEdit: (() -> Void)? = nil
+    var onBadges: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var page: SocialAPI.UserPage?
     @State private var error: String?
@@ -1613,7 +1614,7 @@ struct UserPageView: View {
                         .listRowSeparator(.hidden)
                     }
                     VStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 14) {
+                        if p.mine { LifterCard(p: p, program: programName(p.programId)) } else { HStack(spacing: 14) {
                             Avatar(name: p.displayName, size: 64, username: p.username)
                             VStack(alignment: .leading, spacing: 2) {
                                 NameLine(name: p.displayName, official: p.official, font: Typo.title)
@@ -1622,14 +1623,25 @@ struct UserPageView: View {
                                 if let g = p.gym { Text(tr("Trains at {0}", g)).font(Typo.small).foregroundStyle(Brand.muted) }
                                 if let n = p.founder { FounderBadge(number: n) }
                             }
-                        }
+                        } }
                         HStack {
                             if let s = p.streak, s > 0 { stat(tr("{0} wk", s), tr("Streak")) }
                             stat("\(p.followers)", tr("Followers"))
                             stat("\(p.following)", tr("Following"))
                             stat("\(p.posts.count)", tr("Posts"))
                         }
-                        if p.mine, let onEdit { Button(tr("Edit profile"), action: onEdit).buttonStyle(.bordered).frame(maxWidth: .infinity) }
+                        if p.mine, let onEdit {
+                            HStack(spacing: 12) {
+                                QuietButton(title: tr("Edit profile"), action: onEdit)
+                                QuietButton(title: tr("Share card")) {
+                                    let r = ImageRenderer(content: StoryCard(kind: .lifter(name: p.displayName, username: p.username, level: p.level ?? 1, program: programName(p.programId),
+                                                                                           lifts: p.topLifts.map { (tr($0.name), "\(Units.w($0.kg)) × \($0.reps)") })))
+                                    r.scale = 3
+                                    if let img = r.uiImage { ImageShare.present(img, caption: tr("Tracked with Ironcue · ironcue.app")) }
+                                }
+                            }
+                        }
+                        if p.mine, let onBadges { BadgeShelf(all: onBadges) }
                         if !p.mine {
                             HStack {
                                 if p.isFollowing {
@@ -1650,7 +1662,7 @@ struct UserPageView: View {
                         }
                     }
                     .padding(.vertical, 4)
-                    if !p.topLifts.isEmpty {
+                    if !p.mine, !p.topLifts.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(tr("TOP LIFTS")).font(Typo.caps).foregroundStyle(Brand.muted)
                             HStack(spacing: 8) {
@@ -1670,11 +1682,7 @@ struct UserPageView: View {
                         StoryPostRow(post: pinnedPost, onUser: {}, onChanged: { reload += 1 }, onCopy: { copying = pinnedPost },
                                      onOpen: { opened = pinnedPost }, onPin: pinAction(p, pinnedPost), pinned: true, avg30: average30(p))
                     }
-                    Picker("", selection: $grid) {
-                        Image(systemName: "square.grid.3x3").tag(true).accessibilityLabel(tr("Grid"))
-                        Image(systemName: "list.bullet").tag(false).accessibilityLabel(tr("List"))
-                    }
-                    .pickerStyle(.segmented)
+                    Segments(options: [(true, tr("Grid")), (false, tr("List"))], selected: grid) { grid = $0 }.listRowSeparator(.hidden)
                     if grid {
                         // Profile grid (approved Dec 14): one tile per workout; tap to open it.
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
@@ -2016,7 +2024,7 @@ struct ShareRoutineButton: View {
                 .disabled(busy)
             }
         }
-        .foregroundStyle(Brand.blue)
+        .foregroundStyle(Brand.link)
         .accessibilityLabel(tr("Share {0}", routine.name))
         .alert(tr("Couldn't share"), isPresented: $failed) {
             Button(tr("OK"), role: .cancel) {}
@@ -2104,7 +2112,7 @@ struct OfficialToolsCard: View {
         // Restyled to the new design (canvas F18Official), shown near the top of Community.
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                Image(systemName: "megaphone.fill").foregroundStyle(Brand.blue).frame(width: 40, height: 40).background(Brand.blueSoft, in: Circle())
+                Image(systemName: "megaphone.fill").foregroundStyle(Brand.link).frame(width: 40, height: 40).background(Brand.blueSoft, in: Circle())
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 4) { Text(tr("Official tools")).font(Typo.headline).foregroundStyle(Brand.ink); OfficialBadge() }
                     Text(tr("Weekly tips post themselves once a week. Pin a post from your profile page.")).font(Typo.small).foregroundStyle(Brand.muted)
@@ -2183,7 +2191,7 @@ private struct UpcomingTipsSheet: View {
                     ForEach(Array(t.upcoming.enumerated()), id: \.element.tip) { i, u in
                         HStack(alignment: .top) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(i == 0 ? tr("Next: tip {0}", u.tip) : tr("Tip {0}", u.tip)).font(Typo.label).foregroundStyle(Brand.blue)
+                                Text(i == 0 ? tr("Next: tip {0}", u.tip) : tr("Tip {0}", u.tip)).font(Typo.label).foregroundStyle(Brand.link)
                                 Text(OfficialTips.text(u.tip) ?? u.english).font(Typo.small)
                             }
                             Spacer()
@@ -2359,5 +2367,74 @@ struct OwnSpider: View {
             }
             .frame(maxWidth: .infinity)
         }
+    }
+}
+
+/// Your lifter card: level, name, program. Tap it to see your top lifts on the back.
+private struct LifterCard: View {
+    let p: SocialAPI.UserPage
+    let program: String?
+    @State private var back = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let dark = Color(hex: 0x2A0C14), rose = Color(hex: 0xF3D3D9)
+
+    var body: some View {
+        Button { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.55)) { back.toggle() } } label: {
+            ZStack {
+                front.opacity(back ? 0 : 1)
+                rear.opacity(back ? 1 : 0).rotation3DEffect(.degrees(180), axis: (0, 1, 0))
+            }
+            .frame(maxWidth: .infinity).frame(height: 226)
+            .background(dark).clipShape(RoundedRectangle(cornerRadius: 26))
+            .overlay(RoundedRectangle(cornerRadius: 26).stroke(Color(hex: 0x7A2436)))
+            .rotation3DEffect(.degrees(back ? 180 : 0), axis: (0, 1, 0), perspective: 0.35)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var front: some View {
+        ZStack(alignment: .bottomLeading) {
+            GeometryReader { g in
+                BarbellPicture(name: "face").frame(width: 380, height: 342).position(x: g.size.width - 90, y: 150)
+            }
+            LinearGradient(stops: [.init(color: dark, location: 0.22), .init(color: dark.opacity(0.2), location: 0.75)], startPoint: .leading, endPoint: .trailing)
+            LinearGradient(stops: [.init(color: .clear, location: 0.4), .init(color: dark, location: 0.95)], startPoint: .top, endPoint: .bottom)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .top) {
+                    Avatar(name: p.displayName, size: 52, username: p.username)
+                    Spacer()
+                    VStack(spacing: 0) {
+                        Text("\(p.level ?? 1)").font(Typo.number(54)).foregroundStyle(.white)
+                        Text(tr("Level")).font(Typo.small).foregroundStyle(rose)
+                    }
+                }
+                Spacer(minLength: 0)
+                Text(p.displayName).font(Typo.jakarta(28, .heavy, relativeTo: .title)).foregroundStyle(.white).lineLimit(1)
+                let line = [program, p.gym.map { tr("Trains at {0}", $0) }].compactMap { $0 }.joined(separator: " · ")
+                if !line.isEmpty { Text(line).font(Typo.body).foregroundStyle(rose).lineLimit(1) }
+                if let n = p.founder { FounderBadge(number: n) }
+            }
+            .padding(20)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var rear: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(tr("TOP LIFTS")).font(Typo.small.weight(.heavy)).foregroundStyle(Color(hex: 0xF0637A))
+            if p.topLifts.isEmpty {
+                Text(tr("Turn on \"Show my top 3 on my public profile\" in Records to see your lifts here.")).font(Typo.body).foregroundStyle(rose)
+            }
+            ForEach(p.topLifts.prefix(3), id: \.self) { l in
+                HStack {
+                    Text(tr(l.name)).font(Typo.bodyBold).foregroundStyle(.white).lineLimit(1)
+                    Spacer()
+                    Text("\(Units.num(l.kg)) × \(l.reps)").font(Typo.number(28)).foregroundStyle(.white)
+                }
+            }
+            Spacer(minLength: 0)
+            Text(tr("Tap to turn back")).font(Typo.small).foregroundStyle(rose)
+        }
+        .padding(20).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }

@@ -200,77 +200,107 @@ struct CelebrationSheet: View {
 
     private func summaryStat(_ v: Double, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            CountUpText(target: v) { Fmt.number(($0).rounded()) }.font(Typo.number(28)).foregroundStyle(Brand.ink)
+            CountUpText(target: v) { Fmt.number(($0).rounded()) }.font(Typo.number(48)).foregroundStyle(Brand.ink)
             Text(label).font(Typo.small).foregroundStyle(Brand.muted)
         }
-        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Brand.blueSoft.opacity(0.5), in: RoundedRectangle(cornerRadius: 14))
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     var body: some View {
-        NavigationStack {
+        let g = model.weekGoal
+        let plates = g.map { PlateCount.on(done: $0.workouts, target: $0.target) }
+        VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("\(celebration.share.title) · \(celebration.share.subtitle)").font(Typo.bodyBold)
+                VStack(alignment: .leading, spacing: 14) {
+                    BarbellPicture(name: String(format: "l%02d", (plates ?? 4) * 9)).frame(maxWidth: .infinity).frame(height: 190).padding(.top, 20)
+                    HStack {
+                        Text(title.uppercased()).font(Typo.small.weight(.heavy)).foregroundStyle(Brand.link)
+                        Spacer()
+                        if let plates {
+                            Text(tr("{0} of 4 plates on", plates)).font(Typo.label).foregroundStyle(Brand.ink)
+                                .padding(.horizontal, 12).padding(.vertical, 8).background(Brand.card, in: Capsule())
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(celebration.share.title).font(Typo.jakarta(34, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink)
+                        Text(celebration.share.subtitle).font(Typo.body).foregroundStyle(Brand.muted)
+                    }
                     // Summary count-up: the totals count up from zero.
                     if let f = celebration.facts, f.sets > 0 {
                         HStack(spacing: 10) {
-                            if f.volumeKg > 0 { summaryStat(Units.toDisplay(f.volumeKg), tr("{0} lifted", Units.label)) }
                             summaryStat(Double(f.sets), tr("sets"))
-                        }
-                    }
-                    // Muscle reveal: what you just trained colours in from the bottom up.
-                    if let f = celebration.facts, !f.muscleSets.isEmpty {
-                        WorkoutReveal(muscleSets: f.muscleSets)
-                    }
-                    ForEach(model.celebrationStory, id: \.self) { Text($0).font(Typo.body) }
-                    if let f = celebration.facts { LevelCard(level: f.levelAfter, gained: f.xpGained) }
-                    ForEach(celebration.badges, id: \.def.id) { b in
-                        HStack(spacing: 12) {
-                            HexMedal(text: b.def.medal(), tier: b.def.tier, size: 52).modifier(DropIn())
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(b.def.title()).font(Typo.bodyBold).foregroundStyle(Brand.ink)
-                                Text(b.def.description()).font(Typo.small).foregroundStyle(Brand.muted)
-                            }
-                            Spacer(minLength: 0)
-                            ShareImageButton(title: b.def.title(), compact: true) { StoryCard(kind: .badge(b)) }
+                            if f.volumeKg > 0 { summaryStat(Units.toDisplay(f.volumeKg), tr("{0} lifted", Units.label)) }
                         }
                     }
                     ForEach(celebration.records, id: \.self) { r in
-                        Text("★ \(r.text)").font(Typo.bodyBold)
-                            .padding(.horizontal, 12).padding(.vertical, 8)
-                            .background(Brand.blueSoft, in: RoundedRectangle(cornerRadius: 12))
-                            .modifier(DropIn())
+                        HStack(spacing: 14) {
+                            IconTile(icon: "trophy.fill")
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(tr("New personal record")).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                                Text(r.text).font(Typo.small).foregroundStyle(Brand.muted)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(16)
+                        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+                        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color(hex: 0x8A6A1E)))
+                        .modifier(DropIn())
                     }
-                    Text(tr("Your coach has updated the next session.")).font(Typo.small).foregroundStyle(Brand.muted)
-                    ShareCardButton(summary: storyShare)
+                    ForEach(celebration.badges, id: \.def.id) { b in
+                        RedCard {
+                            HStack(spacing: 14) {
+                                HexMedal(text: b.def.medal(), tier: b.def.tier, size: 72).modifier(DropIn())
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(b.def.title()).font(Typo.headline).foregroundStyle(Brand.ink)
+                                    Text(b.def.description()).font(Typo.small).foregroundStyle(Brand.muted)
+                                }
+                                Spacer(minLength: 0)
+                                ShareImageButton(title: b.def.title(), compact: true) { StoryCard(kind: .badge(b)) }
+                            }
+                        }
+                    }
+                    // What you just trained fills in on the 3D body.
+                    RedCard {
+                        if let f = celebration.facts, !f.muscleSets.isEmpty { WorkoutReveal(muscleSets: f.muscleSets) }
+                        ForEach(model.celebrationStory, id: \.self) { Text($0).font(Typo.body).foregroundStyle(Brand.ink) }
+                        Text(tr("Your coach has updated the next session.")).font(Typo.small).foregroundStyle(Brand.muted)
+                    }
+                    if let f = celebration.facts { LevelCard(level: f.levelAfter, gained: f.xpGained) }
                     if !model.celebrationTogether.isEmpty {
                         ShareImageButton(title: tr("Trained together")) {
                             StoryCard(kind: .together(names: model.celebrationTogether, title: celebration.share.title, subtitle: celebration.share.subtitle))
                         }
                     }
-                    if model.postSummary != nil && model.account != nil {
-                        Button {
-                            if model.socialProfile?.isPublic == true { posting = true } else { community = true }
-                        } label: {
-                            Label(tr("Post to feed"), systemImage: "person.2").frame(maxWidth: .infinity, minHeight: 44)
-                        }
-                        .buttonStyle(.bordered)
-                    }
                 }
-                .padding(20)
+                .padding(.horizontal, 18).padding(.bottom, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            // New record or badge: confetti in your colour.
-            .overlay { ConfettiBurst(trigger: celebration.records.isEmpty && celebration.badges.isEmpty ? 0 : 1) }
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("Done")) { dismiss() } } }
-            .task { await model.loadSocial() }
-            .sheet(isPresented: $posting) { if let s = model.postSummary { PostComposer(summary: s, share: storyShare) } }
-            .sheet(isPresented: $community, onDismiss: { if model.socialProfile?.isPublic == true { posting = true } }) { ProfileEditor() }
+            VStack(spacing: 10) {
+                if model.postSummary != nil && model.account != nil {
+                    PrimaryButton(title: tr("Post to feed")) {
+                        if model.socialProfile?.isPublic == true { posting = true } else { community = true }
+                    }
+                }
+                HStack(spacing: 12) {
+                    QuietButton(title: tr("Share image")) {
+                        let r = ImageRenderer(content: ShareCardView(summary: storyShare)); r.scale = 3
+                        if let img = r.uiImage { ImageShare.present(img, caption: tr("Tracked with Ironcue · ironcue.app")) }
+                    }
+                    Button { dismiss() } label: {
+                        Text(tr("Done")).font(Typo.bodyBold).foregroundStyle(Brand.ink).frame(maxWidth: .infinity, minHeight: 48)
+                            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line, lineWidth: 1.5)).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 18).padding(.vertical, 12)
         }
-        .presentationDetents([.medium, .large])
+        .background(TabPageBackground())
+        // New record or badge: confetti in your colour.
+        .overlay { ConfettiBurst(trigger: celebration.records.isEmpty && celebration.badges.isEmpty ? 0 : 1) }
+        .task { await model.loadSocial() }
+        .sheet(isPresented: $posting) { if let s = model.postSummary { PostComposer(summary: s, share: storyShare) } }
+        .sheet(isPresented: $community, onDismiss: { if model.socialProfile?.isPublic == true { posting = true } }) { ProfileEditor() }
     }
 
     /// The share image with the story lines on it.
@@ -525,7 +555,7 @@ struct LockedCard: View {
     var body: some View {
         Button(action: onUnlock) {
             HStack(spacing: 12) {
-                Image(systemName: "lock.fill").foregroundStyle(Brand.blue)
+                Image(systemName: "lock.fill").foregroundStyle(Brand.link)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack { Text(title).font(Typo.headline).foregroundStyle(Brand.ink); ProBadge() }
                     Text(blurb).font(Typo.small).foregroundStyle(Brand.muted).multilineTextAlignment(.leading)

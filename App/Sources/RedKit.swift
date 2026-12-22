@@ -205,3 +205,72 @@ struct BarbellHero: View {
         }
     }
 }
+
+// MARK: - Cards and rows
+
+/// A plain card in the approved shape.
+struct RedCard<C: View>: View {
+    var hot = false
+    @ViewBuilder let content: () -> C
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12, content: content)
+            .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+            .background(hot ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(hot ? Brand.blueBorder : Brand.line))
+    }
+}
+
+/// One row in a card: icon tile, title, line, arrow.
+struct CardRow: View {
+    let icon: String, title: String, sub: String?
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                IconTile(icon: icon)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                    if let sub { Text(sub).font(Typo.small).foregroundStyle(Brand.muted) }
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Brand.muted)
+            }
+            .padding(.vertical, 10).frame(minHeight: 64).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// A titled card holding rows, with a thin line between them.
+struct RowGroup: View {
+    let title: String
+    let rows: [CardRow]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(Typo.small.weight(.heavy)).foregroundStyle(Brand.muted)
+            VStack(spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
+                    if i > 0 { Divider() }
+                    row
+                }
+            }
+            .padding(.horizontal, 16).padding(.vertical, 4)
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+        }
+    }
+}
+
+/// The quiet second button (Edit profile, Share card).
+struct QuietButton: View {
+    let title: String
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Text(title).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1).minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, minHeight: 48).background(Brand.line, in: RoundedRectangle(cornerRadius: 16))
+        }
+        .buttonStyle(.plain)
+    }
+}

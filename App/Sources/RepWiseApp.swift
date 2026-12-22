@@ -258,7 +258,7 @@ struct MainTabs: View {
                 .safeAreaInset(edge: .bottom) { resumeBar }
                 .tabItem { Label(tr("Train"), systemImage: "figure.strengthtraining.traditional") }
                 .tag(MainTab.train)
-            ProgressHub(showHistory: $showHistory)
+            ProgressHub(showHistory: $showHistory, goToWorkout: { showWorkout = true })
                 .safeAreaInset(edge: .bottom) { resumeBar }
                 .tabItem { Label(tr("Progress"), systemImage: "chart.line.uptrend.xyaxis") }
                 .tag(MainTab.progress)

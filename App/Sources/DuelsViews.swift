@@ -40,7 +40,7 @@ struct DuelsCard: View {
                 }
                 Spacer()
                 if d.status == "active" {
-                    Text(tr("{0} days left", Int(max(0, (d.endsAt ?? nowMs()) - nowMs()) / day) + 1)).font(Typo.label).foregroundStyle(Brand.blue)
+                    Text(tr("{0} days left", Int(max(0, (d.endsAt ?? nowMs()) - nowMs()) / day) + 1)).font(Typo.label).foregroundStyle(Brand.link)
                 } else if d.status == "done" {
                     Text(d.result == "won" ? tr("You won 🏆") : d.result == "lost" ? tr("They won") : tr("Tie"))
                         .font(Typo.bodyBold).foregroundStyle(d.result == "won" ? Brand.up : Brand.muted)
