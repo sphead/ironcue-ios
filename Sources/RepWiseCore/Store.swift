@@ -687,7 +687,6 @@ public final class RepWiseStore {
     /// Drops unchecked sets; discards the workout entirely if nothing was completed.
     /// Drops unchecked sets; discards the workout entirely if nothing was completed.
     /// Returns the personal records and share summary when something was saved.
-    @discardableResult
     /// Counts for badges your sets can't tell (warm-ups, sessions together, lighter weeks, programs, duels, crew weeks).
     public var badgeFacts: BadgeFacts {
         get { BadgeFacts.decode(data.badgeFacts) }
@@ -708,6 +707,7 @@ public final class RepWiseStore {
         _ = startRoutine(Routine(id: 0, name: w.title, items: Array(items.prefix(Routine.maxItems))))
     }
 
+    @discardableResult
     public func finishWorkout(warmedUp: Bool = false, trainedLive: Bool = false) -> Celebration? {
         guard let id = activeWorkout?.id, let i = data.workouts.firstIndex(where: { $0.id == id }) else { return nil }
         let before = completedSets
@@ -720,14 +720,14 @@ public final class RepWiseStore {
             return nil
         }
         let factsBefore = badgeFacts
-        var facts = factsBefore
-        if warmedUp { facts = facts.plus(.warmedUp, now: clock()) }
-        if trainedLive { facts = facts.plus(.gymPartner, now: clock()) }
+        var badgeCounts = factsBefore
+        if warmedUp { badgeCounts = badgeCounts.plus(.warmedUp, now: clock()) }
+        if trainedLive { badgeCounts = badgeCounts.plus(.gymPartner, now: clock()) }
         if fromProgram, let p = data.program {
             if let program = ProgramCatalog.byId(p.id) {
                 let was = ProgramCatalog.progress(program, p), next = ProgramCatalog.progress(program, ProgramCatalog.advance(p))
-                if was.deload, next.finished || next.week != was.week { facts = facts.plus(.easyWeek, now: clock()) }
-                if next.finished, !was.finished { facts = facts.plus(.finisher, now: clock()) }
+                if was.deload, next.finished || next.week != was.week { badgeCounts = badgeCounts.plus(.easyWeek, now: clock()) }
+                if next.finished, !was.finished { badgeCounts = badgeCounts.plus(.finisher, now: clock()) }
             }
             data.program = ProgramCatalog.advance(p)
             // A workout of the program on trial uses up one of the free trial workouts.
@@ -738,7 +738,7 @@ public final class RepWiseStore {
         }
         let now = clock()
         data.workouts[i].finishedAt = now
-        data.badgeFacts = facts.encode()
+        data.badgeFacts = badgeCounts.encode()
         save()
         let w = data.workouts[i]
         let names = Dictionary(exercises.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
@@ -756,7 +756,7 @@ public final class RepWiseStore {
         let infos = Dictionary(exercises.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let goal = data.profile?.daysPerWeek ?? 3
         let badges = Achievements.newlyEarned(before: Achievements.compute(before, infos: infos, weeklyGoal: goal, facts: factsBefore),
-                                              after: Achievements.compute(before + logged, infos: infos, weeklyGoal: goal, facts: facts))
+                                              after: Achievements.compute(before + logged, infos: infos, weeklyGoal: goal, facts: badgeCounts))
         let facts = WorkoutSummary.compute(workout: logged, history: before, infos: infos, records: records.count)
         return Celebration(records: records, share: summary, badges: badges, facts: facts)
     }
