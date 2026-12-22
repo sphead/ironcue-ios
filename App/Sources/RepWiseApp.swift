@@ -41,6 +41,10 @@ struct RepWiseApp: App {
 
 /// App lifecycle: Splash → 1 Sign in → 2 Health & safety → 3 Health check → 4 Your details → Main.
 struct RootView: View {
+    @State private var pendingBadge: EarnedBadge?
+    @State private var pendingLevel: Xp.Level?
+    @State private var wonBadge: BadgeRef?
+    @State private var levelUp = false
     @Environment(AppModel.self) private var model
     @State private var splashDone = false
     @State private var gaveUpOnBackup = false
@@ -124,6 +128,13 @@ struct RootView: View {
         }
         .onChange(of: partner.events.count) { _, _ in model.liveEventsChanged() }
         .onChange(of: partner.liveConnected) { _, _ in model.liveEventsChanged() }
+        // Your best new badge first, then the new level, once the summary is closed.
+        .onChange(of: model.celebration == nil) { _, closed in
+            if !closed, let c = model.celebration { pendingBadge = c.badges.max { $0.def.tier < $1.def.tier }; pendingLevel = c.facts.flatMap { $0.leveledUp ? $0.levelAfter : nil } }
+            else if closed { DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { if let b = pendingBadge { pendingBadge = nil; wonBadge = BadgeRef(badge: b) } else if pendingLevel != nil { levelUp = true } } }
+        }
+        .sheet(item: $wonBadge, onDismiss: { if pendingLevel != nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { levelUp = true } } }) { r in BadgeSheet(b: r.badge) }
+        .sheet(isPresented: $levelUp, onDismiss: { pendingLevel = nil }) { if let l = pendingLevel { LevelUpView(level: l) } }
         // Founding member: shown once, after the workout's own celebration is closed.
         .sheet(isPresented: Binding(get: { model.founderCelebration != nil && model.celebration == nil },
                                     set: { if !$0 { model.founderCelebration = nil } })) {

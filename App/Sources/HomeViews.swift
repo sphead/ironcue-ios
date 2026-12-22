@@ -370,13 +370,11 @@ struct TrainView: View {
 
 // MARK: - You
 
-private enum YouPage: Hashable { case settings, training, notifications, privacy, invite, plates, profile, section(AccountSection), badges }
 
 /// You = your own profile, like a social profile: the bell and a gear for Settings sit in the top bar.
 struct YouView: View {
     @Environment(AppModel.self) private var model
     @State private var path: [YouPage] = []
-    @AppStorage(AppTheme.key) private var theme = AppTheme.system.rawValue
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -415,190 +413,12 @@ struct YouView: View {
             .toolbar(.hidden, for: .navigationBar)
             // Load your profile here too, so You never stays empty until Community has been opened.
             .task { if model.account != nil { await model.loadSocial() } }
-            .navigationDestination(for: YouPage.self) { p in
-                switch p {
-                case .settings: settingsPage
-                case .training: if let prof = model.profile { ProfileForm(isOnboarding: false, initial: prof) }
-                case .notifications: Form { CommunityPushRows(); NotificationSettingsRows() }.navigationTitle(tr("Notifications"))
-                case .privacy: PrivacyView(editProfile: { path.append(.profile) })
-                case .invite: InviteView()
-                case .plates: PlateCalculatorView()
-                case .profile: ProfileEditor(asPage: true)
-                case .badges: BadgesView()
-                case .section(let s): AccountView(section: s)
-                }
-            }
+            .navigationDestination(for: YouPage.self) { p in YouPageView(page: p, path: $path) }
         }
-    }
-
-    private var settingsPage: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                if let p = model.socialProfile {
-                    Button { path.append(.profile) } label: {
-                        RedCard {
-                            HStack(spacing: 14) {
-                                Avatar(name: p.displayName, size: 56, username: p.username)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(p.displayName).font(Typo.title).foregroundStyle(Brand.ink).lineLimit(1)
-                                    Text("@\(p.username) · " + (p.isPublic ? tr("Public") : tr("Private"))).font(Typo.small).foregroundStyle(Brand.muted)
-                                }
-                                Spacer(minLength: 0)
-                                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Brand.muted)
-                            }
-                        }
-                    }
-                    .buttonStyle(.plain)
-                }
-                RowGroup(title: tr("TRAINING"), rows: [
-                    CardRow(icon: "target", title: tr("Training"), sub: model.profile.map { [$0.goal.label, tr("{0} days", $0.daysPerWeek)].joined(separator: " · ") } ?? tr("Goal, days, equipment")) { path.append(.training) },
-                    CardRow(icon: "circle.grid.2x1", title: tr("Plates"), sub: tr("Your bar and plates")) { path.append(.plates) },
-                ])
-                RowGroup(title: tr("APP"), rows: [
-                    CardRow(icon: "paintpalette", title: tr("Look and units"), sub: [(AppTheme(rawValue: theme) ?? .system).label, Units.label].joined(separator: " · ")) { path.append(.section(.look)) },
-                    CardRow(icon: "bell", title: tr("Notifications"), sub: tr("Reminders and recap")) { path.append(.notifications) },
-                    CardRow(icon: "lock", title: tr("Privacy"), sub: model.socialProfile.map { $0.isPublic ? tr("Public profile") : tr("Private profile") } ?? tr("Nothing shared")) { path.append(.privacy) },
-                    CardRow(icon: "externaldrive", title: tr("Your data"), sub: nil) { path.append(.section(.data)) },
-                ])
-                RowGroup(title: tr("MORE"), rows: [
-                    CardRow(icon: "star", title: tr("Pro and backup"), sub: model.pro ? tr("Pro is on") : tr("Free · see what Pro adds")) { path.append(.section(.pro)) },
-                    CardRow(icon: "gift", title: tr("Invite friends"), sub: nil) { path.append(.invite) },
-                    CardRow(icon: "questionmark.circle", title: tr("Help"), sub: nil) { path.append(.section(.help)) },
-                    CardRow(icon: "person", title: tr("Account"), sub: nil) { path.append(.section(.account)) },
-                ])
-            }
-            .padding(.horizontal, 18).padding(.vertical, 12)
-        }
-        .background(Brand.page)
-        .navigationTitle(tr("Settings"))
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
 // MARK: - Privacy and safety
-
-struct PrivacyView: View {
-    @Environment(AppModel.self) private var model
-    @Environment(FriendsModel.self) private var friends
-    let editProfile: () -> Void
-    @State private var busy = false
-    @State private var error: String?
-    @State private var muted: [String] = []
-
-    var body: some View {
-        Form {
-            if model.account == nil || model.socialProfile == nil {
-                Section {
-                    Text(model.account == nil ? tr("Sign in to use Community. Until then nothing about you is shared.")
-                         : tr("You don't have a public profile, so nothing about you is shared.")).foregroundStyle(Brand.muted)
-                    if model.account != nil { Button(tr("Set up a profile"), action: editProfile) }
-                }
-            } else if let s = model.socialProfile {
-                Section {
-                    Text(tr("Right now: {0}", [s.isPublic ? tr("public profile") : tr("private profile"), s.onBoards ? tr("on boards") : tr("not on boards"),
-                                                s.discoverable ? tr("findable") : tr("not findable")].joined(separator: " · ")))
-                        .font(Typo.small).foregroundStyle(Brand.blueInk)
-                }
-                Section(tr("PROFILE")) {
-                    toggle(tr("Public profile"), tr("Off hides your posts, likes and follows."), s.isPublic, enabled: true) { var p = s; p.isPublic = $0; save(p) }
-                    toggle(tr("Show up in search and suggestions"), tr("People can find you by name, program or gym."), s.discoverable, enabled: s.isPublic) { var p = s; p.discoverable = $0; save(p) }
-                    toggle(tr("Show me on boards"), tr("Your rank appears on leaderboards."), s.onBoards, enabled: s.isPublic) { var p = s; p.onBoards = $0; save(p) }
-                    toggle(tr("Let people copy my workouts"), tr("Shows Copy workout on your posts."), s.allowCopy, enabled: s.isPublic) { var p = s; p.allowCopy = $0; save(p) }
-                    if let error { Text(error).foregroundStyle(Brand.down) }
-                }
-                if s.isPublic {
-                    DuelSettingSection()
-                    Section(tr("WHO CAN COMMENT ON YOUR POSTS")) {
-                        Picker(tr("Who can comment"), selection: Binding(get: { s.commentsMode }, set: { var p = s; p.commentsMode = $0; save(p) })) {
-                            Text(tr("Everyone")).tag("everyone"); Text(tr("Followers")).tag("followers")
-                            Text(tr("Close friends")).tag("close"); Text(tr("Off")).tag("off")
-                        }
-                        .pickerStyle(.segmented)
-                        Text(tr("Applies to all your posts, old and new.")).font(Typo.small).foregroundStyle(Brand.muted)
-                    }
-                }
-                // Who sees you training (your crew and people you both follow), alerts and close friends.
-                Section {
-                    Button { friends.showFriends = true } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(tr("Show when I'm training")).foregroundStyle(Brand.ink)
-                            Text(friends.settings.visibility == "nobody" ? tr("Nobody · only people you invite") : friends.settings.visibility == "close" ? tr("Close friends") : tr("My crew + people I follow back"))
-                                .font(Typo.small).foregroundStyle(Brand.muted)
-                        }
-                    }
-                }
-                // People you said "No, and don't ask me again" to. They can still follow you and see your posts.
-                Section {
-                    if friends.notAsking.isEmpty {
-                        Text(tr("Nobody. When you say \"No, and don't ask me again\" to a request, they show up here.")).font(Typo.small).foregroundStyle(Brand.muted)
-                    }
-                    ForEach(friends.notAsking) { n in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(n.name)
-                                Text(tr("Since {0}", Date(timeIntervalSince1970: Double(n.since) / 1000).formatted(.dateTime.month(.abbreviated).day())))
-                                    .font(Typo.small).foregroundStyle(Brand.muted)
-                            }
-                            Spacer()
-                            Button(tr("Turn back on")) { friends.askAgain(n.userId) }.buttonStyle(.bordered)
-                        }
-                    }
-                } header: { Text(tr("NOT ASKING ME TO TRAIN")) } footer: {
-                    Text(tr("They can still follow you and see your posts. To stop everything, block them instead."))
-                }
-                Section(tr("BLOCKED AND MUTED")) {
-                    if model.blockedUsers.isEmpty && muted.isEmpty { Text(tr("Nobody blocked or muted.")).foregroundStyle(Brand.muted) }
-                    ForEach(model.blockedUsers, id: \.self) { u in
-                        HStack {
-                            Text("@\(u) · " + tr("blocked"))
-                            Spacer()
-                            Button(tr("Unblock")) { Task { _ = await SocialAPI.block(u, false); await reload() } }
-                        }
-                    }
-                    ForEach(muted, id: \.self) { u in
-                        HStack {
-                            Text("@\(u) · " + tr("muted"))
-                            Spacer()
-                            Button(tr("Unmute")) { Task { _ = await SocialAPI.mute(u, false); await reload() } }
-                        }
-                    }
-                }
-            }
-        }
-        .navigationTitle(tr("Privacy and safety"))
-        .navigationBarTitleDisplayMode(.inline)
-        .task { await reload() }
-    }
-
-    private func reload() async {
-        await friends.refresh()
-        await model.loadSocial()
-        if case .ok(let m) = await SocialAPI.mutedList() { muted = m }
-    }
-
-    private func save(_ p: SocialAPI.Profile) {
-        guard !busy else { return }
-        busy = true; error = nil
-        Task {
-            switch await SocialAPI.setProfile(p) {
-            case .ok(let saved): model.socialProfile = saved; await model.syncCommunity(force: true)
-            case .failed: error = tr("Couldn't save. Try again.")
-            }
-            busy = false
-        }
-    }
-
-    private func toggle(_ title: String, _ sub: String, _ on: Bool, enabled: Bool, _ set: @escaping (Bool) -> Void) -> some View {
-        Toggle(isOn: Binding(get: { on }, set: set)) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                Text(sub).font(Typo.small).foregroundStyle(Brand.muted)
-            }
-        }
-        .disabled(!enabled || busy)
-    }
-}
-
 
 /// "s•••••@gmail.com": enough to recognise, not enough to read over a shoulder.
 func maskEmail(_ email: String) -> String {

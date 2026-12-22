@@ -180,24 +180,6 @@ struct CompareSheet: View {
     }
 }
 
-struct DuelSettingSection: View {
-    @Environment(AppModel.self) private var model
-    var body: some View {
-        Section(tr("Who can duel and compare with me")) {
-            Picker(tr("Who can duel and compare with me"), selection: Binding(
-                get: { model.duels?.setting ?? "followers" },
-                set: { v in Task { await model.setDuelMode(v) } })) {
-                Text(tr("Everyone")).tag("everyone")
-                Text(tr("People who follow me")).tag("followers")
-                Text(tr("Only friends (we follow each other)")).tag("mutual")
-                Text(tr("No one")).tag("off")
-            }
-            .pickerStyle(.inline).labelsHidden()
-        }
-        .task { await model.loadDuels() }
-    }
-}
-
 struct OwnChallengesBlock: View {
     @Environment(AppModel.self) private var model
     @State private var creating = false
