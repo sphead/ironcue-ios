@@ -777,10 +777,6 @@ private struct FocusCard: View {
                     if let partner {
                         Text(tr("Back to back with {0}. Rest after both.", partner)).font(Typo.small).foregroundStyle(Focus.muted)
                     }
-                    if finding {
-                        Text(tr("First time: this set finds your weight. It's set light on purpose. Do the reps, tell me how many more you could have done, and I'll set the rest."))
-                            .font(Typo.small).foregroundStyle(Focus.accent).padding(.top, 4)
-                    }
                     if showSpotter {
                         Text(LegalText.spotter).font(Typo.small).foregroundStyle(Focus.warn).padding(.top, 2)
                     }
@@ -810,6 +806,10 @@ private struct FocusCard: View {
             }
 
             SetLine(done: blockDone, current: setNumber - 1)
+            if finding {
+                Text(tr("First time: this set finds your weight. It's set light on purpose. Do the reps, tell me how many more you could have done, and I'll set the rest."))
+                    .font(Typo.small).foregroundStyle(Focus.muted)
+            }
             if showHowTo, let ex = exercise {
                 HowToStrip(name: ex.name, onFull: onHowTo, onHide: onHideHowTo)
             }
@@ -1118,7 +1118,7 @@ private struct OverviewBlock: View {
         }
         .padding(12)
         .background(Focus.card, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Focus.accent, lineWidth: 2))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Focus.fill, lineWidth: 1))
     }
 
     private func chip(_ s: WorkoutSet) -> String {
