@@ -839,6 +839,12 @@ final class AppModel {
     var warmedUp = false
 
     func repeatWorkout(_ id: Int64) { store.repeatWorkout(id); refresh() }
+    /// A post's muscles for the small body; from its exercises when it doesn't say.
+    func postHeat(_ p: SocialAPI.Post) -> [String: Double] {
+        let m = heatOfMuscles(p.extras.muscles.map { ($0.key, $0.sets) })
+        return m.isEmpty ? heatOfNames(p.workout.exercises.map(\.name)) : m
+    }
+
     func noteCrewWeeks(_ weeks: Int) { store.badgeFacts = store.badgeFacts.atLeast(.crewGoal, weeks, now: nowMs) }
 
     /// Muscles a list of (English) exercise names works, for the small bodies on programs and days.

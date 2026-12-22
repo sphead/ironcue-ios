@@ -53,7 +53,7 @@ struct PostDetailView: View {
                             Small(tr("{0} exercises", w.exercises.count) + " · " + tr("{0} min · {1} sets", w.minutes, w.sets))
                         }
                         Spacer(minLength: 0)
-                        if post.copyable && !post.mine { SmallButton(tr("Copy this workout"), action: onCopy) }
+                        if post.copyable && !post.mine { SmallButton(tr("Copy this workout"), action: onCopy).fixedSize() }
                     }
                     ForEach(Array(w.exercises.enumerated()), id: \.offset) { _, e in
                         Rectangle().fill(Brand.line).frame(height: 1)
@@ -96,7 +96,7 @@ struct CopyWorkoutSheet: View {
                     Small(tr("{0} exercises", w.exercises.count) + " · " + tr("{0} sets", w.sets))
                 }
                 Spacer(minLength: 0)
-                BodyThumb(heat: heatOfMuscles(post.extras.muscles.map { ($0.key, $0.sets) }), female: model.bodyFemale).frame(width: 96)
+                BodyThumb(heat: model.postHeat(post), female: model.bodyFemale).frame(width: 96)
             }
             Rows(Array(w.exercises.prefix(20).enumerated()).map { i, e in
                 let reps = i < post.extras.reps.count && post.extras.reps[i] > 0 ? post.extras.reps[i] : 10
@@ -216,7 +216,7 @@ struct SavedPostsView: View {
 
     private func row(_ p: SocialAPI.Post) -> some View {
         let best = p.workout.exercises.first { !$0.best.isEmpty }.map { tr($0.name) + " " + PostUnits.best($0.best, postUnit: p.workout.unit) }
-        return PersonLine(p.displayName + ": " + (p.workout.title.isEmpty ? tr("Workout") : p.workout.title), [best, tr("{0} sets", p.workout.sets)].compactMap { $0 }.joined(separator: " · "), username: p.username, action: { opened = p }) {
+        return PersonLine(p.displayName + ": " + (p.workout.title.isEmpty ? tr("Workout") : p.workout.title), [best, tr("{0} sets", p.workout.sets)].compactMap { $0 }.joined(separator: " · "), username: p.username, person: p.displayName, action: { opened = p }) {
             Button { Task { _ = await SocialAPI.save(p.id, false); reload += 1 } } label: { Image(systemName: "bookmark.fill").foregroundStyle(Brand.link).frame(width: 44, height: 44) }
                 .buttonStyle(.plain).accessibilityLabel(tr("Remove from saved"))
         }

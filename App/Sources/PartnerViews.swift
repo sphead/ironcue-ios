@@ -350,7 +350,7 @@ struct LeaderboardSection: View {
     private func row(_ m: IroncueAPI.Member, _ s: FairScore?, _ color: Color) -> some View {
         let name = m.id == pm.myId ? tr("You") : firstName(m.name)
         return HStack(spacing: 10) {
-            CrewAvatar(name: name, color: color, size: 26)
+            CrewAvatar(name: m.name, color: color, size: 26)
             if let pct = s?.pct {
                 GeometryReader { g in
                     let half = g.size.width / 2
@@ -714,7 +714,7 @@ struct CrewRecentRow: View {
         Button { withAnimation { open.toggle() } } label: {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 10) {
-                    CrewAvatar(name: who, color: crewColor(i), size: 28)
+                    CrewAvatar(name: order.first { $0.id == item.userId }?.name ?? who, color: crewColor(i), size: 28)
                     (Text(who).font(Typo.bodyBold) + Text(" · " + title).font(Typo.body)).foregroundStyle(Brand.ink).lineLimit(1)
                     Spacer()
                     Text(Date(timeIntervalSince1970: Double(item.startedAt) / 1000).formatted(.dateTime.weekday(.abbreviated)))

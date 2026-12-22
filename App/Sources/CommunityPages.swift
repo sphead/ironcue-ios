@@ -11,16 +11,16 @@ let themColor = Color(hex: 0x7C4DBC)
 
 /// Someone in a list: photo, name, a line, and something at the end.
 struct PersonLine<End: View>: View {
-    let name: String, sub: String?, username: String?
+    let name: String, sub: String?, username: String?, person: String
     let size: CGFloat
     let action: (() -> Void)?
     @ViewBuilder let end: () -> End
-    init(_ name: String, _ sub: String? = nil, username: String? = nil, size: CGFloat = 44, action: (() -> Void)? = nil, @ViewBuilder end: @escaping () -> End = { EmptyView() }) {
-        self.name = name; self.sub = sub; self.username = username; self.size = size; self.action = action; self.end = end
+    init(_ name: String, _ sub: String? = nil, username: String? = nil, person: String? = nil, size: CGFloat = 44, action: (() -> Void)? = nil, @ViewBuilder end: @escaping () -> End = { EmptyView() }) {
+        self.name = name; self.sub = sub; self.username = username; self.person = person ?? name; self.size = size; self.action = action; self.end = end
     }
     private var who: some View {
         HStack(spacing: 12) {
-            Avatar(name: name, size: size, username: username)
+            Avatar(name: person, size: size, username: username)
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(2)
                 if let sub, !sub.isEmpty { Text(sub).font(Typo.small).foregroundStyle(Brand.muted) }
@@ -210,7 +210,7 @@ private struct WorthACheer: View {
                 ForEach(items) { h in
                     let name = h.displayName ?? h.username ?? ""
                     let isBack = back.contains(h.username ?? "")
-                    PersonLine(isBack ? tr("{0} is back after a break", name) : tr("{0} set a record", name), isBack ? tr("Say welcome back") : h.title, username: h.username, action: { if let u = h.username { openUser(u) } })
+                    PersonLine(isBack ? tr("{0} is back after a break", name) : tr("{0} set a record", name), isBack ? tr("Say welcome back") : h.title, username: h.username, person: name, action: { if let u = h.username { openUser(u) } })
                     HStack(spacing: 8) { ForEach(["strong": "💪", "fire": "🔥", "clap": "👏"].sorted { $0.key > $1.key }, id: \.key) { k, e in emoji(h.postId ?? "", k, e) } }
                 }
             }
@@ -364,7 +364,7 @@ struct RequestsView: View {
             ForEach(friends.pendingRequests) { r in
                 RedCard(hot: true) {
                     TimelineView(.periodic(from: .now, by: 30)) { _ in
-                        PersonLine(tr("{0} wants to train with you", r.name), r.quiet ? tr("Arrived quietly: you said no to them a few times lately") : askedAgo(r.at), size: 48)
+                        PersonLine(tr("{0} wants to train with you", r.name), r.quiet ? tr("Arrived quietly: you said no to them a few times lately") : askedAgo(r.at), person: r.name, size: 48)
                     }
                     HStack(spacing: 10) {
                         BigButton(tr("Accept")) { model.answerFriend(r.userId, accept: true) }
@@ -594,7 +594,7 @@ struct DuelsCard: View {
         if d.status == "pending" {
             RedCard(hot: d.incoming) {
                 Caption(d.incoming ? tr("Duel invite") : tr("Duel sent"), Brand.link)
-                PersonLine(tr("You vs {0}", d.displayName), metricName(d.metric) + " · " + tr("{0} days", d.days), username: d.username, size: 48, action: { openUser(d.username) }) {
+                PersonLine(tr("You vs {0}", d.displayName), metricName(d.metric) + " · " + tr("{0} days", d.days), username: d.username, person: d.displayName, size: 48, action: { openUser(d.username) }) {
                     if !d.incoming { SmallButton(tr("Cancel"), quiet: true) { Task { await model.answerDuel(d.id, "cancel") } } }
                 }
                 if d.incoming {
@@ -809,7 +809,7 @@ private struct MonthChallenges: View {
                     }
                     if c.joined { Meter(part: Double(n) / Double(max(c.target, 1))) }
                     if c.following > 0 { Small(c.following == 1 ? tr("1 person you follow is in it.") : tr("{0} people you follow are in it.", c.following)) }
-                    if c.joined { LineButton(tr("Leave")) { Task { await model.joinChallenge(c.id, false) } } }
+                    if c.joined { Button(tr("Leave")) { Task { await model.joinChallenge(c.id, false) } }.font(Typo.label).foregroundStyle(Brand.link).buttonStyle(.plain).frame(maxWidth: .infinity, minHeight: 32) }
                 }
             }
             let rest = d.list.filter { $0.kind != "workouts" }
@@ -1027,7 +1027,7 @@ struct TogetherView: View {
                 if model.active == nil { BigButton(tr("Leave the session")) { pm.leaveAfterWorkout() } } else { BigButton(tr("Back to the workout")) { goToWorkout() } }
             }
         }
-        CrewHeroCard(crew: crew, myId: pm.myId, progress: p, next: model.programView.map { $0.progress.day.title })
+        RedCard(hot: true) { CrewHeroCard(crew: crew, myId: pm.myId, progress: p, next: model.programView.map { $0.progress.day.title }) }
             .onAppear { model.noteCrewWeeks(p.streakWeeks) }
             .onChange(of: p.streakWeeks) { _, n in model.noteCrewWeeks(n) }
         if pm.live == nil { BigButton(tr("Train together")) { together = true } }

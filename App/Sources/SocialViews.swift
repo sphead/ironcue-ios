@@ -257,8 +257,6 @@ struct StoryPostRow: View {
 
     var body: some View {
         let w = post.workout
-        let muscles = Array(post.extras.muscles.prefix(3))
-        let total = max(1, muscles.reduce(0) { $0 + $1.sets })
         let compact = onOpen != nil
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -301,28 +299,21 @@ struct StoryPostRow: View {
                 Group {
                     if !post.caption.isEmpty { Text(post.caption).font(Typo.body).lineLimit(compact ? 3 : nil) }
                     Text(storyLine(post)).font(Typo.headline).foregroundStyle(Brand.ink)
-                    if !muscles.isEmpty {
-                        GeometryReader { g in
-                            HStack(spacing: 3) {
-                                ForEach(Array(muscles.enumerated()), id: \.offset) { i, m in
-                                    Capsule().fill(Brand.blue.opacity([1, 0.6, 0.3][i])).frame(width: max(4, (g.size.width - 6) * CGFloat(m.sets) / CGFloat(total)))
-                                }
-                            }
-                        }
-                        .frame(height: 8)
-                        .accessibilityLabel(muscles.map { "\(muscleLabel($0.key)) \($0.sets)" }.joined(separator: ", ") + " " + tr("sets"))
-                    }
                     if let avg30 { OwnSpider(post: post, avg: avg30) }
-                    if compact {
-                        ForEach(Array(w.exercises.filter { !$0.best.isEmpty }.prefix(3).enumerated()), id: \.offset) { _, e in
-                            HStack(spacing: 10) {
-                                ExerciseThumb(name: tr(e.name), size: 34)
-                                Text(tr(e.name)).font(Typo.body).foregroundStyle(Brand.ink).lineLimit(1)
-                                Spacer(minLength: 6)
-                                Text(PostUnits.best(e.best, postUnit: w.unit)).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1)
+                    // The best sets on the left, what it worked on the right.
+                    HStack(alignment: .center, spacing: 12) {
+                        VStack(spacing: 0) {
+                            ForEach(Array(w.exercises.filter { !$0.best.isEmpty }.prefix(3).enumerated()), id: \.offset) { n, e in
+                                if n > 0 { Rectangle().fill(Brand.line).frame(height: 1) }
+                                HStack(spacing: 8) {
+                                    Text(tr(e.name)).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                                    Spacer(minLength: 4)
+                                    Text(PostUnits.best(e.best, postUnit: w.unit)).font(Typo.number(20)).foregroundStyle(Brand.ink).lineLimit(1).fixedSize()
+                                }
+                                .padding(.vertical, 7).accessibilityElement(children: .combine)
                             }
-                            .accessibilityElement(children: .combine)
                         }
+                        BodyThumb(heat: model.postHeat(post)).frame(width: 100)
                     }
                 }
                 .contentShape(Rectangle())
@@ -338,7 +329,8 @@ struct StoryPostRow: View {
                     .buttonStyle(.plain).frame(minHeight: 32)
             }
         }
-        .padding(.vertical, 6)
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20)).overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
         .sheet(isPresented: $reporting) {
             ReportSheet { reason in Task { _ = await SocialAPI.report(postId: post.id, username: nil, reason: reason) } }
         }
@@ -571,7 +563,7 @@ struct CommentsSheet: View {
                         }
                     }
                 }
-                .padding(18)
+                .padding(18).frame(maxWidth: .infinity, alignment: .leading)
             }
             .background(Brand.card)
             .safeAreaInset(edge: .bottom) { inputBar }
@@ -1287,22 +1279,16 @@ struct StoriesRow: View {
 
 /// One tile of the profile grid: the workout's muscles, title and date.
 struct PostTile: View {
+    @Environment(AppModel.self) private var model
     let post: SocialAPI.Post
     var body: some View {
         let w = post.workout
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 2) {
-                ForEach(Array(post.extras.muscles.prefix(3).enumerated()), id: \.offset) { i, _ in
-                    Capsule().fill(Brand.blue.opacity([1, 0.6, 0.3][i])).frame(height: 6)
-                }
-            }
-            Text(w.title.isEmpty ? tr("Workout") : w.title).font(Typo.label.weight(.bold)).foregroundStyle(Brand.ink).lineLimit(2)
-            Spacer(minLength: 0)
-            Text(tr("{0} sets", w.sets)).font(Typo.small).foregroundStyle(Brand.muted)
-            Text(ShortAgo.text(post.createdAt)).font(Typo.small).foregroundStyle(Brand.muted)
+        VStack(alignment: .leading, spacing: 4) {
+            BodyThumb(heat: model.postHeat(post)).frame(maxWidth: .infinity)
+            Text(w.title.isEmpty ? tr("Workout") : w.title).font(Typo.label.weight(.bold)).foregroundStyle(Brand.ink).lineLimit(1)
+            Text(tr("{0} sets", w.sets) + " · " + ShortAgo.text(post.createdAt)).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1).minimumScaleFactor(0.8)
         }
-        .padding(10)
-        .frame(maxWidth: .infinity, minHeight: 110, alignment: .topLeading)
+        .padding(8).frame(maxWidth: .infinity, alignment: .topLeading)
         .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
         .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
     }

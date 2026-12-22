@@ -181,25 +181,15 @@ struct ProgramCoachCard: View {
     var body: some View {
         Button(action: onOpen) {
             if let v = view {
-                let c = artColors(v.program.art)
                 let pr = v.progress
-                HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(tr("YOUR PROGRAM")).font(Typo.caps).foregroundStyle(c.ink)
-                        Text(v.program.name).font(Typo.headline).foregroundStyle(c.ink)
-                        Text(status(v)).font(Typo.small).foregroundStyle(c.ink).multilineTextAlignment(.leading)
-                        if pr.weeks != nil {
-                            ProgressView(value: pr.fraction).tint(c.ink).padding(.top, 4)
-                        }
-                        if !v.locked && !pr.finished {
-                            WeekDots(done: pr.dayInWeek - 1, total: pr.daysPerWeek, ink: c.ink).padding(.top, 4)
-                        }
+                RedCard(hot: true) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) { Text(v.program.name).font(Typo.title).foregroundStyle(Brand.ink); Small(status(v)) }.multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                        Arrow()
                     }
-                    Spacer(minLength: 0)
-                    ProgramArtwork(art: v.program.art).frame(width: 84)
+                    if let weeks = pr.weeks, !v.locked { WeekRow(week: pr.week, weeks: weeks, light: v.program.deloadWeeks, finished: pr.finished) }
                 }
-                .padding(14)
-                .background(c.bg, in: RoundedRectangle(cornerRadius: 16))
             } else {
                 let c = artColors(.pushPullLegs)
                 HStack(spacing: 10) {
@@ -228,6 +218,25 @@ struct ProgramCoachCard: View {
         if let d = v.trialWorkoutsLeft { s += " · " + tr("Free trial: {0} workouts left", d) }
         if v.active.together { s += " · " + tr("with your crew") }
         return s
+    }
+}
+
+/// The program's weeks as circles: done, this one, to come. Lighter weeks are smaller.
+private struct WeekRow: View {
+    let week: Int, weeks: Int, light: Set<Int>, finished: Bool
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(1...max(weeks, 1)), id: \.self) { w in
+                let done = w < week || finished, size: CGFloat = light.contains(w) ? 13 : 20
+                VStack(spacing: 2) {
+                    ZStack { Circle().fill(done ? Brand.blue : .clear); Circle().stroke(done ? Brand.blue : w == week ? Brand.link : Brand.edge, lineWidth: 2) }.frame(width: size, height: size).frame(height: 22)
+                    Text("\(w)").font(Typo.caps).foregroundStyle(Brand.muted)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .accessibilityElement(children: .ignore).accessibilityLabel(tr("Week {0} of {1}", week, weeks))
+        if !light.isEmpty { Small(tr("Small dots are lighter weeks")) }
     }
 }
 
@@ -325,7 +334,10 @@ struct ProgramsView: View {
     @State private var filter: ProgramFilter = .all
     @State private var now = Int64(Date().timeIntervalSince1970 * 1000)
 
-    private let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+    private func unique(_ sections: [ProgramShelf.Section]) -> [(goal: ProgramGoal, program: TrainingProgram)] {
+        var seen = Set<String>()
+        return sections.flatMap { s in s.programs.map { (goal: s.goal, program: $0) } }.filter { seen.insert($0.program.id).inserted }
+    }
 
     private func filterLabel(_ f: ProgramFilter) -> String {
         switch f {
@@ -340,7 +352,7 @@ struct ProgramsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
+            LazyVStack(alignment: .leading, spacing: 12) {
                 if let v = model.programView {
                     ProgramCoachCard(view: v) { open = ProgramPick(v.program, v.active.daysPerWeek) }
                     Button(tr("Stop program, let the coach pick each day")) { confirmStop = true }
@@ -359,32 +371,21 @@ struct ProgramsView: View {
                 if sections.isEmpty {
                     Text(tr("Nothing matches.")).font(Typo.body).foregroundStyle(Brand.muted).padding(.vertical, 12)
                 }
-                ForEach(sections) { sec in
-                    HStack(spacing: 8) {
-                        Circle().fill(goalColor(sec.goal.id)).frame(width: 8, height: 8)
-                        Text(sec.goal.title).font(Typo.bodyBold).foregroundStyle(Brand.ink)
-                        Text("\(sec.programs.count)").font(Typo.small).foregroundStyle(Brand.muted)
+                // One list, in the order of the goals; "Find my program" after the first three.
+                let shown = unique(sections)
+                ForEach(Array(shown.enumerated()), id: \.element.program.id) { n, it in
+                    ProgramCube(program: it.program, active: it.program.id == activeId, pro: model.pro, isNew: ProgramShelf.isNew(it.program.id, now: now)) {
+                        openGoal = it.goal
+                        let v = model.programView
+                        open = ProgramPick(it.program, v?.program.id == it.program.id ? v!.active.daysPerWeek : it.program.dayOptions[0])
                     }
-                    .padding(.top, 10)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityAddTraits(.isHeader)
-                    LazyVGrid(columns: columns, spacing: 10) {
-                        ForEach(sec.programs) { p in
-                            ProgramCube(program: p, tint: goalColor(sec.goal.id), active: p.id == activeId, pro: model.pro,
-                                        isNew: ProgramShelf.isNew(p.id, now: now)) {
-                                openGoal = sec.goal
-                                let v = model.programView
-                                open = ProgramPick(p, v?.program.id == p.id ? v!.active.daysPerWeek : p.dayOptions[0])
-                            }
-                        }
-                    }
+                    if n == min(2, shown.count - 1) { Rows([Line("sparkles", tr("Find my program"), tr("Four quick questions and I'll suggest the best fit.")) { quiz = true }.any()]) }
                 }
-                Rows(hot: true, [Line("sparkles", tr("Find my program"), tr("Four quick questions and I'll suggest the best fit.")) { quiz = true }.any()])
                 Text(tr("Every program is our own. It sets the days, exercises, sets and reps; the coach suggests your weights and adapts them each session."))
                     .font(Typo.small).foregroundStyle(Brand.muted)
                 SafetyNote().padding(.top, 6)
             }
-            .padding(16)
+            .padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 28)
         }
         .background(TabPageBackground())
         .navigationTitle(tr("Programs"))
@@ -433,44 +434,31 @@ func goalColor(_ id: String) -> Color {
 
 /// One program as a card: the body with the worked muscles coloured, its name, what it's for, days and gear.
 struct ProgramCube: View {
+    @Environment(AppModel.self) private var model
     let program: TrainingProgram
-    let tint: Color
     let active: Bool
     let pro: Bool
     let isNew: Bool
     let action: () -> Void
 
     var body: some View {
-        let levels = BodyMap.levels(program.id)
-        let badge: String? = active ? tr("Active") : (program.free ? tr("Free") : (pro ? nil : tr("Pro")))
+        let badge: String? = active ? tr("Active") : isNew ? tr("NEW") : program.free ? tr("Free") : pro ? nil : tr("Pro")
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 3) {
-                BodyPicture(programId: program.id, back: BodyMap.backFirst(levels))
-                    .frame(maxWidth: .infinity).frame(height: 118)
-                    .padding(.top, 4)
-                    .overlay(alignment: .topTrailing) {
-                        if let badge {
-                            Text(badge).font(Typo.small).foregroundStyle(Brand.blueInk)
-                                .padding(.horizontal, 8).padding(.vertical, 3)
-                                .background(Brand.blueSoft, in: RoundedRectangle(cornerRadius: 8))
-                        }
+            RedCard(hot: active) {
+                HStack(spacing: 14) {
+                    BodyThumb(heat: model.heatOfNames(program.days.flatMap { d in d.slots.compactMap { $0.names.first } }), female: model.bodyFemale).frame(width: 104)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(program.name).font(Typo.headline).foregroundStyle(Brand.ink)
+                        Small(program.line)
+                        Small(ProgramShelf.gearText(program))
+                        if let badge { Text(badge.uppercased()).font(Typo.caps).foregroundStyle(active ? Brand.link : isNew ? Brand.gold : program.free ? Brand.up : Brand.link) }
                     }
-                if isNew { Text(tr("NEW")).font(Typo.caps).foregroundStyle(Color(hex: 0xF5B83D)) }
-                Text(program.name).font(Typo.bodyBold).foregroundStyle(Brand.ink)
-                    .multilineTextAlignment(.leading).lineLimit(2)
-                Text(program.line).font(Typo.small).foregroundStyle(Brand.muted)
-                    .multilineTextAlignment(.leading).lineLimit(2, reservesSpace: true)
-                Text(ProgramShelf.daysText(program) + " · " + ProgramShelf.gearText(program))
-                    .font(Typo.caps).foregroundStyle(Brand.muted).lineLimit(1)
+                    .multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                    Arrow()
+                }
             }
-            .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 12)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(LinearGradient(colors: [Brand.blue.opacity(0.26), .clear], startPoint: .top, endPoint: .bottom))
-            .background(Brand.card)
-            .clipShape(RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(active ? Brand.blue : Brand.line, lineWidth: active ? 2 : 1))
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
+        .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
     }
 }
