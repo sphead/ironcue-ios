@@ -1,6 +1,7 @@
 import SwiftUI
 import PhotosUI
 import ImageIO
+import RepWiseCore
 
 /// People's profile photos, by username. Kept in memory only (never written to the phone's storage). Names on screen
 /// are asked for together, and a photo that can't be shown is simply the letter circle. Same as Android (Photos.kt).

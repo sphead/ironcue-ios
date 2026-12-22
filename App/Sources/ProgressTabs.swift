@@ -104,22 +104,55 @@ private struct ProgressWeekTab: View {
         }
     }
 
+    private func liftedLine(_ w: ProgressWeek) -> String {
+        let lifted: String = Units.short(w.liftedKg) + " " + tr("{0} lifted", Units.label)
+        guard let c = w.changePct else { return lifted }
+        let sign: String = c >= 0 ? "+" : "−"
+        return lifted + " · " + sign + tr("{0}% vs last week", abs(c))
+    }
+
+    /// The next big muscle group with nothing yet this week, or the planned day.
+    private func nextStep(_ plan: WorkoutPlan) -> String {
+        let s = model.stats
+        let heat = MuscleWeek.bodyHeat(s.weeklySets, target: s.weeklyTarget)
+        guard let g = MuscleWeek.behind(heat, workoutsThisWeek: s.workoutsThisWeek).sorted().first else { return plan.title }
+        return tr("No {0} yet this week", BodyMaps.label(g).lowercased())
+    }
+
+    private var startRow: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tr("NEXT BEST STEP")).font(Typo.small.weight(.heavy)).foregroundStyle(Brand.link)
+                Text(model.plan.map(nextStep) ?? "").font(Typo.headline).foregroundStyle(Brand.ink)
+            }
+            Spacer(minLength: 0)
+            Button(action: start) {
+                Text(tr("Start workout")).font(Typo.bodyBold).foregroundStyle(.white).padding(.horizontal, 18).frame(minHeight: 48)
+                    .background(Brand.blue, in: RoundedRectangle(cornerRadius: 16))
+            }
+            .buttonStyle(SquishStyle())
+        }
+    }
+
+    private func weekHead(_ w: ProgressWeek) -> some View {
+        HStack(alignment: .lastTextBaseline, spacing: 4) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tr("This week")).font(Typo.title).foregroundStyle(Brand.ink)
+                if w.liftedKg > 0 {
+                    Text(liftedLine(w)).font(Typo.small).foregroundStyle((w.changePct ?? -1) >= 0 ? Brand.up : Brand.muted)
+                }
+            }
+            Spacer()
+            Text("\(w.workouts)").font(Typo.number(44)).foregroundStyle(Brand.ink)
+            if let g = model.weekGoal { Text(tr("of {0}", g.target)).font(Typo.body).foregroundStyle(Brand.muted) }
+        }
+    }
+
     /// Big: your 3D body from the front and the back (turn it, tap a muscle), then shortcuts to the body screens.
     private func musclesCard(_ levels: [Muscle: MuscleWeek.Level], _ w: ProgressWeek) -> some View {
         let line = MuscleWeek.line(levels)
         return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .lastTextBaseline, spacing: 4) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(tr("This week")).font(Typo.title).foregroundStyle(Brand.ink)
-                    if w.liftedKg > 0 {
-                        Text(Units.short(w.liftedKg) + " " + tr("{0} lifted", Units.label) + (w.changePct.map { " · " + ($0 >= 0 ? "+" : "−") + tr("{0}% vs last week", abs($0)) } ?? ""))
-                            .font(Typo.small).foregroundStyle((w.changePct ?? -1) >= 0 ? Brand.up : Brand.muted)
-                    }
-                }
-                Spacer()
-                Text("\(w.workouts)").font(Typo.number(44)).foregroundStyle(Brand.ink)
-                if let g = model.weekGoal { Text(tr("of {0}", g.target)).font(Typo.body).foregroundStyle(Brand.muted) }
-            }
+            weekHead(w)
             // Your body (Meshy man or woman, approved Dec 13): drag sideways to turn; tap a muscle for its sets.
             let s = model.stats
             let week = lastWeek ? lastWeekSets : s.weeklySets
@@ -147,21 +180,7 @@ private struct ProgressWeekTab: View {
                 }
             }
             // What to train next: a big muscle group with nothing yet this week.
-            if model.active == nil, let plan = model.plan, !plan.items.isEmpty, model.weekGoal?.done != true {
-                let next = MuscleWeek.behind(MuscleWeek.bodyHeat(s.weeklySets, target: s.weeklyTarget), workoutsThisWeek: s.workoutsThisWeek).sorted().first
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(tr("NEXT BEST STEP")).font(Typo.small.weight(.heavy)).foregroundStyle(Brand.link)
-                        Text(next.map { tr("No {0} yet this week", BodyMaps.label($0).lowercased()) } ?? plan.title).font(Typo.headline).foregroundStyle(Brand.ink)
-                    }
-                    Spacer(minLength: 0)
-                    Button(action: start) {
-                        Text(tr("Start workout")).font(Typo.bodyBold).foregroundStyle(.white).padding(.horizontal, 18).frame(minHeight: 48)
-                            .background(Brand.blue, in: RoundedRectangle(cornerRadius: 16))
-                    }
-                    .buttonStyle(SquishStyle())
-                }
-            }
+            if model.active == nil, model.plan?.items.isEmpty == false, model.weekGoal?.done != true { startRow }
             // Last week vs this week.
             Button { withAnimation(.easeInOut(duration: 0.2)) { lastWeek.toggle(); tapped = nil } } label: {
                 Text(lastWeek ? tr("Show this week") : tr("Show last week")).font(Typo.label)
