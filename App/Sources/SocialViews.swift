@@ -672,7 +672,8 @@ struct CommentsSheet: View {
             }
             .frame(maxWidth: .infinity).padding(.vertical, 8)
         }
-        if post.canComment {
+        // Stamps are for other people's workouts; on your own post you see the ones you got.
+        if post.canComment && !post.mine {
             VStack(alignment: .leading, spacing: 10) {
                 Text(tr("Stamp it")).font(Typo.bodyBold).foregroundStyle(Brand.ink)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 98), spacing: 8)], spacing: 8) {
@@ -696,7 +697,11 @@ struct CommentsSheet: View {
         Task {
             let r = await SocialAPI.stamp(post.id, w, on)
             stamping = false
-            if case .ok = r { if on { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }; reload += 1 } else { error = tr("Couldn't stamp it. Try again.") }
+            switch r {
+            case .ok: if on { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }; reload += 1
+            // Offline, signed out or a private profile: say so. Anything else: the plain message.
+            case .failed(let why, let code): error = [0, 401, 403].contains(code) ? why : tr("Couldn't stamp it. Try again.")
+            }
         }
     }
 
