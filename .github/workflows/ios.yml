@@ -27,7 +27,7 @@ jobs:
     # Mac runners cost 10x on a private repo: run them automatically only while the repo is public,
     # or when started by hand (Actions → iOS → Run workflow).
     if: github.event.repository.private == false || github.event_name == 'workflow_dispatch'
-    runs-on: ${{ github.ref == 'refs/heads/main' && 'macos-15' || 'macos-15-intel' }}   # Apple-chip runners were out of capacity on Dec 22
+    runs-on: macos-15-intel   # Apple-chip machines are often out of capacity
     needs: core-tests
     steps:
       - uses: actions/checkout@v5
@@ -99,7 +99,7 @@ jobs:
     # Pushes to main (and manual runs), once the App Store Connect API key secrets are set.
     # Pushes to main while the repo is public, or a manual run any time.
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.repository.private == false)
-    runs-on: macos-26
+    runs-on: macos-15-intel   # has Xcode 26 too; macos-26 machines were out of capacity on Dec 23
     needs: core-tests
     timeout-minutes: 45
     env:
