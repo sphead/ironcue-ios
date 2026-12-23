@@ -44,9 +44,18 @@ struct IronImage: View {
     }
 }
 
+private struct SplashUpKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    /// The splash is still covering the app.
+    var splashUp: Bool { get { self[SplashUpKey.self] } set { self[SplashUpKey.self] = newValue } }
+}
+
 /// The piece you're forging. It turns into place once; when a workout changed it, the old shape gives way to the new one.
 struct ForgeView: View {
     let piece: IronPiece, stage: Int
+    /// The starting screen: the iron keeps turning slowly from side to side for as long as the screen is open.
+    var keepsMoving = false
+    @Environment(\.splashUp) private var splashUp
     @AppStorage("forgeSeen") private var seen = ""
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
@@ -63,19 +72,31 @@ struct ForgeView: View {
         .brightness(scheme == .dark ? 0.07 : 0)
         .rotation3DEffect(.degrees(turn), axis: (x: 0.12, y: 1, z: 0), perspective: 0.5)
         .contentShape(Rectangle())
-        .onTapGesture { spin(24) }
-        .onAppear {
-            let was = seen.hasPrefix(piece.rawValue) ? Int(seen.dropFirst(piece.rawValue.count)) : nil
-            seen = key
-            guard !IronArt.still(reduceMotion) else { return }
-            if let was, was < stage {
-                old = was
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { withAnimation(.easeInOut(duration: 0.9)) { old = nil } }
-            }
-            spin(38)
-        }
+        .onTapGesture { if !keepsMoving { spin(24) } }
+        .onAppear { if !splashUp { begin() } }
+        // Under the splash nobody would see it move, so it starts when the splash has gone.
+        .onChange(of: splashUp) { _, up in if !up { begin() } }
         .accessibilityElement()
         .accessibilityLabel(stage >= Forge.stages ? tr("Your finished piece") : stage == 0 ? tr("Raw iron, not shaped yet") : tr("Your iron, {0}% shaped", stage * 100 / Forge.stages))
+    }
+
+    private func begin() {
+        if keepsMoving {
+            guard !IronArt.still(reduceMotion) else { return }
+            turn = 0
+            withAnimation(.easeInOut(duration: 1.3)) { turn = -34 } completion: {
+                withAnimation(.easeInOut(duration: 2.6).repeatForever(autoreverses: true)) { turn = 34 }
+            }
+            return
+        }
+        let was = seen.hasPrefix(piece.rawValue) ? Int(seen.dropFirst(piece.rawValue.count)) : nil
+        seen = key
+        guard !IronArt.still(reduceMotion) else { return }
+        if let was, was < stage {
+            old = was
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { withAnimation(.easeInOut(duration: 0.9)) { old = nil } }
+        }
+        spin(38)
     }
 
     private func spin(_ from: Double) {

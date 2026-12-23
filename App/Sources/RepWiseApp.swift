@@ -116,6 +116,7 @@ struct RootView: View {
                 SplashView { splashDone = true }
             }
         }
+        .environment(\.splashUp, !splashDone)
         .id(textVersion)
         // Crew invite links: ironcue://join/CODE (from the ironcue.app/join page).
         .onOpenURL { url in
