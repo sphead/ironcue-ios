@@ -147,6 +147,7 @@ struct GalleryRoot: View {
         }.padding(18) }.background(TabPageBackground()))
         case "kit2": return AnyView(ScrollView { VStack(spacing: 12) {
             RedCard { TiltBar(left: 3, right: 5) }; RedCard { DuelLane(part: 0.62); JarView(filled: 7, total: 12) }
+            RedCard { ClimbChart(kg: [47.5, 50, 50, 50, 52.5, 47.5, 47.5, 55, 57.5, 57.5, 57.5, 52.5], next: 60) }
             HStack { CrewPlateView(parts: [1, 0.4, 1]); HalvesView(joined: true) }.frame(height: 170)
         }.padding(18) }.background(TabPageBackground()))
         default: return AnyView(Text("?" + n))

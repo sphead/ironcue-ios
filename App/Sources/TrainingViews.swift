@@ -264,7 +264,7 @@ struct PlateInfo {
     init(grooves: [Int], volumeKg: Double, sets: Int) {
         self.grooves = grooves
         let lifted = volumeKg > 0
-        big = lifted ? Fmt.number(Units.toDisplay(volumeKg).rounded()) : "\(sets)"
+        big = lifted ? Int(Units.toDisplay(volumeKg).rounded()).formatted() : "\(sets)"
         unit = lifted ? Units.label : tr("sets")
         thing = lifted ? RealThing.text(volumeKg) : nil
     }

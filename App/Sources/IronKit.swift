@@ -16,9 +16,17 @@ enum IronArt {
     }
     static func forge(_ p: IronPiece, _ stage: Int) -> String { p.rawValue + String(format: "%02d", min(max(stage, 0), Forge.stages)) }
     static func still(_ reduceMotion: Bool) -> Bool { reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled }
-    static let ember = LinearGradient(colors: [Color(hex: 0xF79A45), Color(hex: 0xE2452C), Color(hex: 0xAA3847)], startPoint: .top, endPoint: .bottom)
+    static let emberHeat = Gradient(colors: [Color(hex: 0xF79A45), Color(hex: 0xE2452C), Color(hex: 0xAA3847)])
+    static let ember = LinearGradient(gradient: emberHeat, startPoint: .top, endPoint: .bottom)
     static let night = RadialGradient(colors: [Color(hex: 0x5A1624), Color(hex: 0x1D090E)], center: UnitPoint(x: 0.5, y: 0.42), startRadius: 0, endRadius: 240)
-    static let steel = LinearGradient(stops: [.init(color: Color(hex: 0xC9C9D2), location: 0.18), .init(color: Color(hex: 0x777883), location: 0.48), .init(color: Color(hex: 0xBCBCC6), location: 0.56), .init(color: Color(hex: 0x50515B), location: 0.84)], startPoint: .top, endPoint: .bottom)
+    static let steelMetal = Gradient(stops: [.init(color: Color(hex: 0xC9C9D2), location: 0.18), .init(color: Color(hex: 0x777883), location: 0.48), .init(color: Color(hex: 0xBCBCC6), location: 0.56), .init(color: Color(hex: 0x50515B), location: 0.84)])
+    static let steel = LinearGradient(gradient: steelMetal, startPoint: .top, endPoint: .bottom)
+    /// A number in metal on a canvas (a canvas draws a gradient text in one flat colour unless it's told where it starts and ends).
+    static func metal(_ c: GraphicsContext, _ text: String, _ size: CGFloat, _ g: Gradient, at mid: CGPoint) -> GraphicsContext.ResolvedText {
+        var r = c.resolve(Text(text).font(.custom("BarlowCondensed-Bold", fixedSize: size)))
+        r.shading = .linearGradient(g, startPoint: CGPoint(x: mid.x, y: mid.y - size * 0.6), endPoint: CGPoint(x: mid.x, y: mid.y + size * 0.6))
+        return r
+    }
 }
 
 /// The same "random" numbers every time, so a drawing never changes between two looks.
@@ -184,20 +192,21 @@ struct BreakNumber: View {
     }
 
     private func draw(_ c: inout GraphicsContext, _ s: CGSize, _ t: Double) {
-        let font = Font.custom("BarlowCondensed-Bold", fixedSize: size), mid = CGPoint(x: s.width / 2, y: s.height / 2)
+        let mid = CGPoint(x: s.width / 2, y: s.height / 2)
+        let hot = IronArt.metal(c, new, size, IronArt.emberHeat, at: mid), cold = IronArt.metal(c, old, size, IronArt.steelMetal, at: mid)
         let drop = min(1, max(0, (t - 1.2) / 0.5))
         if drop > 0 {
             var d = c
             let fall = 1 - drop * drop, after = max(0, t - 1.7), bounce = exp(-after * 9) * abs(sin(after * 14)) * 14
             d.translateBy(x: 0, y: -CGFloat(fall) * s.height * 0.95 - CGFloat(bounce))
-            d.draw(Text(new).font(font).foregroundStyle(IronArt.ember), at: mid)
+            d.draw(hot, at: mid)
         }
         guard t < 2.2 else { return }
         let q = t - 0.75
         if q < 0 {
             var d = c
             if t > 0.55 { d.translateBy(x: CGFloat(sin(t * 90)) * 4, y: 0) }
-            d.draw(Text(old).font(font).foregroundStyle(IronArt.steel), at: mid)
+            d.draw(cold, at: mid)
             return
         }
         var dice = Dice(77)
@@ -214,7 +223,7 @@ struct BreakNumber: View {
             d.rotate(by: .radians(spin * u))
             d.translateBy(x: -m.x, y: -m.y)
             d.clip(to: p)
-            d.draw(Text(old).font(font).foregroundStyle(IronArt.steel), at: mid)
+            d.draw(cold, at: mid)
         } } }
     }
 }
@@ -227,7 +236,8 @@ struct CrackedNumber: View {
     var behind: Color = Brand.card
     var body: some View {
         Canvas { c, s in
-            c.draw(Text(text).font(.custom("BarlowCondensed-Bold", fixedSize: size)).foregroundStyle(IronArt.steel), at: CGPoint(x: s.width / 2, y: s.height / 2))
+            let mid = CGPoint(x: s.width / 2, y: s.height / 2)
+            c.draw(IronArt.metal(c, text, size, IronArt.steelMetal, at: mid), at: mid)
             var dice = Dice(77)
             let span = min(s.width, size * 0.5 * CGFloat(max(text.count, 2))), left = (s.width - span) / 2
             for _ in 0..<max(0, min(cracks, 24)) {

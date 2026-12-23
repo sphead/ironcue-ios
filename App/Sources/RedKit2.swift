@@ -360,7 +360,8 @@ struct FullPage<C: View, A: View, B: View>: View {
         NavigationStack {
             RedPage(title, content: content)
                 .safeAreaInset(edge: .bottom) {
-                    if B.self != EmptyView.self { VStack(spacing: 10, content: bottom).padding(.horizontal, 18).padding(.vertical, 10).background(Brand.page) }
+                    if B.self != EmptyView.self { VStack(spacing: 10, content: bottom).padding(.horizontal, 18).padding(.vertical, 10)
+                        .background { GeometryReader { g in Brand.page.opacity(g.size.width > 40 ? 1 : 0) } } }   // nothing in it: no strip
                 }
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button { if let back { back() } else { dismiss() } } label: { Image(systemName: "chevron.left").fontWeight(.semibold) }.accessibilityLabel(tr("Back")) }
