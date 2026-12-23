@@ -1488,6 +1488,7 @@ private struct LifterCard: View {
                         Text("\(p.level ?? 1)").font(Typo.number(54)).foregroundStyle(.white)
                         Text(tr("Level")).font(Typo.small).foregroundStyle(rose)
                     }
+                    .padding(.horizontal, 12).padding(.vertical, 6).background(dark.opacity(0.86), in: RoundedRectangle(cornerRadius: 16)).padding(.trailing, -8).padding(.top, -6)
                 }
                 Spacer(minLength: 0)
                 Text(p.displayName).font(Typo.jakarta(28, .heavy, relativeTo: .title)).foregroundStyle(.white).lineLimit(1)

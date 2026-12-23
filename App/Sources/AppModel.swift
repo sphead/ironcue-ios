@@ -1799,6 +1799,9 @@ final class AppModel {
     // MARK: rest-timer notification (so the phone can stay in your pocket)
 
     private func scheduleRestNotification() {
+        #if TEST_TOOLS && targetEnvironment(simulator)
+        if Gallery.on { return }   // no system pop-up over the pictures
+        #endif
         guard let end = restEndsAt, Notifier.settings.restDone else { return }
         let center = UNUserNotificationCenter.current()
         center.requestAuthorization(options: [.alert, .sound]) { granted, _ in

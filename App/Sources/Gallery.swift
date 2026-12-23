@@ -8,6 +8,13 @@ import RepWiseCore
 enum Gallery {
     static let name: String? = UserDefaults.standard.string(forKey: "gallery")
     static var on: Bool { name != nil }
+    /// Tells the picture script that the page is up, and how long the screen was busy drawing it.
+    static func shown(_ since: Date) {
+        DispatchQueue.main.async { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            let f = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("gallery.txt")
+            try? "\(name ?? "") drawn in \(Int(Date().timeIntervalSince(since) * 1000)) ms".write(to: f, atomically: true, encoding: .utf8)
+        } }
+    }
 }
 
 struct GalleryRoot: View {
@@ -42,7 +49,7 @@ struct GalleryRoot: View {
                     if n == "one-set" { model.skipRest() }
                     if n == "celebrate" { model.finishWorkout() }
                 }
-                ready = true
+                ready = true; Gallery.shown(Date())
             }
     }
 
