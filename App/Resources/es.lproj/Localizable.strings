@@ -17,3 +17,5 @@
 "PUSH_FOLLOW_BODY" = "Toca para ver su perfil.";
 "PUSH_ANNOUNCE_TITLE" = "Ironcue";
 "PUSH_ANNOUNCE_BODY" = "Hay novedades. Toca para leer.";
+"PUSH_CREW_CHEER_TITLE" = "%@ animó a tu grupo";
+"PUSH_CREW_CHEER_BODY" = "Mira cómo fue su semana juntos.";

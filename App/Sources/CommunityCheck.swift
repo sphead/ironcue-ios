@@ -169,7 +169,7 @@ final class NotificationTaps: NSObject, UNUserNotificationCenterDelegate {
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         // Community news shows as our own banner while the app is open (and refreshes the bell); friends' messages stay system banners.
         let info = notification.request.content.userInfo
-        let social = ["comment", "reply", "reaction", "follow", "announce"].contains(info["kind"] as? String ?? "")
+        let social = ["comment", "reply", "reaction", "follow", "announce", "crew_cheer"].contains(info["kind"] as? String ?? "")
         if social { DispatchQueue.main.async { NotificationCenter.default.post(name: Push.socialArrived, object: nil) } }
         let options: UNNotificationPresentationOptions = (info["kind"] is String && !social) ? [.banner, .sound] : []
         DispatchQueue.main.async { completionHandler(options) }

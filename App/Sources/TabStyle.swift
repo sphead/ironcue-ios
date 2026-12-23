@@ -33,10 +33,10 @@ struct RiseIn: ViewModifier {
 extension View {
     /// Main tab look: glow background and a rise-in on first show.
     func tabPage() -> some View { modifier(RiseIn()).background(TabPageBackground()) }
-    /// The tab bar gets smaller while scrolling down (iOS 26 and later).
-    @ViewBuilder func shrinkingTabBar() -> some View {
+    /// The tab bar always stays whole while scrolling (iOS 26 and later could shrink it).
+    @ViewBuilder func steadyTabBar() -> some View {
         #if compiler(>=6.2)
-        if #available(iOS 26.0, *) { self.tabBarMinimizeBehavior(.onScrollDown) } else { self }
+        if #available(iOS 26.0, *) { self.tabBarMinimizeBehavior(.never) } else { self }
         #else
         self
         #endif

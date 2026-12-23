@@ -27,29 +27,8 @@ struct ProgressTabsView: View {
     }
 }
 
-/// A card with Brand colours.
-private func card<C: View>(_ radius: CGFloat = 18, @ViewBuilder _ content: () -> C) -> some View {
-    content()
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: radius))
-        .overlay(RoundedRectangle(cornerRadius: radius).stroke(Brand.line))
-}
-
-private func chevronRow(_ title: String, _ sub: String?, locked: Bool = false, _ action: @escaping () -> Void) -> some View {
-    Button(action: action) {
-        card(14) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(Typo.bodyBold).foregroundStyle(Brand.ink)
-                    if let sub { Text(sub).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(2) }
-                }
-                Spacer()
-                if locked { Image(systemName: "lock.fill").foregroundStyle(Brand.muted).accessibilityLabel(tr("Pro")) }
-                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Brand.muted)
-            }
-            .padding(.horizontal, 14).frame(minHeight: 56)
-        }
-    }
-    .buttonStyle(.plain)
+private func chevronRow(_ icon: String, _ title: String, _ sub: String?, locked: Bool = false, _ action: @escaping () -> Void) -> some View {
+    Rows([Line(icon, title, sub, action: action) { if locked { Text(tr("Pro")).font(Typo.label).foregroundStyle(Brand.link) } else { Arrow() } }.any()])
 }
 
 // MARK: - This week
@@ -89,17 +68,16 @@ private struct ProgressWeekTab: View {
         let s = model.stats
         let levels = MuscleWeek.levels(s.weeklySets, target: s.weeklyTarget)
         VStack(alignment: .leading, spacing: 12) {
-            BarThenAndNow()
+            LiftRaces()
             musclesCard(levels, w)
             if model.history.isEmpty {
-                Text(tr("Your first week starts with your first workout."))
-                    .font(Typo.small).foregroundStyle(Brand.muted).frame(maxWidth: .infinity).padding(.vertical, 8)
+                EmptyBox(tr("Your first week"), tr("Your first week starts with your first workout."))
             } else {
-                chevronRow(tr("Muscle balance"), tr("Sets per muscle and what's behind")) { open(.muscles) }
+                chevronRow("chart.bar", tr("Muscle balance"), tr("Sets per muscle and what's behind")) { open(.muscles) }
             }
-            chevronRow(tr("Body"), BodyLog.latest(model.bodyLog, .weight).map { BodyLog.format(.weight, $0.value) } ?? tr("Weight and measurements · only you see it")) { open(.body) }
+            chevronRow("scalemass", tr("Body"), BodyLog.latest(model.bodyLog, .weight).map { BodyLog.format(.weight, $0.value) } ?? tr("Weight and measurements · only you see it")) { open(.body) }
             if !model.history.isEmpty {
-                chevronRow(tr("Goals and monthly recap"), model.pro ? tr("Your strength goals and your month in numbers") : tr("Part of Pro"), locked: !model.pro) { open(.goals) }
+                chevronRow("flag", tr("Goals and monthly recap"), model.pro ? tr("Your strength goals and your month in numbers") : tr("Part of Pro"), locked: !model.pro) { open(.goals) }
             }
         }
     }
@@ -222,47 +200,42 @@ private struct ProgressWeekTab: View {
 }
 
 /// Your main barbell lift: the headline, then the bar as it was each month. Nothing to show without a barbell lift.
-private struct BarThenAndNow: View {
+/// Race your old self: your main lifts a month ago and today, on the way to a goal.
+private struct LiftRaces: View {
     @Environment(AppModel.self) private var model
-    @State private var at: Int?
 
-    private var pick: (BestLift, [MonthlyBar.Month])? {
-        let barbell = Set(model.exercises.filter { $0.equipType == .barbell }.map(\.id))
-        let all = model.bestLifts.filter { !$0.bodyweightOnly && barbell.contains($0.exerciseId) }.map { l in
-            (l, MonthlyBar.of(model.exerciseStats(l.exerciseId).sessions.flatMap { d in d.sets.map { (d.at, $0.weightKg) } }))
+    private struct Race: Identifiable { let id: Int64, name: String, then: Double, now: Double, goal: Double }
+
+    private var races: [Race] {
+        let tracked = model.stats.tracked.map(\.id), now = model.nowMs
+        let lifts = model.bestLifts.filter { !$0.bodyweightOnly }.sorted { a, b in
+            let x = tracked.firstIndex(of: a.exerciseId) ?? Int.max, y = tracked.firstIndex(of: b.exerciseId) ?? Int.max
+            return x != y ? x < y : a.bestMaxKg > b.bestMaxKg
         }
-        return all.filter { !$0.1.isEmpty }.max { a, b in (a.1.count, a.0.bestMaxKg) < (b.1.count, b.0.bestMaxKg) }
-    }
-
-    private func name(_ m: MonthlyBar.Month, short: Bool) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: I18n.lang)
-        let n = (short ? f.shortStandaloneMonthSymbols : f.standaloneMonthSymbols) ?? []
-        let t = n.indices.contains(m.month - 1) ? n[m.month - 1] : ""
-        return short ? t.prefix(1).uppercased() + t.dropFirst() : t
+        var out: [Race] = []
+        for l in lifts.prefix(12) where out.count < 3 {
+            let sets = model.exerciseStats(l.exerciseId).sessions.flatMap { d in d.sets.map { (d.at, $0.weightKg) } }
+            guard let p = LiftRace.pair(sets, now: now) else { continue }
+            // Your own goal when it's still ahead, else the next round number about 10% up.
+            let mine = model.goals.first { $0.goal.exerciseId == l.exerciseId }?.goal.targetKg ?? 0, best = max(p.then, p.now)
+            let step = Units.lbs ? Units.fromDisplay(10) : 5
+            out.append(Race(id: l.exerciseId, name: l.name, then: p.then, now: p.now, goal: mine > best ? mine : (best * 1.1 / step).rounded(.up) * step))
+        }
+        return out
     }
 
     var body: some View {
-        if let (lift, months) = pick {
-            let i = min(at ?? months.count - 1, months.count - 1)
+        let list = races
+        if !list.isEmpty {
+            let ahead = list.filter { $0.now > $0.then }.count, most = list.max { $0.now - $0.then < $1.now - $1.then }
             VStack(alignment: .leading, spacing: 12) {
-                if let g = MonthlyBar.gain(months) {
-                    Text(tr("You're lifting {0} more than in {1}", Units.w(g), name(months[0], short: false)))
-                        .font(Typo.jakarta(24, .heavy, relativeTo: .title2)).foregroundStyle(Brand.ink)
-                }
+                Text(tr("Race your old self")).font(Typo.jakarta(24, .heavy, relativeTo: .title2)).foregroundStyle(Brand.ink)
                 RedCard {
-                    HStack(alignment: .lastTextBaseline, spacing: 4) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(lift.name).font(Typo.headline).foregroundStyle(Brand.ink)
-                            Text(months.count > 1 ? tr("Your bar, then and now") : tr("Your heaviest this month")).font(Typo.small).foregroundStyle(Brand.muted)
-                        }
-                        Spacer()
-                        Text(Units.num(months[i].kg)).font(Typo.number(52)).foregroundStyle(Brand.ink)
-                        Text(Units.label).font(Typo.body).foregroundStyle(Brand.muted)
-                    }
-                    LoadedBar(kg: months[i].kg)
-                    if months.count > 1 {
-                        Segments(options: months.indices.map { ($0, name(months[$0], short: true)) }, selected: i) { at = $0 }
-                    }
+                    ForEach(list) { r in RaceLane(name: r.name, then: r.then, now: r.now, goal: r.goal) }
+                    Small(tr("Dashed: a month ago. Red: the last 30 days."))
+                }
+                if ahead > 0, let most, most.now > most.then {
+                    NoteBox("flag.checkered", ahead == list.count ? tr("You're ahead on all of them") : tr("You're ahead on {0} of {1}", ahead, list.count), tr("{0} moved most: {1}", most.name, Units.w(most.now - most.then)))
                 }
             }
         }
@@ -290,132 +263,7 @@ struct MuscleWeekPicture: View {
 
 // MARK: - Lifts
 
-private struct ProgressLiftsTab: View {
-    @Environment(AppModel.self) private var model
-    let open: (ProgressRoute) -> Void
-
-    var body: some View {
-        let tracked = model.stats.tracked.map(\.id)
-        // Lifts you track first (in that order), then the rest by estimated max.
-        let lifts = model.bestLifts.sorted { a, b in
-            let ia = tracked.firstIndex(of: a.exerciseId) ?? Int.max, ib = tracked.firstIndex(of: b.exerciseId) ?? Int.max
-            return ia != ib ? ia < ib : (a.bodyweightOnly ? 1 : 0, -a.bestMaxKg) < (b.bodyweightOnly ? 1 : 0, -b.bestMaxKg)
-        }
-        VStack(alignment: .leading, spacing: 10) {
-            if lifts.isEmpty {
-                Text(tr("Your lifts show up here after your first workout.")).font(Typo.body).foregroundStyle(Brand.muted).padding(.vertical, 8)
-            }
-            ForEach(lifts.prefix(30), id: \.exerciseId) { l in liftRow(l) }
-            Text(tr("RECORDS AND BADGES")).font(Typo.caps).foregroundStyle(Brand.muted).padding(.top, 8)
-            let recs = model.recordHistory.filter { $0.record.kind != .heaviest }
-            chevronRow(tr("Records wall"), model.recordHistory.first.map { tr("{0} records · newest {1}", recs.count, $0.record.name) } ?? tr("Your records show up here.")) { open(.records) }
-            chevronRow(tr("Badges and level"), model.xpLevel.total > 0 ? tr("Level {0}", model.xpLevel.level) : tr("Earn badges as you train")) { open(.badges) }
-            chevronRow(tr("Strength chart"), tr("Estimated max for your main lifts")) { open(.strength) }
-        }
-    }
-
-    private func liftRow(_ l: BestLift) -> some View {
-        let series = Array((model.stats.e1rmSeries[l.exerciseId] ?? model.exerciseStats(l.exerciseId).maxSeries).suffix(10)).map(\.value)
-        let up = series.count >= 2 && series.last! > series.first! * 1.005
-        let best = l.bodyweightOnly ? tr("Best {0} reps", l.reps) : tr("Best {0}", Units.num(l.weightKg) + " × \(l.reps)")
-        return Button { open(.lift(l.exerciseId)) } label: {
-            card(16) {
-                HStack(spacing: 12) {
-                    ExerciseThumb(name: l.name, size: 44)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(l.name).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1)
-                        Text(best).font(Typo.small).foregroundStyle(Brand.muted)
-                    }
-                    Spacer(minLength: 8)
-                    if series.count >= 2 {
-                        Sparkline(values: series).stroke(up ? Brand.up : Brand.muted, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-                            .frame(width: 64, height: 22)
-                            .accessibilityHidden(true)
-                    }
-                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Brand.muted)
-                }
-                .padding(12)
-            }
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(l.name + ", " + best + (series.count >= 2 ? ", " + (up ? tr("going up") : tr("steady")) : ""))
-    }
-}
-
 // MARK: - History
-
-private struct ProgressHistoryTab: View {
-    @Environment(AppModel.self) private var model
-    let open: (ProgressRoute) -> Void
-    @State private var toDelete: HistoryItem?
-
-    var body: some View {
-        let cal = Calendar.current
-        let groups = Dictionary(grouping: model.history) { cal.dateInterval(of: .month, for: Date(timeIntervalSince1970: Double($0.workout.startedAt) / 1000))!.start }
-        let months = groups.keys.sorted(by: >)
-        let records = Dictionary(grouping: model.recordHistory.filter { $0.record.kind != .heaviest }, by: \.workoutId).mapValues(\.count)
-        VStack(alignment: .leading, spacing: 10) {
-            if model.history.isEmpty {
-                Text(tr("Finished workouts will show up here.")).font(Typo.body).foregroundStyle(Brand.muted).padding(.vertical, 8)
-            } else {
-                HStack {
-                    Spacer()
-                    Button(tr("Calendar")) { open(.history) }.font(Typo.label).frame(minHeight: 44)
-                }
-            }
-            ForEach(months, id: \.self) { m in
-                let items = groups[m]!.sorted { $0.workout.startedAt > $1.workout.startedAt }
-                Text((monthTitle(m) + " · " + (items.count == 1 ? tr("1 workout") : tr("{0} workouts", items.count))).uppercased())
-                    .font(Typo.caps).foregroundStyle(Brand.muted).padding(.top, 6)
-                ForEach(items) { h in row(h, records[h.workout.id] ?? 0) }
-            }
-        }
-        .alert(tr("Delete workout?"), isPresented: Binding(get: { toDelete != nil }, set: { if !$0 { toDelete = nil } })) {
-            Button(tr("Cancel"), role: .cancel) { toDelete = nil }
-            Button(tr("Delete"), role: .destructive) {
-                if let id = toDelete?.id { model.deleteWorkout(id) }
-                toDelete = nil
-            }
-        } message: {
-            Text(tr("This also removes it from your stats and the coach's history."))
-        }
-    }
-
-    private func row(_ h: HistoryItem, _ recs: Int) -> some View {
-        let date = Date(timeIntervalSince1970: Double(h.workout.startedAt) / 1000)
-        let line = tr("{0} min · {1} sets", h.durationMin, h.setCount) + (recs == 0 ? "" : " · 🏆 " + (recs == 1 ? tr("1 record") : tr("{0} records", recs)))
-        return Button { open(.workout(h.workout.id)) } label: {
-            card(16) {
-                HStack(alignment: .center, spacing: 12) {
-                    VStack(spacing: 0) {
-                        Text(date.formatted(Date.FormatStyle(locale: Locale(identifier: I18n.lang)).weekday(.abbreviated)).uppercased())
-                            .font(Typo.caps).foregroundStyle(Brand.muted)
-                        Text(date.formatted(.dateTime.day())).font(Typo.number(26)).foregroundStyle(Brand.ink)
-                    }
-                    .frame(width: 44)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(h.workout.title).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1)
-                        Text(line).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
-                        HStack(spacing: 4) {
-                            ForEach(Array(h.exercises.prefix(4).enumerated()), id: \.offset) { _, n in ExerciseThumb(name: n, size: 26) }
-                            if h.exercises.count > 4 { Text("+\(h.exercises.count - 4)").font(Typo.caps).foregroundStyle(Brand.muted) }
-                        }
-                        .accessibilityHidden(true)
-                    }
-                    Spacer(minLength: 4)
-                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Brand.muted)
-                }
-                .padding(12)
-            }
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(h.workout.title + ", " + date.formatted(date: .complete, time: .omitted) + ", " + line + ", " + h.exercises.prefix(4).joined(separator: ", "))
-        .contextMenu { Button(tr("Delete workout"), role: .destructive) { toDelete = h } }
-    }
-}
-
 
 /// The data card for a tapped muscle (approved Dec 19): recovery ring (Pro), last trained, sets this week, top lift.
 struct MuscleFocusCard: View {

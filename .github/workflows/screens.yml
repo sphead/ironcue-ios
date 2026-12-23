@@ -1,0 +1,32 @@
+name: Screens
+# Pictures of the real app in the simulator, for checking the look without a phone. Test data only.
+permissions:
+  contents: write   # only to put the pictures on the ci-screens branch
+on:
+  workflow_dispatch:
+  push:
+    branches: [screens-go]   # push here when pictures are wanted
+jobs:
+  screens:
+    runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix: { theme: [light, dark] }
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - run: brew install xcodegen
+      - run: |
+          python3 scripts/fetch_exercise_images.py scripts/exercise-images.json App/Resources/ExerciseImages
+          xcodegen generate
+      - name: Build
+        run: |
+          xcodebuild build -project Ironcue.xcodeproj -scheme Ironcue -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=x86_64 \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) TEST_TOOLS' CODE_SIGNING_ALLOWED=NO > build.log 2>&1 || (grep -E "error:" build.log | sort -u | head -60; exit 1)
+      - run: THEME=${{ matrix.theme }} PAGES="${{ vars.PAGES }}" scripts/gallery/shots.sh   # all pages, or only those named in the repository variable PAGES
+      - name: Save the pictures on the ci-screens branch
+        if: always()
+        run: |
+          cd shots && git init -q -b ci-screens-${{ matrix.theme }} && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Screens of ${GITHUB_SHA::7} (test data)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-screens-${{ matrix.theme }}

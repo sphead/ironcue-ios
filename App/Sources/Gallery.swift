@@ -1,0 +1,164 @@
+#if TEST_TOOLS && targetEnvironment(simulator)
+import SwiftUI
+import RepWiseCore
+
+// Pictures of every page for checking the look (GitHub's simulator only; never in the App Store build). The app is
+// started once per page with "-gallery <name>", sample workouts and a pretend server on the same computer.
+
+enum Gallery {
+    static let name: String? = UserDefaults.standard.string(forKey: "gallery")
+    static var on: Bool { name != nil }
+    /// Tells the picture script that the page is up, and how long the screen was busy drawing it.
+    static func shown(_ since: Date) {
+        DispatchQueue.main.async { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            let f = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("gallery.txt")
+            try? "\(name ?? "") drawn in \(Int(Date().timeIntervalSince(since) * 1000)) ms".write(to: f, atomically: true, encoding: .utf8)
+        } }
+    }
+}
+
+struct GalleryRoot: View {
+    @Environment(AppModel.self) private var model
+    @Environment(PartnerModel.self) private var partner
+    @Environment(FriendsModel.self) private var friends
+    @State private var ready = false
+    @State private var post: SocialAPI.Post?
+    @State private var crewCode = ""
+
+    var body: some View {
+        Group { if ready { page(Gallery.name ?? "").environment(\.locale, Locale(identifier: "en")) } else { Brand.page.ignoresSafeArea() } }
+            .tint(Brand.blue).modifier(EndIfAsked())
+            .task {
+                model.signedIn(Account(userId: UserDefaults.standard.string(forKey: "galleryUser") ?? "", name: "Sam", email: nil))
+                model.acceptTerms(); model.completeHealthCheck(clearanceAdvised: false)
+                if model.profile == nil { model.saveQuickProfile(QuickAnswers(goal: .hypertrophy, daysPerWeek: 4, equipment: .fullGym, experience: .intermediate)) }
+                if model.history.isEmpty, !(Gallery.name ?? "").hasPrefix("new-") { model.addSampleWorkouts() }
+                model.setPro(true)
+                await partner.refresh(); await friends.refresh(); await model.loadSocial(); await model.loadChallenges(); await model.loadDuels(); await model.loadOwnChallenges(); await model.loadActivity(); _ = await model.loadInvite()
+                if case .ok(let l) = await SocialAPI.feed(discover: false) { post = l.first { $0.kind == "workout" } ?? l.first }
+                if ["workout", "one-set"].contains(Gallery.name ?? "") && model.active == nil { model.startPlannedWorkout() }
+                let n = Gallery.name ?? ""
+                UserDefaults.standard.set(["one-set", "rest", "celebrate"].contains(n), forKey: "workoutFocus")
+                if ["one-set", "rest", "celebrate"].contains(n) {
+                    if model.active == nil { model.startPlannedWorkout() }
+                    let sets = (model.active?.sets ?? []).sorted { ($0.order, $0.index) < ($1.order, $1.index) }
+                    for (i, s) in sets.prefix(n == "celebrate" ? sets.count : sets.count / 2).enumerated() where !s.completed {
+                        var t = s; t.weightKg = (s.targetWeightKg ?? 20) + (i == 0 ? 2.5 : 0); t.reps = s.targetReps ?? 8; model.logSet(t)
+                    }
+                    FocusWorkout.startResting = n == "rest"
+                    if n == "one-set" { model.skipRest() }
+                    if n == "celebrate" { model.finishWorkout() }
+                }
+                ready = true; Gallery.shown(Date())
+            }
+    }
+
+    private func nav<V: View>(_ v: V) -> AnyView { AnyView(NavigationStack { v }) }
+
+    private func page(_ n: String) -> AnyView {
+        let ex = model.exercises.first { $0.name == "Barbell Bench Press" } ?? model.exercises[0]
+        let badge = EarnedBadge(def: Achievements.all[4], earnedAt: nowMillis())
+        switch n {
+        case "home": return AnyView(MainTabs())
+        case "train": return AnyView(TrainView(goToWorkout: {}).tabPage())
+        case "progress": return AnyView(ProgressHub(showHistory: .constant(false)))
+        case "history": return AnyView(ProgressHub(showHistory: .constant(true)))
+        case "community": return AnyView(CommunityTab())
+        case "you": return AnyView(YouView())
+        case "today": return nav(CoachView(goToWorkout: {}, openPrograms: {}))
+        case "workout": return AnyView(WorkoutView(goToCoach: {}))
+        case "finish": return AnyView(FinishSheet(done: 9, total: 16, finish: {}, discard: {}))
+        case "coach-card": return nav(ProgramsView())
+        case "programs": return AnyView(ProgramsTab(onStarted: {}))
+        case "quiz": return nav(QuizPage(experience: .intermediate, days: 4, equipment: .fullGym, onPick: { _ in }))
+        case "routine": return AnyView(RoutineEditor(initial: Routine(name: "Push", items: [RoutineItem(exerciseId: ex.id, sets: 4, reps: 8)])))
+        case "picker": return AnyView(ExercisePicker(exercises: model.exercises, onPick: { _ in }))
+        case "exercise": return AnyView(ExercisePage(exercise: ex))
+        case "howto": return AnyView(HowToSheet(name: ex.name))
+        case "own": return AnyView(CustomExerciseSheet(onSave: { _, _, _, _ in nil }))
+        case "avoid": return AnyView(AvoidSheet(initial: [.knee], onSave: { _ in }))
+        case "plates": return nav(PlateCalculatorView())
+        case "ask": return AnyView(AskCoachSheet())
+        case "strength": return nav(StrengthPage())
+        case "records": return nav(RecordsView(open: { _ in }))
+        case "badges": return nav(BadgesView())
+        case "badge": return AnyView(BadgeSheet(b: badge))
+        case "level": return AnyView(LevelUpView(level: Xp.level(5000)))
+        case "founder": return AnyView(FounderCelebrationView(number: 12))
+        case "goals": return nav(GoalsPage())
+        case "goal-new": return AnyView(AddGoalSheet())
+        case "muscles": return nav(MusclesExplorerView())
+        case "recovery": return nav(RecoveryView(openMuscle: { _ in }))
+        case "month": return nav(MonthHeatView())
+        case "balance": return nav(BalancePage(open: { _ in }))
+        case "review": return nav(ReviewPage())
+        case "share-week": return nav(ShareWeekView())
+        case "detail": return nav(WorkoutDetailView(workoutId: model.history.first?.workout.id ?? 0))
+        case "settings": return nav(SettingsHome(open: { _ in }))
+        case "training": return nav(YouPageView(page: .training, path: .constant([])))
+        case "look", "health", "data", "help", "account": return nav(AccountView(section: AccountSection(rawValue: n) ?? .look))
+        case "delete": return nav(DeleteAccountPage(failed: { _ in }))
+        case "body": return nav(BodyView())
+        case "privacy": return nav(PrivacyView(editProfile: {}))
+        case "notifications": return nav(YouPageView(page: .notifications, path: .constant([])))
+        case "pro": return nav(ProView())
+        case "invite": return nav(InviteView())
+        case "edit-profile": return nav(ProfileEditor(asPage: true))
+        case "crew": return AnyView(TogetherView())
+        case "crew-manage": return partner.crew.map { nav(CrewManageView(crew: $0)) } ?? AnyView(Text("no crew"))
+        case "welcome": return partner.crew.map { AnyView(CrewWelcomeView(crew: $0, myId: partner.myId, share: .constant(true), onStart: {})) } ?? AnyView(Text("no crew"))
+        case "recap": return partner.crew.map { c in
+            AnyView(CrewRecapView(r: CrewWeekRecap(monday: Date(), total: 12, goal: 12, streakWeeks: 3, rows: crewOrder(c, partner.myId).enumerated().map { i, m in RecapRow(id: m.id, done: 4, hit: true, record: i == 1 ? "Barbell Bench Press" : nil) })))
+        } ?? AnyView(Text("no crew"))
+        case "compete": return nav(CompetePage(openUser: { _ in }))
+        case "challenges": return nav(ChallengesSection())
+        case "boards": return nav(BoardsSection(openUser: { _ in }, openSettings: {}))
+        case "friends": return AnyView(FriendsView())
+        case "requests": return AnyView(RequestsView())
+        case "together": return AnyView(TrainTogetherSheet(onStarted: {}))
+        case "duel": return AnyView(StartDuelSheet(username: "maya_r", displayName: "Maya"))
+        case "compare": return AnyView(CompareSheet(username: "maya_r"))
+        case "make": return AnyView(ChallengeMakerSheet())
+        case "search": return AnyView(SearchSheet(openUser: { _ in }, openPrograms: {}))
+        case "saved": return AnyView(SavedPostsView())
+        case "shared": return AnyView(SharedRoutineSheet(code: "9F6UNQ8H"))
+        case "report": return AnyView(ReportSheet(onReport: { _ in }))
+        case "person": return AnyView(ProfileCover(username: "maya_r"))
+        case "bell": return AnyView(ActivityInboxView())
+        case "post": return post.map { AnyView(PostDetailView(post: $0)) } ?? AnyView(Text("no post"))
+        case "comments": return post.map { AnyView(CommentsSheet(post: $0)) } ?? AnyView(Text("no post"))
+        case "copy": return post.map { AnyView(CopyWorkoutSheet(post: $0, goToWorkout: {})) } ?? AnyView(Text("no post"))
+        case "join": return friends.trainingNow.compactMap { $0.live?.session }.first.map { AnyView(JoinFriendSheet(session: $0, onJoined: {})) } ?? AnyView(Text("nobody"))
+        case "offline": return nav(RedPage("Offline") { OfflineCard {}; Skeleton() })
+        case "new-home": return AnyView(MainTabs())
+        case "new-you": return AnyView(YouView())
+        case "new-history": return AnyView(ProgressHub(showHistory: .constant(true)))
+        case "new-community": return AnyView(CommunityTab())
+        case "one-set", "rest": return AnyView(WorkoutView(goToCoach: {}))
+        case "celebrate": return model.celebration.map { AnyView(CelebrationSheet(celebration: $0)) } ?? AnyView(Text("none"))
+        case "signin": return AnyView(SignInView())
+        case "composer": return model.history.first.flatMap { model.postSummary(for: $0.workout.id) }.map { AnyView(PostComposer(summary: $0)) } ?? AnyView(Text("none"))
+        case "splash-1": return AnyView(SplashView(at: 0.3) {})
+        case "splash-2": return AnyView(SplashView(at: 0.98) {})
+        case "splash-3": return AnyView(SplashView(at: 2.45) {})
+        case "kit1": return AnyView(ScrollView { VStack(spacing: 12) {
+            BreakNumber(old: "110", new: "115", size: 120, at: 0.5); BreakNumber(old: "110", new: "115", size: 120, at: 1.05); BreakNumber(old: "110", new: "115", size: 120, at: 2.4)
+            RedCard { CrackedNumber(text: "135", cracks: 12, size: 120) }; RedCard { LevelPour(level: 14, part: 0.6, size: 120) }
+        }.padding(18) }.background(TabPageBackground()))
+        case "kit2": return AnyView(ScrollView { VStack(spacing: 12) {
+            RedCard { TiltBar(left: 3, right: 5) }; RedCard { DuelLane(part: 0.62); JarView(filled: 7, total: 12) }
+            RedCard { ClimbChart(kg: [47.5, 50, 50, 50, 52.5, 47.5, 47.5, 55, 57.5, 57.5, 57.5, 52.5], next: 60) }
+            HStack { CrewPlateView(parts: [1, 0.4, 1]); HalvesView(joined: true) }.frame(height: 170)
+        }.padding(18) }.background(TabPageBackground()))
+        default: return AnyView(Text("?" + n))
+        }
+    }
+}
+
+/// "-galleryEnd YES": the bottom of the page instead of the top.
+private struct EndIfAsked: ViewModifier {
+    func body(content: Content) -> some View {
+        if UserDefaults.standard.bool(forKey: "galleryEnd") { content.defaultScrollAnchor(.bottom) } else { content }
+    }
+}
+#endif

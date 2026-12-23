@@ -15,6 +15,9 @@ struct WorkoutActivityAttributes: ActivityAttributes {
         var restEndsAt: Date?
         /// There's a set to tick off.
         var canLog: Bool
+        /// Sets done and sets planned, for the heat bar.
+        var done: Int?
+        var total: Int?
     }
     var title: String
 }

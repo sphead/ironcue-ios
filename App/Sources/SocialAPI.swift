@@ -51,6 +51,8 @@ enum SocialAPI {
         var founder: Int? = nil
         /// Their top 3 lifts, when they chose to show them.
         var topLifts: [TopLift] = []
+        /// Workouts per week from the posts you may see, oldest first (training rings).
+        var weeks: [Int] = []
     }
     struct TopLift: Hashable { let name: String, kg: Double, reps: Int, at: Int64 }
     /// Extra post data for the story line (kept beside the shared FeedItem).
@@ -58,7 +60,15 @@ enum SocialAPI {
         let changePct: Int?; let muscles: [MuscleSets]; let reps: [Int]
         /// Badge keys earned in that workout ("streak_4"); false = added later; tracked with a watch.
         var badges: [String] = [], live = true, watch = false
+        /// What the post shows on top: "plate", "number", "record" or "program".
+        var cover = "number"
+        var broken: Broken?, piece: Piece?
     }
+    struct Broken: Hashable { let name: String, from: Double, to: Double, reps: Int }
+    struct Piece: Hashable { let kind: IronPiece, weeks: Int, workouts: Int, program: String }
+    /// Counts for one stamp; `names`: up to 3 people you may see.
+    struct Stamp: Hashable { let stamp: StampWord, count: Int, mine: Bool, names: [String] }
+    struct Talk: Hashable { let comments: [Comment], stamps: [Stamp] }
     struct MuscleSets: Hashable { let key: String; let sets: Int }
     struct Person: Hashable, Identifiable {
         var id: String { username }
@@ -158,16 +168,26 @@ enum SocialAPI {
         await call("GET", "/v1/social/saved", nil) { o in (o["posts"] as? [[String: Any]])?.prefix(100).compactMap(post) }
     }
 
-    static func comments(_ postId: String) async -> Outcome<[Comment]> {
+    static func comments(_ postId: String) async -> Outcome<Talk> {
         guard validPostId(postId) else { return .failed(message("", code: 404), code: 404) }
         return await call("GET", "/v1/social/posts/\(postId)/comments", nil) { o in
-            (o["comments"] as? [[String: Any]])?.prefix(200).compactMap { c in
+            guard let rows = o["comments"] as? [[String: Any]] else { return nil }
+            let stamps = (o["stamps"] as? [[String: Any]] ?? []).prefix(6).compactMap { s -> Stamp? in
+                guard let w = (s["stamp"] as? String).flatMap(StampWord.init(rawValue:)), int(s["count"]) > 0 else { return nil }
+                return Stamp(stamp: w, count: int(s["count"]), mine: s["mine"] as? Bool ?? false, names: (s["names"] as? [String] ?? []).prefix(3).map { String($0.prefix(40)) })
+            }
+            return Talk(comments: rows.prefix(200).compactMap { c in
                 guard let id = c["id"] as? String else { return nil }
                 return Comment(id: id, username: c["username"] as? String ?? "", displayName: c["displayName"] as? String ?? "",
                                text: String((c["text"] as? String ?? "").prefix(300)), at: (c["at"] as? NSNumber)?.int64Value ?? 0,
                                mine: c["mine"] as? Bool ?? false, canDelete: c["canDelete"] as? Bool ?? false, official: c["official"] as? Bool ?? false)
-            }
+            }, stamps: Array(stamps))
         }
+    }
+    /// Stamp a post, or take your stamp back.
+    static func stamp(_ postId: String, _ s: StampWord, _ on: Bool) async -> Outcome<Void> {
+        guard validPostId(postId) else { return .failed(message("", code: 404), code: 404) }
+        return await call(on ? "PUT" : "DELETE", "/v1/social/posts/\(postId)/stamps/\(s.rawValue)", nil) { _ in () }
     }
     static func addComment(_ postId: String, _ text: String) async -> Outcome<String> {
         guard validPostId(postId) else { return .failed(message("", code: 404), code: 404) }
@@ -210,6 +230,7 @@ enum SocialAPI {
             page.gym = o["gym"] as? String
             page.official = o["official"] as? Bool ?? false
             page.founder = founderNumber(o["founder"])
+            page.weeks = (o["weeks"] as? [Any] ?? []).suffix(52).map { min(max(int($0), 0), 14) }
             page.pinned = (o["pinned"] as? [String: Any]).flatMap(post)
             page.topLifts = (o["topLifts"] as? [[String: Any]] ?? []).prefix(3).compactMap { t in
                 guard let n = t["name"] as? String, let kg = (t["kg"] as? NSNumber)?.doubleValue, (0...450).contains(kg),
@@ -521,6 +542,16 @@ enum SocialAPI {
         let k = v as? String ?? "workout"
         return ["workout", "text", "tip"].contains(k) ? k : "workout"
     }
+    private static func broken(_ v: Any?) -> Broken? {
+        guard let o = v as? [String: Any], let n = o["name"] as? String, !n.isEmpty, let a = (o["from"] as? NSNumber)?.doubleValue, let b = (o["to"] as? NSNumber)?.doubleValue,
+              a > 0, b > a, b <= 1000, (1...100).contains(int(o["reps"])) else { return nil }
+        return Broken(name: String(n.prefix(80)), from: a, to: b, reps: int(o["reps"]))
+    }
+    private static func piece(_ v: Any?) -> Piece? {
+        guard let o = v as? [String: Any], let k = (o["kind"] as? String).flatMap(IronPiece.init(rawValue:)), (1...104).contains(int(o["weeks"])) else { return nil }
+        return Piece(kind: k, weeks: int(o["weeks"]), workouts: min(max(int(o["workouts"]), 0), 2000), program: String((o["program"] as? String ?? "").prefix(40)))
+    }
+
     private static func post(_ o: [String: Any]) -> Post? {
         guard let id = o["id"] as? String else { return nil }
         let w = o["workout"] as? [String: Any] ?? [:]
@@ -545,7 +576,9 @@ enum SocialAPI {
                                                       badges: (w["badges"] as? [[String: Any]] ?? []).compactMap { b in
                                                           (b["key"] as? String).flatMap { $0.range(of: "^[a-z0-9_]{2,40}$", options: .regularExpression) != nil ? $0 : nil }
                                                       }.prefix(5).map { $0 },
-                                                      live: w["live"] as? Bool ?? true, watch: w["watch"] as? Bool ?? false),
+                                                      live: w["live"] as? Bool ?? true, watch: w["watch"] as? Bool ?? false,
+                                                      cover: ["plate", "number", "record", "program"].first { $0 == w["cover"] as? String } ?? "number",
+                                                      broken: broken(w["broken"]), piece: piece(w["piece"])),
                     copyable: o["copyable"] as? Bool ?? false,
                     kind: postKind(o["kind"]),
                     text: (o["text"] as? String).map { String($0.prefix(600)) }, tip: (o["tip"] as? NSNumber)?.intValue,

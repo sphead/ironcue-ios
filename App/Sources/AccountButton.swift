@@ -51,13 +51,3 @@ enum InitialTabIcon {
     }
 }
 
-/// Account as a sheet, with Done.
-struct AccountSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    var body: some View {
-        NavigationStack {
-            AccountView()
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("Done")) { dismiss() } } }
-        }
-    }
-}

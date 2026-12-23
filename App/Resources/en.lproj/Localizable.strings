@@ -17,3 +17,5 @@
 "PUSH_FOLLOW_BODY" = "Tap to see their profile.";
 "PUSH_ANNOUNCE_TITLE" = "Ironcue";
 "PUSH_ANNOUNCE_BODY" = "There is news. Tap to read it.";
+"PUSH_CREW_CHEER_TITLE" = "%@ cheered your crew";
+"PUSH_CREW_CHEER_BODY" = "See how your week went together.";

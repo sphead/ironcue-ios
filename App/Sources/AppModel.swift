@@ -171,6 +171,21 @@ final class AppModel {
         }
     }
     private(set) var blockStatus: BlockStatus?
+    /// Finished programs' pieces, oldest first.
+    private(set) var shelf: [ShelfPiece] = []
+    /// The piece on Home right now: which one, and how far (0 to 12).
+    var forge: (piece: IronPiece, stage: Int) {
+        let v = programView
+        let part = v.map { Forge.part(completed: $0.active.completed, daysPerWeek: $0.progress.daysPerWeek, weeks: $0.progress.weeks) }
+            ?? Forge.part(completed: history.count, daysPerWeek: profile?.daysPerWeek ?? 3, weeks: nil)
+        return (IronPiece.of(program: v?.program.id), Forge.stage(part))
+    }
+    /// The last workout's plate.
+    var lastGrooves: [Int]? {
+        history.max { $0.workout.startedAt < $1.workout.startedAt }.map { h in
+            IronPlate.grooves(h.workout.blocks.compactMap { b in (b.sets.first.flatMap { exercise($0.exerciseId)?.muscle }).map { ($0, b.sets.filter(\.completed).count) } })
+        }
+    }
     private(set) var goals: [GoalView] = []
     private(set) var streak: Streak?
     private(set) var recap: MonthlyRecap?
@@ -275,6 +290,7 @@ final class AppModel {
             state = .init(exercise: exercise(s.exerciseId)?.name ?? tr("Exercise"),
                           detail: tr("Set {0} of {1} · {2}", s.index + 1, total, load), restEndsAt: rest, canLog: true)
         }
+        state.done = w.sets.filter(\.completed).count; state.total = w.sets.count
         LiveWorkout.update(title: w.title, state: state)
     }
 
@@ -312,6 +328,7 @@ final class AppModel {
         testPro = d.pro
         blockStatus = store.blockStatus
         goals = store.goalViews()
+        shelf = store.data.shelf
         streak = store.streak()
         recap = store.monthlyRecap()
         replan()
@@ -727,6 +744,9 @@ final class AppModel {
     /// Bumped when a set beats your best on that exercise (before this workout): the record burst plays.
     private(set) var recordBurst = 0
     private(set) var recordName = ""
+    /// The old and the new best (kg) and the reps, for "break the old number".
+    struct Broke { var from = 0.0, to = 0.0, reps = 0 }
+    private(set) var broke = Broke()
 
     func logSet(_ s: WorkoutSet) {
         let firstSet = active?.sets.contains { $0.completed } == false && !clockTapped
@@ -735,6 +755,7 @@ final class AppModel {
         let before = completedSets.filter { $0.exerciseId == s.exerciseId && $0.workoutId != active?.id }.map(\.weightKg).max()
         if let before, t.weightKg > before, t.reps > 0, AntiCheat.plausibleRecord(weightKg: t.weightKg, reps: t.reps, previousBestKg: before) {
             recordName = exercise(s.exerciseId)?.name ?? ""
+            broke = Broke(from: before, to: t.weightKg, reps: t.reps)
             recordBurst += 1
         }
         store.updateSet(t)
@@ -835,6 +856,52 @@ final class AppModel {
         updateLiveActivity()
     }
 
+    /// True once every warm-up set of an exercise was ticked in the workout that's open.
+    var warmedUp = false
+
+    func repeatWorkout(_ id: Int64) { store.repeatWorkout(id); refresh() }
+    /// A post's muscles for the small body; from its exercises when it doesn't say.
+    /// The plate for a post: sets per muscle, from the post itself or from its exercises (older posts).
+    func postGrooves(_ p: SocialAPI.Post) -> [Int] {
+        let g = IronPlate.grooves(keys: p.extras.muscles.map { ($0.key, $0.sets) })
+        if g.contains(where: { $0 > 0 }) { return g }
+        return IronPlate.grooves(p.workout.exercises.compactMap { e in muscle(named: e.name).map { ($0, e.sets) } })
+    }
+    /// The muscle an exercise (English name) trains.
+    func muscle(named n: String) -> Muscle? { let l = n.lowercased(); return exercises.first { (canonicalName($0.id) ?? $0.name).lowercased() == l }?.muscle }
+    /// The record a post can show as a broken number: the biggest weight jump of the workout.
+    private func broken(_ sets: [LoggedSet], before: [LoggedSet]) -> [String: Any]? {
+        var best: (id: Int64, from: Double, to: Double, reps: Int)?
+        for (id, rows) in Dictionary(grouping: sets, by: \.exerciseId) {
+            guard let top = rows.max(by: { ($0.weightKg, $0.reps) < ($1.weightKg, $1.reps) }), let old = before.filter({ $0.exerciseId == id }).map(\.weightKg).max(), old > 0, top.weightKg > old,
+                  AntiCheat.plausibleRecord(weightKg: top.weightKg, reps: top.reps, previousBestKg: old) else { continue }
+            if best.map({ (top.weightKg - old) / old > ($0.to - $0.from) / $0.from }) ?? true { best = (id, old, top.weightKg, top.reps) }
+        }
+        return best.map { ["name": canonicalName($0.id) ?? "", "from": $0.from, "to": $0.to, "reps": min(max($0.reps, 1), 100)] }
+    }
+    private static func piece(_ s: ShelfPiece) -> [String: Any]? {
+        guard let p = ProgramCatalog.byId(s.program), let w = p.weeks else { return nil }
+        return ["kind": s.piece.rawValue, "weeks": w, "workouts": s.workouts, "program": s.program]
+    }
+
+    func postHeat(_ p: SocialAPI.Post) -> [String: Double] {
+        let m = heatOfMuscles(p.extras.muscles.map { ($0.key, $0.sets) })
+        return m.isEmpty ? heatOfNames(p.workout.exercises.map(\.name)) : m
+    }
+
+    func noteCrewWeeks(_ weeks: Int) { store.badgeFacts = store.badgeFacts.atLeast(.crewGoal, weeks, now: nowMs) }
+
+    /// Muscles a list of (English) exercise names works, for the small bodies on programs and days.
+    func heatOfNames(_ names: [String]) -> [String: Double] {
+        let want = Set(names.map { $0.lowercased() })
+        return heatOf(exercises.filter { want.contains((canonicalName($0.id) ?? $0.name).lowercased()) })
+    }
+
+    /// Exercises in today's plan that "avoid an area" would change.
+    func changedByAvoiding(_ joints: Set<Joint>) -> [String] {
+        joints.isEmpty ? [] : (plan?.items ?? []).filter { SessionPlanner.loadsAvoided($0.exercise, joints) }.map(\.exercise.name)
+    }
+
     func finishWorkout() {
         let summary = active.flatMap(partnerSummary)
         let finishing = active.map { ($0.id, $0.sets.filter(\.completed).count) }
@@ -851,7 +918,9 @@ final class AppModel {
             }.filter { !$0.isEmpty }
         }
         celebrationTogether = togetherWith
-        celebration = store.finishWorkout()
+        let finishingId = active?.id
+        celebration = store.finishWorkout(warmedUp: warmedUp, trainedLive: !togetherWith.isEmpty)
+        warmedUp = false
         if let c = celebration {
             celebrationStory = Self.story(c.facts, togetherWith: togetherWith)
             if var s = summary {
@@ -860,6 +929,8 @@ final class AppModel {
                     s["muscles"] = f.muscleSets.map { ["key": $0.0.rawValue.lowercased(), "sets": $0.1] as [String: Any] }
                     if let pct = f.changePct { s["changePct"] = pct }
                 }
+                if let id = finishingId, let full = postSummary(for: id) { s["broken"] = full["broken"] }
+                if let done = c.finished, let p = Self.piece(done) { s["piece"] = p }
                 postSummary = s
             } else { postSummary = nil }
             Task { await syncCommunity(force: true) }
@@ -1327,6 +1398,8 @@ final class AppModel {
         let end = w.finishedAt ?? w.startedAt
         let minutes = Int((end - w.startedAt) / 60_000)
         s["badges"] = PostBadges.earnedIn(trophies.earned, startedAt: w.startedAt, finishedAt: end).map { ["key": PostBadges.key($0), "tier": min(max($0.tier, 0), 5)] as [String: Any] }
+        if let b = broken(logged, before: before) { s["broken"] = b }
+        if let done = store.data.shelf.first(where: { abs($0.at - end) < 60_000 }), let p = Self.piece(done) { s["piece"] = p }
         s["live"] = AntiCheat.loggedLive(minutes: minutes, sets: logged.count)
         return s
     }
@@ -1372,7 +1445,11 @@ final class AppModel {
     var ownChallenges: [SocialAPI.OwnChallenge]?
 
     func loadDuels() async {
-        if case .ok(let d) = await SocialAPI.duels() { duels = d; await pushScores() }
+        if case .ok(let d) = await SocialAPI.duels() {
+            duels = d
+            store.badgeFacts = d.list.filter { $0.status == "done" }.reduce(store.badgeFacts) { $0.plus(.goodSport, now: nowMs, id: $1.id) }
+            await pushScores()
+        }
     }
     func loadOwnChallenges() async {
         if case .ok(let l) = await SocialAPI.ownChallenges() { ownChallenges = l; await pushScores() }
@@ -1679,7 +1756,7 @@ final class AppModel {
     /// Every badge earned so far, plus progress toward the next one of each kind.
     var trophies: Trophies {
         Achievements.compute(completedSets, infos: Dictionary(exercises.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }),
-                             weeklyGoal: profile?.daysPerWeek ?? 3)
+                             weeklyGoal: profile?.daysPerWeek ?? 3, facts: store.badgeFacts)
     }
 
     /// Your best set on every exercise.
@@ -1722,6 +1799,9 @@ final class AppModel {
     // MARK: rest-timer notification (so the phone can stay in your pocket)
 
     private func scheduleRestNotification() {
+        #if TEST_TOOLS && targetEnvironment(simulator)
+        if Gallery.on { return }   // no system pop-up over the pictures
+        #endif
         guard let end = restEndsAt, Notifier.settings.restDone else { return }
         let center = UNUserNotificationCenter.current()
         center.requestAuthorization(options: [.alert, .sound]) { granted, _ in

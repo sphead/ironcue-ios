@@ -29,9 +29,17 @@ struct RepWiseApp: App {
         _friends = State(initialValue: f)
     }
 
+    @ViewBuilder private var root: some View {
+        #if TEST_TOOLS && targetEnvironment(simulator)
+        if Gallery.on { GalleryRoot() } else { RootView() }
+        #else
+        RootView()
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
-            RootView()
+            root
                 .environment(model)
                 .environment(partner)
                 .environment(friends)
@@ -41,6 +49,12 @@ struct RepWiseApp: App {
 
 /// App lifecycle: Splash → 1 Sign in → 2 Health & safety → 3 Health check → 4 Your details → Main.
 struct RootView: View {
+    @State private var pendingBadge: EarnedBadge?
+    @State private var pendingLevel: Xp.Level?
+    @State private var wonBadge: BadgeRef?
+    @State private var levelUp = false
+    @State private var recap: RecapRef?
+    @AppStorage("crew_recap_week") private var recapSeen = ""
     @Environment(AppModel.self) private var model
     @State private var splashDone = false
     @State private var gaveUpOnBackup = false
@@ -53,6 +67,12 @@ struct RootView: View {
     @Environment(PartnerModel.self) private var partner
     @Environment(FriendsModel.self) private var friends
     @Environment(\.requestReview) private var requestReview
+
+    private func offerRecap() {
+        guard splashDone, recap == nil, model.active == nil, model.celebration == nil, wonBadge == nil, !levelUp, let r = partner.weekRecap() else { return }
+        let ref = RecapRef(recap: r)
+        if ref.id != recapSeen { recap = ref }
+    }
 
     var body: some View {
         ZStack {
@@ -124,6 +144,17 @@ struct RootView: View {
         }
         .onChange(of: partner.events.count) { _, _ in model.liveEventsChanged() }
         .onChange(of: partner.liveConnected) { _, _ in model.liveEventsChanged() }
+        // Your best new badge first, then the new level, once the summary is closed.
+        .onChange(of: model.celebration == nil) { _, closed in
+            if !closed, let c = model.celebration { pendingBadge = c.badges.max { $0.def.tier < $1.def.tier }; pendingLevel = c.facts.flatMap { $0.leveledUp ? $0.levelAfter : nil } }
+            else if closed { DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { if let b = pendingBadge { pendingBadge = nil; wonBadge = BadgeRef(badge: b) } else if pendingLevel != nil { levelUp = true } } }
+        }
+        .sheet(item: $wonBadge, onDismiss: { if pendingLevel != nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { levelUp = true } } }) { r in BadgeSheet(b: r.badge) }
+        .sheet(isPresented: $levelUp, onDismiss: { pendingLevel = nil }) { if let l = pendingLevel { LevelUpView(level: l) } }
+        // The crew's week, once, from Sunday evening to Tuesday, when nothing else is on the screen.
+        .onChange(of: partner.feed.count) { _, _ in offerRecap() }
+        .onChange(of: scenePhase) { _, p in if p == .active { offerRecap() } }
+        .sheet(item: $recap, onDismiss: {}) { r in CrewRecapView(r: r.recap).onDisappear { recapSeen = r.id } }
         // Founding member: shown once, after the workout's own celebration is closed.
         .sheet(isPresented: Binding(get: { model.founderCelebration != nil && model.celebration == nil },
                                     set: { if !$0 { model.founderCelebration = nil } })) {
@@ -149,7 +180,8 @@ struct RootView: View {
                 partner.stopPolling()
                 model.backup.syncSoon()   // back up what was done in this visit
                 model.refreshNotifications()
-                WidgetBridge.save(plan: model.plan, goal: model.weekGoal, inProgress: model.active != nil)
+                WidgetBridge.save(plan: model.plan, goal: model.weekGoal, inProgress: model.active != nil,
+                                  piece: IronArt.forge(model.forge.piece, model.forge.stage), grooves: model.lastGrooves)
             }
         }
         .onChange(of: theme) { _, t in (AppTheme(rawValue: t) ?? .system).apply() }
@@ -274,7 +306,7 @@ struct MainTabs: View {
         // Tab switch: a light tick (the system tab bar can't animate its icons).
         .sensoryFeedback(.selection, trigger: tab)
         // The tab bar shrinks while you scroll down and comes back when you scroll up.
-        .shrinkingTabBar()
+        .steadyTabBar()
         // Your profile is loaded at start, so You, Home and the coach show your name straight away.
         .task { if model.account != nil && model.socialProfile == nil { await model.loadSocial() } }
         // Load both bodies once at start, so muscle colours show at once when a body screen opens.

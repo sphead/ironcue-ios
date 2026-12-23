@@ -10,13 +10,17 @@ struct WidgetSnapshot: Codable {
     var workouts: Int
     var target: Int
     var weekText: String
+    /// The piece you're forging (a small picture), minutes per exercise, and the last workout's plate.
+    var piece: Data?
+    var minutes: [Int]?
+    var grooves: [Int]?
 }
 
 enum WidgetBridge {
     static let group = "group.com.ironcue.app"
     static let key = "today"
 
-    static func save(plan: WorkoutPlan?, goal: WeekGoal?, inProgress: Bool) {
+    static func save(plan: WorkoutPlan?, goal: WeekGoal?, inProgress: Bool, piece: String? = nil, grooves: [Int]? = nil) {
         guard let d = UserDefaults(suiteName: group) else { return }
         var s = (d.data(forKey: key)).flatMap { try? JSONDecoder().decode(WidgetSnapshot.self, from: $0) }
             ?? WidgetSnapshot(label: tr("TODAY"), title: tr("Open Ironcue to plan today"), muscles: "", workouts: 0, target: 0, weekText: tr("this week"))
@@ -29,6 +33,9 @@ enum WidgetBridge {
         }
         if let goal { s.workouts = goal.workouts; s.target = goal.target }
         s.weekText = tr("this week")
+        s.minutes = plan.map { $0.items.prefix(12).map { max(1, Int(SessionPlanner.estimateMinutes([$0]).rounded())) } }
+        s.piece = piece.flatMap { Bundle.main.url(forResource: "iron_" + $0, withExtension: "webp") }.flatMap { try? Data(contentsOf: $0) }
+        s.grooves = grooves
         d.set(try? JSONEncoder().encode(s), forKey: key)
         WidgetCenter.shared.reloadAllTimelines()
     }

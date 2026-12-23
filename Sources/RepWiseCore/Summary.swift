@@ -44,7 +44,7 @@ public struct WorkoutFacts: Sendable {
     public let xpGained: Int
     public let levelBefore: Xp.Level
     public let levelAfter: Xp.Level
-    /// Sets per muscle, most first (top 3), for the muscle bar on posts.
+    /// Sets per muscle, most first, for the plate and the muscle bar on posts.
     public var muscleSets: [(Muscle, Int)] = []
     public var changePct: Int? {
         guard let p = previousVolumeKg, p > 0, volumeKg > 0 else { return nil }
@@ -83,7 +83,7 @@ public enum WorkoutSummary {
         let gained = Xp.forWorkout(sets: done.count, records: records)
         var facts = WorkoutFacts(sets: done.count, volumeKg: volume, previousVolumeKg: prevVolume, topMuscles: Array(muscles),
                                  xpGained: gained, levelBefore: Xp.level(before), levelAfter: Xp.level(before + gained))
-        facts.muscleSets = sorted.prefix(3).map { ($0.key, $0.value) }
+        facts.muscleSets = sorted.map { ($0.key, $0.value) }
         return facts
     }
 }

@@ -17,7 +17,7 @@ struct WorkoutView: View {
                 NoActiveWorkout(goToCoach: goToCoach)
             }
         }
-        .overlay { RecordBurst(trigger: model.recordBurst, name: model.recordName) }
+        .overlay { RecordBurst(trigger: model.recordBurst, name: model.recordName, from: model.broke.from, to: model.broke.to, reps: model.broke.reps) }
         .toolbarBackground(model.active != nil ? Focus.bg : Brand.card, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
         .modifier(WorkoutScheme(alwaysDark: alwaysDark))
@@ -59,7 +59,7 @@ private struct Block: Identifiable {
     var id: Int { order }
 }
 
-private struct FocusWorkout: View {
+struct FocusWorkout: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(AppModel.self) private var model
     @Environment(FriendsModel.self) private var friends
@@ -83,7 +83,12 @@ private struct FocusWorkout: View {
     /// The exercise you're on, shared by both views: changing the view never moves you to another exercise.
     @State private var onOrder: Int?
     /// One-set view: the big rest ring after a set, until you skip it, edit, or the rest ends.
+    #if TEST_TOOLS
+    static var startResting = false
+    @State private var restView = FocusWorkout.startResting
+    #else
     @State private var restView = false
+    #endif
     @State private var showPicker = false
     @State private var confirmFinish = false
     @State private var saveRoutine = false
@@ -152,7 +157,7 @@ private struct FocusWorkout: View {
                             chosenOrder: $onOrder
                         )
                         .id(model.useLbs)
-                        footer
+                        footer.padding(.horizontal, 14).padding(.vertical, 4).background(Focus.card, in: RoundedRectangle(cornerRadius: 22)).overlay(RoundedRectangle(cornerRadius: 22).stroke(Focus.border))
                     }
                 }
                 .padding(.horizontal, 18)
@@ -189,7 +194,17 @@ private struct FocusWorkout: View {
                 }
             }
         }
-        .background(Focus.bg.ignoresSafeArea())
+        // Heat rises with every set you log, and sinks while you rest.
+        .background {
+            ZStack {
+                Focus.bg.ignoresSafeArea()
+                if bigRest {
+                    TimelineView(.periodic(from: .now, by: 1)) { c in
+                        HeatFill(part: 0.62 * min(1, max(0, (model.restEndsAt?.timeIntervalSince(c.date) ?? 0) / max(model.restTotal, 1))))
+                    }
+                } else { HeatFill(part: sets.isEmpty ? 0 : 0.78 * Double(sets.filter(\.completed).count) / Double(sets.count)) }
+            }
+        }
         // Dark only inside this screen. (preferredColorScheme would switch the whole window, so sheets,
         // the tab bar and other tabs turned dark while their own colours stayed light.)
         .environment(\.colorScheme, .dark)
@@ -225,13 +240,8 @@ private struct FocusWorkout: View {
         } message: {
             Text(tr("Nothing is logged yet. Keep these exercises as a routine and start it when you're ready."))
         }
-        .alert(tr("Finish workout?"), isPresented: $confirmFinish) {
-            Button(tr("Keep going"), role: .cancel) {}
-            Button(tr("Finish")) { workoutsSeen += 1; model.finishWorkout(); onFinished() }
-        } message: {
-            let done = sets.filter(\.completed).count
-            Text(done == 0 ? tr("No sets are logged yet, so nothing will be saved.")
-                 : tr("{0} sets will be saved. Sets you didn't log are skipped. Your coach will plan the next session from this.", done))
+        .sheet(isPresented: $confirmFinish) {
+            FinishSheet(done: sets.filter(\.completed).count, total: sets.count, finish: { workoutsSeen += 1; model.finishWorkout(); onFinished() }, discard: { confirmDiscard = true })
         }
         .alert(tr("Discard this workout?"), isPresented: $confirmDiscard) {
             Button(tr("Cancel"), role: .cancel) {}
@@ -395,7 +405,8 @@ private struct FocusWorkout: View {
             )
             // Weights are stored in kg; a new id redraws the card in kg or lb as soon as the switch changes,
             // and with the lighter weight right after "Too heavy today".
-            .id("\(f.id)-\(model.useLbs)-\(f.targetWeightKg ?? 0)") }
+            .id("\(f.id)-\(model.useLbs)-\(f.targetWeightKg ?? 0)")
+            .padding(16).background(Focus.card, in: RoundedRectangle(cornerRadius: 22)).overlay(RoundedRectangle(cornerRadius: 22).stroke(Focus.border)) }
         } else if let fo = finishedOrder, let doneSets = workout.blocks.first(where: { $0.order == fo })?.sets {
             let name = model.exercise(doneSets[0].exerciseId)?.name ?? ""
             let upcoming = sets.first { !$0.completed }
@@ -448,6 +459,7 @@ private struct FocusWorkout: View {
             }
             footer
         }
+        .padding(16).background(Focus.card, in: RoundedRectangle(cornerRadius: 22)).overlay(RoundedRectangle(cornerRadius: 22).stroke(Focus.border))
     }
 
     private var footer: some View {
@@ -609,18 +621,12 @@ private struct RestView: View {
                 Text(saved ?? tr("Set saved")).font(Typo.headline).foregroundStyle(Focus.text)
             }
             SetLine(done: block.map(\.completed), current: block.firstIndex { !$0.completed } ?? -1)
-            ZStack {
-                Circle().stroke(Focus.track, lineWidth: 16)
-                Circle().trim(from: 0, to: min(max(left / max(total, 1), 0), 1))
-                    .stroke(Focus.fill, style: StrokeStyle(lineWidth: 16, lineCap: .round)).rotationEffect(.degrees(-90))
-                    .animation(.linear(duration: 1), value: left)
-                VStack(spacing: 0) {
-                    Text(tr("Rest")).font(Typo.body).foregroundStyle(Focus.muted)
-                    Text(fmtDuration(Int(left.rounded(.up)))).font(Typo.number(84)).foregroundStyle(Focus.text)
-                    Text(tr("of {0}", fmtDuration(Int(total)))).font(Typo.body).foregroundStyle(Focus.muted)
-                }
+            // The number, with the heat behind it sinking to nothing.
+            VStack(spacing: 0) {
+                Text(fmtDuration(Int(left.rounded(.up)))).font(Typo.number(132)).foregroundStyle(Focus.text).lineLimit(1).minimumScaleFactor(0.6)
+                Text(tr("The heat sinks as you rest")).font(Typo.body).foregroundStyle(Focus.muted)
             }
-            .padding(8).frame(width: 260, height: 260).frame(maxWidth: .infinity).padding(.vertical, 10)
+            .frame(maxWidth: .infinity).padding(.vertical, 26)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(tr("Rest, {0} left", fmtDuration(Int(left))))
             HStack(spacing: 8) {
@@ -628,6 +634,7 @@ private struct RestView: View {
                 pill(tr("Skip rest"), tr("Skip rest"), onSkip)
                 pill("+ 15 s", tr("15 seconds more")) { onChange(15) }
             }
+            .padding(10).background(Focus.card, in: RoundedRectangle(cornerRadius: 20)).overlay(RoundedRectangle(cornerRadius: 20).stroke(Focus.border))
             .frame(maxWidth: .infinity)
             HStack(spacing: 14) {
                 IconTile(icon: "dumbbell.fill")
@@ -661,6 +668,18 @@ func needsSpotter(_ ex: ExerciseInfo) -> Bool {
 }
 
 private struct FocusCard: View {
+    @State private var showOptions = false
+    private var options: [SheetOption] {
+        var o: [SheetOption] = []
+        if let ex = exercise, ExerciseHowTo.forName(ex.name) != nil { o.append(SheetOption("book", tr("How to do it"), go: onHowTo)) }
+        o.append(SheetOption("arrow.left.arrow.right", tr("Swap exercise"), tr("Best matches for the same muscles"), go: onSwap))
+        if let onTooHeavy, !timed, weight > 0, !set.completed { o.append(SheetOption("heart", tr("Too heavy today"), tr("Lighter for the rest of today"), go: onTooHeavy)) }
+        if let onSuperset { o.append(SheetOption("line.3.horizontal", tr("Superset with next"), tr("Back to back, rest after both"), go: onSuperset)) }
+        if let onLeaveSuperset { o.append(SheetOption("line.3.horizontal", tr("Leave superset"), go: onLeaveSuperset)) }
+        if let onAddDrop, weight > 0 { o.append(SheetOption("minus", tr("Add drop set"), tr("Lighter, no rest before it"), go: onAddDrop)) }
+        if exercise?.equipType == .barbell, weight > 0 { o.append(SheetOption("circle.circle", tr("Plate calculator"), go: { onPlates(weight) })) }
+        return o
+    }
     let set: WorkoutSet
     let finding: Bool
     let exercise: ExerciseInfo?
@@ -783,26 +802,11 @@ private struct FocusCard: View {
                 }
                 Spacer()
                 // Everything you can do with this exercise, behind one ⋯ button.
-                Menu {
-                    if let ex = exercise, ExerciseHowTo.forName(ex.name) != nil {
-                        Button(action: onHowTo) { Label(tr("How to do it"), systemImage: "info.circle") }
-                    }
-                    Button(action: onSwap) { Label(tr("Swap exercise"), systemImage: "arrow.left.arrow.right") }
-                    if let onSuperset { Button(action: onSuperset) { Label(tr("Superset with next"), systemImage: "link") } }
-                    if let onLeaveSuperset { Button(action: onLeaveSuperset) { Label(tr("Leave superset"), systemImage: "link.badge.plus") } }
-                    if let onAddDrop, weight > 0 { Button(action: onAddDrop) { Label(tr("Add drop set"), systemImage: "arrow.down.right") } }
-                    if exercise?.equipType == .barbell && weight > 0 {
-                        Button { onPlates(weight) } label: { Label(tr("Plate calculator"), systemImage: "circle.grid.2x1") }
-                    }
-                    if let onTooHeavy, !timed, weight > 0, !set.completed {
-                        Button(action: onTooHeavy) { Label(tr("Too heavy today"), systemImage: "arrow.down") }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis").foregroundStyle(Focus.text)
-                        .frame(width: 48, height: 48)
-                        .background(Focus.control, in: RoundedRectangle(cornerRadius: 12))
+                Button { showOptions = true } label: {
+                    Image(systemName: "ellipsis").foregroundStyle(Focus.text).frame(width: 48, height: 48).background(Focus.control, in: RoundedRectangle(cornerRadius: 12))
                 }
-                .accessibilityLabel(tr("Exercise options"))
+                .buttonStyle(.plain).accessibilityLabel(tr("Exercise options"))
+                .sheet(isPresented: $showOptions) { OptionsSheet(title: exercise?.name ?? tr("Exercise options"), options: options) }
             }
 
             SetLine(done: blockDone, current: setNumber - 1)
@@ -1170,36 +1174,36 @@ struct DarkChip: View {
 }
 
 
-/// New record during the workout (approved Dec 13): a gold burst with the exercise name, about 1.6 s.
+/// New record during the workout: the old number breaks and the new one drops in, about 3 s. Tap to close it sooner.
 struct RecordBurst: View {
     let trigger: Int
     let name: String
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let from: Double, to: Double, reps: Int
     @State private var shown = false
-    @State private var scale: CGFloat = 0.6
     var body: some View {
         ZStack {
             if shown {
-                VStack(spacing: 6) {
-                    Text("🏆").font(.system(size: 54))
-                    Text(tr("New record!")).font(Typo.title).foregroundStyle(.white)
-                    if !name.isEmpty { Text(name).font(Typo.label).foregroundStyle(.white.opacity(0.85)) }
+                ZStack {
+                    Color(hex: 0x14060A).opacity(0.94).ignoresSafeArea()
+                    VStack(spacing: 10) {
+                        Text(tr("New record!")).font(Typo.jakarta(26, .heavy)).foregroundStyle(.white)
+                        if !name.isEmpty { Text("\(name) · " + tr("{0} reps", reps)).font(Typo.body).foregroundStyle(Color(hex: 0xF0CDD3)).multilineTextAlignment(.center) }
+                        BreakNumber(old: Units.num(from), new: Units.num(to), size: 170).id(trigger)
+                        Text(tr("{0} more than your best", Units.w(to - from))).font(Typo.bodyBold).foregroundStyle(.white)
+                    }
+                    .padding(24)
                 }
-                .padding(24)
-                .background(Color(red: 0.96, green: 0.72, blue: 0.24).opacity(0.95), in: RoundedRectangle(cornerRadius: 28))
-                .scaleEffect(scale)
                 .transition(.opacity)
-                .accessibilityElement(children: .combine)
+                .onTapGesture { withAnimation(.easeIn(duration: 0.2)) { shown = false } }
+                .accessibilityElement(children: .combine).accessibilityAddTraits(.isModal)
             }
         }
-        .allowsHitTesting(false)
-        .onChange(of: trigger) { _, _ in
+        .allowsHitTesting(shown)
+        .onChange(of: trigger) { _, n in
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             UIAccessibility.post(notification: .announcement, argument: tr("New record!") + " " + name)
-            scale = reduceMotion ? 1 : 0.6
             withAnimation(.easeOut(duration: 0.2)) { shown = true }
-            if !reduceMotion { withAnimation(.spring(duration: 0.45, bounce: 0.5)) { scale = 1 } }
-            Task { try? await Task.sleep(for: .seconds(1.6)); withAnimation(.easeIn(duration: 0.25)) { shown = false } }
+            Task { try? await Task.sleep(for: .seconds(3.2)); if n == trigger { withAnimation(.easeIn(duration: 0.25)) { shown = false } } }
         }
     }
 }

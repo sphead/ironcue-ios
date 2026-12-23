@@ -2,186 +2,6 @@ import SwiftUI
 import CoreImage.CIFilterBuiltins
 import RepWiseCore
 
-/// The Together tab: your training partner or crew, in one place.
-struct TogetherView: View {
-    @Environment(PartnerModel.self) private var partnerModel
-    @Environment(AppModel.self) private var model
-    @Environment(FriendsModel.self) private var friends
-    var goToWorkout: () -> Void = {}
-    var openPro: () -> Void = {}
-    /// Inside the Community tab's Crew section (which has its own navigation).
-    var embedded = false
-    @State private var code = ""
-    @ViewBuilder private func wrap<C: View>(@ViewBuilder _ c: () -> C) -> some View {
-        if embedded { c() } else { NavigationStack { c() } }
-    }
-
-    var body: some View {
-        let pm = partnerModel
-        wrap {
-            List {
-                if let m = pm.message {
-                    Text(m).font(Typo.small).foregroundStyle(Brand.down)
-                }
-                if !pm.signedIn {
-                    Section {
-                        Text(tr("Train together")).font(Typo.headline)
-                        Text(tr("Train with your partner or a small crew. See each other's workouts, share a weekly goal, and train together live, each with your own weights."))
-                            .font(Typo.body).foregroundStyle(Brand.muted)
-                        Text(tr("Sign in with Apple from Account to use partner mode.")).font(Typo.small).foregroundStyle(Brand.muted)
-                        if pm.pendingCode != nil {
-                            Text(tr("Sign in to join the crew you were invited to.")).font(Typo.small).foregroundStyle(Brand.blueInk)
-                        }
-                    }
-                } else {
-                    if pm.crew == nil || !friends.trainingNow.isEmpty { FriendsNowSection() }
-                    if let pending = pm.pendingCode { pendingSection(pending) }
-                    if let crew = pm.crew {
-                        let p = CrewGoals.compute(pm.feed.map { PairSession(userId: $0.userId, startedAt: $0.startedAt) },
-                                                  members: crew.members.map(\.id), weeklyGoal: crew.weeklyGoal,
-                                                  now: Int64(Date().timeIntervalSince1970 * 1000), since: crew.createdAt)
-                        Section {
-                            CrewTitleRow(crew: crew, myId: pm.myId) {
-                                CrewManageView(crew: crew, openPro: openPro)
-                            }
-                        }
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
-                        // Only while someone in the crew is training (starting a session is on Home).
-                        if pm.liveAvailable != nil && pm.live?.id != pm.liveAvailable?.id {
-                            Section { JoinLiveCard(goToWorkout: goToWorkout).listRowInsets(EdgeInsets()) }
-                        } else if pm.live != nil {
-                            Section {
-                                if model.active == nil {
-                                    Text(tr("You're still in the train-together session, but your workout has ended.")).font(Typo.headline)
-                                    PrimaryButton(title: tr("Leave the session")) { pm.leaveAfterWorkout() }
-                                } else {
-                                    Text(tr("You're training together now.")).font(Typo.headline)
-                                    PrimaryButton(title: tr("Back to the workout")) { goToWorkout() }
-                                }
-                            }
-                        }
-                        Section { CrewHeroCard(crew: crew, myId: pm.myId, progress: p, next: model.programView.map { $0.progress.day.title }) }
-                        Section {
-                            NavigationLink { List { CrewProgramSection(crew: crew) }.navigationTitle(tr("Plan together")) } label: {
-                                CrewPlanRow(crew: crew)
-                            }
-                        }
-                        LeaderboardSection(crew: crew)
-                        if crew.sync != nil && crew.program == nil { SyncSection(crew: crew) }
-                        Section(tr("Recent")) {
-                            let items = Array(pm.feed.prefix(8))
-                            if items.isEmpty {
-                                Text(tr("Nothing yet. Workouts show here once they finish one.")).font(Typo.body).foregroundStyle(Brand.muted)
-                            }
-                            ForEach(items) { item in CrewRecentRow(item: item, crew: crew, myId: pm.myId) }
-                        }
-                        Section {
-                            NavigationLink {
-                                CrewManageView(crew: crew, openPro: openPro)
-                            } label: {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(tr("Manage crew")).font(Typo.bodyBold).foregroundStyle(Brand.ink)
-                                    Text(tr("Members, invite, sharing, weekly goal")).font(Typo.small).foregroundStyle(Brand.muted)
-                                }
-                                .frame(minHeight: 44, alignment: .leading)
-                            }
-                        }
-                    } else {
-                        startSection()
-                        if let invite = pm.invite { InviteSection(invite: invite) }
-                        Section(tr("Have a code?")) {
-                            TextField(tr("Invite code"), text: $code)
-                                .textInputAutocapitalization(.characters)
-                                .autocorrectionDisabled()
-                                .font(Typo.headline)
-                            PrimaryButton(title: tr("Join"), enabled: !pm.busy && code.filter { $0.isLetter || $0.isNumber }.count == 8) {
-                                pm.join(code: code)
-                            }
-                        }
-                    }
-                }
-            }
-            .navigationTitle(embedded ? tr("Community") : tr("Together"))
-            .sheet(isPresented: Binding(get: { pm.justJoined && pm.crew != nil }, set: { if !$0 { pm.justJoined = false } })) {
-                if let c = pm.crew {
-                    CrewWelcomeView(crew: c, myId: pm.myId,
-                                    share: Binding(get: { pm.shareSummaries }, set: { pm.shareSummaries = $0 }),
-                                    onStart: { pm.justJoined = false; goToWorkout() })
-                }
-            }
-            .task { await pm.refresh() }
-            .refreshable { await pm.refresh() }
-        }
-    }
-
-    @ViewBuilder
-    private func pendingSection(_ code: String) -> some View {
-        let pm = partnerModel
-        Section {
-            Text(tr("You've been invited to a crew")).font(Typo.headline).foregroundStyle(Brand.blueInk)
-            Text(pm.crew != nil ? tr("You're already in a crew. Leave it first to join this one.") : tr("Join to share workouts, a weekly goal and live sessions."))
-                .font(Typo.body).foregroundStyle(Brand.muted)
-            PrimaryButton(title: tr("Join"), enabled: !pm.busy && pm.crew == nil) { pm.join(code: code) }
-            Button(tr("Not now")) { pm.pendingCode = nil }.frame(maxWidth: .infinity)
-        }
-    }
-
-    @ViewBuilder
-    private func startSection() -> some View {
-        let pm = partnerModel
-        Section {
-            Image(systemName: "person.3.fill").font(.title2).foregroundStyle(Brand.link)
-                .frame(width: 56, height: 56).background(Brand.blueSoft, in: Circle())
-            Text(tr("Train together")).font(Typo.title)
-            Text(tr("Invite up to 2 friends for free, or up to 5 if you have Pro. Members never pay. Everyone keeps their own weights.")).font(Typo.body).foregroundStyle(Brand.muted)
-            if pm.invite == nil {
-                PrimaryButton(title: tr("Invite someone"), enabled: !pm.busy) { pm.createInvite() }
-            }
-            if !model.pro {
-                Button(tr("Free: 1 partner. Pro: crews of up to 6.")) { openPro() }.font(Typo.small).tint(Brand.link)
-            }
-        }
-    }
-
-}
-
-/// The invite: share the link, show a QR code to scan at the gym, or read out the code.
-struct InviteSection: View {
-    @Environment(PartnerModel.self) private var pm
-    let invite: IroncueAPI.Invite
-    @State private var showQR = false
-
-    private var url: URL { URL(string: invite.url.isEmpty ? "https://ironcue.app/join/?c=\(invite.code)" : invite.url)! }
-
-    var body: some View {
-        Section(tr("Invite to your crew")) {
-            Text(tr("Send the link, or let them scan the QR code. It works for 7 days, for {0} more people.", max(1, invite.maxMembers - invite.members)))
-                .font(Typo.small).foregroundStyle(Brand.muted)
-            ShareLink(item: url, message: Text(tr("Train with me on Ironcue! Join my crew: {0}", url.absoluteString))) {
-                Label(tr("Share invite link"), systemImage: "square.and.arrow.up")
-            }
-            Button { showQR.toggle() } label: {
-                Label(showQR ? tr("Hide QR code") : tr("Show QR code"), systemImage: "qrcode")
-            }
-            if showQR, let img = QRCode.image(url.absoluteString) {
-                Image(uiImage: img).interpolation(.none).resizable().scaledToFit()
-                    .frame(width: 220, height: 220).padding(12)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 16))
-                    .frame(maxWidth: .infinity)
-                    .accessibilityLabel(tr("QR code for the invite link"))
-            }
-            HStack {
-                Text(tr("Code")).font(Typo.small).foregroundStyle(Brand.muted)
-                Text(String(invite.code.prefix(4)) + "-" + String(invite.code.suffix(4))).font(Typo.title).foregroundStyle(Brand.link)
-                    .accessibilityLabel(invite.code.map(String.init).joined(separator: " "))
-                Spacer()
-                Button(tr("New link")) { pm.createInvite(fresh: true) }.disabled(pm.busy).buttonStyle(.borderless)
-            }
-        }
-    }
-}
-
 /// A small QR code to ironcue.app on a white rounded tile (for share images).
 struct ShareQR: View {
     var size: CGFloat = 56
@@ -244,104 +64,17 @@ struct JoinLiveCard: View {
     }
 }
 
-private func loadText(_ s: LiveSetDone) -> String { s.weightKg > 0 ? "\(Units.w(s.weightKg)) × \(s.reps)" : tr("{0} reps", s.reps) }
+func loadText(_ s: LiveSetDone) -> String { s.weightKg > 0 ? "\(Units.w(s.weightKg)) × \(s.reps)" : tr("{0} reps", s.reps) }
 
 /// "Bench press · set 3 of 4"
-private func whereText(_ p: LiveProgress) -> String {
+func whereText(_ p: LiveProgress) -> String {
     guard let cur = p.current else { return tr("Getting started") }
     let ex = tr(cur)
     if let of = p.currentOf { return p.currentDone >= of ? tr("{0} · done", ex) : tr("{0} · set {1} of {2}", ex, p.currentDone + 1, of) }
     return tr("{0} · set {1}", ex, p.currentDone + 1)
 }
 
-private func mmss(_ s: Int) -> String { String(format: "%d:%02d", s / 60, s % 60) }
-
-/// Strip at the top of the live workout while training together. Tap someone to see their whole workout.
-struct LiveStripView: View {
-    @Environment(PartnerModel.self) private var pm
-    @State private var openId: String?
-    @State private var expanded = false
-
-    var body: some View {
-        if pm.live != nil {
-            TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                let others = pm.crewLive(now: ctx.date)
-                VStack(alignment: .leading, spacing: 8) {
-                    Button { withAnimation(.easeOut(duration: 0.2)) { expanded.toggle() } } label: {
-                        HStack(spacing: 8) {
-                            Text(title(others))
-                                .font(Typo.label).foregroundStyle(Focus.text).lineLimit(1)
-                            Spacer()
-                            Image(systemName: expanded ? "chevron.up" : "chevron.down").foregroundStyle(Focus.muted)
-                        }
-                        .frame(minHeight: 32)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(expanded ? tr("Hide training together") : tr("Show training together"))
-                    if expanded {
-                    ForEach(others, id: \.progress.userId) { entry in
-                        let p = entry.progress
-                        Button { openId = p.userId } label: {
-                            HStack(alignment: .center, spacing: 10) {
-                                Circle().fill(entry.online ? Focus.done : Focus.muted).frame(width: 10, height: 10)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(p.name).font(Typo.label).foregroundStyle(Focus.text)
-                                    Text(p.finished ? tr("Finished · {0} sets", p.setsDone) : whereText(p)).font(Typo.body).foregroundStyle(Focus.text)
-                                    if let r = p.restLeft {
-                                        Text(tr("Resting · {0}", mmss(r))).font(Typo.small).foregroundStyle(Focus.accent)
-                                    } else if let l = p.last {
-                                        Text(tr("Last set: {0}", loadText(l))).font(Typo.small).foregroundStyle(Focus.muted)
-                                    }
-                                }
-                                Spacer()
-                                Image(systemName: "chevron.right").foregroundStyle(Focus.muted)
-                            }
-                            .padding(.horizontal, 12).padding(.vertical, 10)
-                            .background(Focus.control, in: RoundedRectangle(cornerRadius: 12))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityHint(tr("See {0}'s workout", p.name))
-                    }
-                    HStack(spacing: 8) {
-                        ForEach(["🔥", "💪", "👏", "🎉"], id: \.self) { e in
-                            Button { pm.cheer(e) } label: {
-                                Text(e).font(.title3).frame(minWidth: 52, minHeight: 44)
-                                    .background(Focus.control, in: RoundedRectangle(cornerRadius: 12))
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(tr("Send {0}", e))
-                        }
-                        Spacer(minLength: 0)
-                        Button(tr("Leave")) { pm.leave(end: false) }.font(Typo.small).foregroundStyle(Focus.muted).frame(minHeight: 44)
-                    }
-                    }
-                }
-                .padding(14)
-                .background(Focus.card, in: RoundedRectangle(cornerRadius: 18))
-                .overlay(RoundedRectangle(cornerRadius: 18).stroke(Focus.border))
-            }
-            .sheet(item: Binding(get: { openId.map(SheetId.init) }, set: { openId = $0?.id })) { sid in
-                LiveDetailSheet(userId: sid.id)
-            }
-        }
-    }
-
-    private struct SheetId: Identifiable { let id: String }
-
-    private func title(_ others: [(progress: LiveProgress, online: Bool)]) -> String {
-        if !pm.liveConnected { return tr("Reconnecting…") }
-        if others.isEmpty {
-            return tr("Waiting for {0} to join", pm.crew.map { $0.othersLabel(pm.myId) }.flatMap { $0.isEmpty ? nil : $0 } ?? tr("your crew"))
-        }
-        if expanded { return tr("Training together") }
-        return others.map { e in
-            let p = e.progress
-            let state = p.finished ? tr("finished") : (p.restLeft.map { tr("resting {0}", mmss($0)) } ?? whereText(p))
-            return "\(p.name) · \(state)"
-        }.joined(separator: "  ·  ")
-    }
-}
+func mmss(_ s: Int) -> String { String(format: "%d:%02d", s / 60, s % 60) }
 
 /// Someone's whole session: every exercise, each set done (weight × reps), and what's left. Updates live.
 struct LiveDetailSheet: View {
@@ -445,7 +178,8 @@ struct CrewProgramSection: View {
     @State private var confirmStop = false
 
     var body: some View {
-        Section(tr("Follow a program together")) {
+        RedCard {
+            Caption(tr("Follow a program together"))
             if let cp = crew.program {
                 if let program = ProgramCatalog.byId(cp.id) {
                     let c = artColors(program.art)
@@ -503,7 +237,8 @@ struct SyncSection: View {
     @State private var days: Set<Int> = [1, 3, 5]
 
     var body: some View {
-        Section(tr("Synced program")) {
+        RedCard {
+            Caption(tr("Synced program"))
             let names = crew.othersLabel(pm.myId)
             if let sync = crew.sync, let current = SyncSplit(rawValue: sync.split), !editing {
                 Text(tr("Same days, same muscles: {0}. Each of you keeps your own weights and progress.", current.label))
@@ -588,7 +323,7 @@ struct LeaderboardSection: View {
         let ranked = FairFight.ranking(order.map { ($0, score($0.id, now, current: true)) })
         let (last, lastName) = period(-1)
         let lastWinner = FairFight.ranking(order.map { ($0, score($0.id, last, current: false)) }).first.flatMap { $0.1?.pct != nil ? $0.0 : nil }
-        Section {
+        RedCard {
             HStack {
                 Text(tr("Fair fight · {0}", monthName)).font(Typo.bodyBold).foregroundStyle(Brand.ink)
                 Spacer()
@@ -615,7 +350,7 @@ struct LeaderboardSection: View {
     private func row(_ m: IroncueAPI.Member, _ s: FairScore?, _ color: Color) -> some View {
         let name = m.id == pm.myId ? tr("You") : firstName(m.name)
         return HStack(spacing: 10) {
-            CrewAvatar(name: name, color: color, size: 26)
+            CrewAvatar(name: m.name, color: color, size: 26)
             if let pct = s?.pct {
                 GeometryReader { g in
                     let half = g.size.width / 2
@@ -712,64 +447,6 @@ private struct FloatingEmoji: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2.3 + f.delay) { done() }
             }
             .accessibilityHidden(true)
-    }
-}
-
-/// Right after joining a crew: who's in it and who invited you, the crew's plan, what you share (changeable), and
-/// that it's free. Start training or later.
-struct CrewWelcomeView: View {
-    let crew: IroncueAPI.Crew
-    let myId: String?
-    @Binding var share: Bool
-    let onStart: () -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var changing = false
-
-    var body: some View {
-        let owner = crew.members.first { $0.id == crew.ownerId }?.name ?? tr("your friend")
-        VStack(alignment: .leading, spacing: 16) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text(tr("Welcome to the crew")).font(Typo.title).padding(.top, 24)
-                    HStack(spacing: 6) { ForEach(crew.members.prefix(6), id: \.id) { m in Avatar(name: m.name, size: 52) } }
-                    Text(tr("{0} invited you to their crew", owner)).font(Typo.headline)
-                    Group {
-                        if let p = crew.program, let program = ProgramCatalog.byId(p.id) {
-                            Text(program.name).bold() + Text(tr(", {0} days a week. Same exercises, your own weights.", p.daysPerWeek))
-                        } else if crew.sync != nil {
-                            Text(tr("The crew trains on the same days. Same split, your own weights."))
-                        } else {
-                            Text(tr("Everyone trains their own program, and you see each other's workouts."))
-                        }
-                    }
-                    .font(Typo.body)
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text(share ? tr("The crew sees a summary of your workouts.") : tr("The crew doesn't see your workouts.")).font(Typo.body)
-                            Spacer()
-                            Button(tr("Change")) { changing.toggle() }.buttonStyle(.borderless)
-                        }
-                        if changing {
-                            Toggle(isOn: $share) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(tr("Share my workouts with the crew")).font(Typo.body)
-                                    Text(tr("A summary only: title, time, sets, total weight and best sets. Never your body log or health answers."))
-                                        .font(Typo.small).foregroundStyle(Brand.muted)
-                                }
-                            }
-                        }
-                    }
-                    .padding(14)
-                    .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
-                    Text(tr("Free for you. Always.")).font(Typo.bodyBold).foregroundStyle(Brand.up)
-                }
-            }
-            PrimaryButton(title: tr("Start training")) { onStart() }
-            Button(tr("Later")) { dismiss() }.frame(maxWidth: .infinity, minHeight: 44)
-        }
-        .padding(24)
-        .background(Brand.page)
     }
 }
 
@@ -886,31 +563,6 @@ struct CrewAvatar: View {
     }
 }
 
-/// "You and Priya" with a gear for Manage crew.
-struct CrewTitleRow<Dest: View>: View {
-    let crew: IroncueAPI.Crew
-    let myId: String?
-    @ViewBuilder let manage: () -> Dest
-
-    var body: some View {
-        let others = crewOrder(crew, myId).dropFirst().map { firstName($0.name) }
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(others.count == 1 ? tr("You and {0}", others[0]) : tr("Your crew")).font(Typo.title).foregroundStyle(Brand.ink)
-                Text(tr("Crew of {0} · since {1}", crew.members.count, Date(timeIntervalSince1970: Double(crew.createdAt) / 1000).formatted(.dateTime.month(.abbreviated).day())))
-                    .font(Typo.small).foregroundStyle(Brand.muted)
-            }
-            Spacer()
-            NavigationLink(destination: manage()) {
-                Image(systemName: "gearshape").font(.system(size: 18, weight: .semibold)).foregroundStyle(Brand.muted)
-                    .frame(width: 44, height: 44).background(Brand.card, in: Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(tr("Manage crew"))
-        }
-    }
-}
-
 private func homeFirstName(_ name: String) -> String { name.split(separator: " ").first.map(String.init) ?? name }
 
 /// This week together: one ring filling toward the goal (a colour per person), who trained each day, streak and challenge.
@@ -920,6 +572,7 @@ struct CrewHeroCard: View {
     let progress: CrewProgress
     /// Your next program day, when you follow one.
     let next: String?
+    @Environment(PartnerModel.self) private var pm
 
     var body: some View {
         let order = crewOrder(crew, myId)
@@ -930,7 +583,16 @@ struct CrewHeroCard: View {
                 Spacer()
                 Text(tr("{0} of {1} together this week", p.total, p.weeklyGoal)).font(Typo.small).foregroundStyle(Brand.muted)
             }
-            BarbellPicture(name: "crew").frame(maxWidth: .infinity).frame(height: 160)
+            CrewPlateView(parts: crewParts(crew, myId, p.perMember)).frame(maxWidth: .infinity).frame(height: 210)
+            let past = crewPastWeeks(pm, crew)
+            if !past.isEmpty {
+                // The plates you finished together in the last weeks.
+                HStack(spacing: 14) {
+                    ForEach(past, id: \.ago) { w in
+                        VStack(spacing: 4) { CrewPlateView(parts: w.parts).frame(width: 58, height: 58); Small(w.ago == 1 ? tr("Last week") : tr("{0} weeks ago", w.ago), center: true) }.frame(maxWidth: .infinity)
+                    }
+                }
+            }
             HStack(alignment: .top, spacing: 4) {
                 ForEach(Array(order.prefix(6).enumerated()), id: \.element.id) { i, m in person(i, m) }
             }
@@ -1004,7 +666,7 @@ struct CrewHeroCard: View {
                 if let flame { StreakFlame(weeks: flame, base: 18) }
                 Text(value).font(Typo.bodyBold).foregroundStyle(Brand.ink)
             }
-            Text(label).font(Typo.small).foregroundStyle(Brand.blueInk).lineLimit(2)
+            Text(label).font(Typo.small).foregroundStyle(Brand.blueInk).lineLimit(3)
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1062,7 +724,7 @@ struct CrewRecentRow: View {
         Button { withAnimation { open.toggle() } } label: {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 10) {
-                    CrewAvatar(name: who, color: crewColor(i), size: 28)
+                    CrewAvatar(name: order.first { $0.id == item.userId }?.name ?? who, color: crewColor(i), size: 28)
                     (Text(who).font(Typo.bodyBold) + Text(" · " + title).font(Typo.body)).foregroundStyle(Brand.ink).lineLimit(1)
                     Spacer()
                     Text(Date(timeIntervalSince1970: Double(item.startedAt) / 1000).formatted(.dateTime.weekday(.abbreviated)))
@@ -1088,87 +750,3 @@ struct CrewRecentRow: View {
     }
 }
 
-/// Manage crew: members and invite, the weekly goal and sharing, and leaving, all in one place.
-struct CrewManageView: View {
-    @Environment(PartnerModel.self) private var pm
-    @Environment(AppModel.self) private var model
-    let crew: IroncueAPI.Crew
-    var openPro: () -> Void = {}
-    @State private var confirmLeave = false
-    @State private var removing: IroncueAPI.Member?
-
-    var body: some View {
-        let order = crewOrder(pm.crew ?? crew, pm.myId)
-        let c = pm.crew ?? crew
-        List {
-            Section {
-                ForEach(Array(order.enumerated()), id: \.element.id) { i, m in
-                    HStack(spacing: 12) {
-                        CrewAvatar(name: m.name, color: crewColor(i), size: 36)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(m.id == pm.myId ? tr("{0} (you)", firstName(m.name)) : m.name).font(Typo.body)
-                            Text((m.id == c.ownerId ? tr("Owner") + " · " : "") + tr("Joined {0}", Date(timeIntervalSince1970: Double(m.since) / 1000).formatted(.dateTime.month(.abbreviated).day())))
-                                .font(Typo.small).foregroundStyle(Brand.muted)
-                        }
-                        Spacer()
-                        if pm.isOwner && m.id != pm.myId {
-                            Button(tr("Remove")) { removing = m }.font(Typo.small).tint(Brand.down).buttonStyle(.borderless)
-                        }
-                    }
-                }
-                if pm.hasRoom && pm.invite == nil {
-                    Button(tr("Invite someone")) { pm.createInvite() }.disabled(pm.busy)
-                } else if !pm.hasRoom && pm.isOwner && !model.pro {
-                    Button(tr("Want a bigger crew? Pro lets you have up to 6 people.")) { openPro() }.font(Typo.small).tint(Brand.link)
-                }
-            } header: {
-                Text(tr("Members · {0} of {1}", c.members.count, c.maxMembers))
-            }
-            if let invite = pm.invite, pm.hasRoom { InviteSection(invite: invite) }
-            Section(tr("Together")) {
-                Stepper(value: Binding(get: { c.weeklyGoal }, set: { pm.setWeeklyGoal($0) }), in: 1...42) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(tr("Weekly goal")).font(Typo.body)
-                        Text(tr("{0} sessions a week together", c.weeklyGoal)).font(Typo.small).foregroundStyle(Brand.muted)
-                    }
-                }
-                Toggle(tr("Share my workouts with the crew"), isOn: Binding(get: { pm.shareSummaries }, set: { pm.shareSummaries = $0 }))
-                Toggle(isOn: Binding(get: { c.members.first { $0.id == pm.myId }?.target != nil },
-                                     set: { pm.setCrewStatus($0 ? min(7, max(1, model.profile?.daysPerWeek ?? 3)) : nil) })) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(tr("Show my workouts left"))
-                        Text(tr("And that I'm back after a break. Off until you turn it on.")).font(Typo.small).foregroundStyle(Brand.muted)
-                    }
-                }
-                NavigationLink { List { CrewProgramSection(crew: c) }.navigationTitle(tr("Plan together")) } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(tr("Plan together")).font(Typo.body)
-                        Text(c.program.flatMap { ProgramCatalog.byId($0.id)?.name } ?? tr("None yet")).font(Typo.small).foregroundStyle(Brand.muted)
-                    }
-                }
-            }
-            FriendsNowSection()
-            Section(tr("Leave")) {
-                Button(role: .destructive) { confirmLeave = true } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(c.members.count <= 2 ? tr("Unlink {0}", c.othersLabel(pm.myId)) : tr("Leave the crew"))
-                        Text(tr("Everyone keeps their own workouts")).font(Typo.small).foregroundStyle(Brand.muted)
-                    }
-                }
-            }
-        }
-        .navigationTitle(tr("Manage crew"))
-        .alert(tr("Leave the crew?"), isPresented: $confirmLeave) {
-            Button(tr("Cancel"), role: .cancel) {}
-            Button(tr("Leave"), role: .destructive) { pm.leaveCrew() }
-        } message: {
-            Text(tr("You'll stop seeing each other's workouts and goals, and your shared summaries and scores are deleted. Your own workouts aren't affected."))
-        }
-        .alert(removing.map { tr("Remove {0}?", $0.name) } ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
-            Button(tr("Cancel"), role: .cancel) { removing = nil }
-            Button(tr("Remove"), role: .destructive) { if let m = removing { pm.removeMember(m.id) }; removing = nil }
-        } message: {
-            Text(removing.map { tr("{0} leaves the crew and their shared summaries are deleted. They can join again with a new link.", $0.name) } ?? "")
-        }
-    }
-}

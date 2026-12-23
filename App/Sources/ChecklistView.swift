@@ -54,6 +54,17 @@ private func asLogged(_ s: WorkoutSet, timed: Bool, repsOnly: Bool = false) -> W
 /// The checklist: every exercise and set on one page. Tick a set when you've done it; nothing moves
 /// on by itself. Tap a set to change it, swipe left to delete, press and hold for more.
 struct ChecklistBody: View {
+    @State private var optionsFor: Int?
+    private func options(_ name: String, _ ex: ExerciseInfo?, _ sets: [WorkoutSet], _ first: WorkoutSet, _ target: Double?) -> [SheetOption] {
+        var o = [SheetOption("book", tr("How to do it"), go: { onHowTo(name) }),
+                 SheetOption("arrow.left.arrow.right", tr("Swap exercise"), tr("Best matches for the same muscles"), go: { onSwap(sets.first { !$0.completed } ?? first) })]
+        if ex?.timed != true, sets.contains(where: { !$0.completed && (($0.targetWeightKg ?? 0) > 0 || $0.weightKg > 0) }) {
+            o.append(SheetOption("heart", tr("Too heavy today"), tr("Lighter for the rest of today"), go: { onBar(tooHeavyBar(model, order: first.order, name: name)) }))
+        }
+        if ex?.equipType == .barbell, let t = target, t > 0 { o.append(SheetOption("circle.circle", tr("Plate calculator"), go: { onPlates(t) })) }
+        o.append(SheetOption("trash", tr("Remove exercise"), go: { model.removeExercise(order: first.order) }))
+        return o
+    }
     @Environment(AppModel.self) private var model
     let workout: Workout
     let onSwap: (WorkoutSet) -> Void
@@ -191,18 +202,11 @@ struct ChecklistBody: View {
                         .font(Typo.small).foregroundStyle(done == sets.count ? Focus.done : Focus.muted)
                 }
                 Spacer()
-                Menu {
-                    Button(tr("How to do it")) { onHowTo(name) }
-                    Button(tr("Swap exercise")) { onSwap(sets.first { !$0.completed } ?? first) }
-                    if ex?.equipType == .barbell, let t = target, t > 0 { Button(tr("Plates")) { onPlates(t) } }
-                    if ex?.timed != true && sets.contains(where: { !$0.completed && (($0.targetWeightKg ?? 0) > 0 || $0.weightKg > 0) }) {
-                        Button(tr("Too heavy today")) { onBar(tooHeavyBar(model, order: first.order, name: name)) }
+                Button { optionsFor = first.order } label: { Image(systemName: "ellipsis").foregroundStyle(Focus.muted).frame(width: 44, height: 44) }
+                    .buttonStyle(.plain).accessibilityLabel(tr("More for {0}", name))
+                    .sheet(isPresented: Binding(get: { optionsFor == first.order }, set: { if !$0 { optionsFor = nil } })) {
+                        OptionsSheet(title: name, options: options(name, ex, sets, first, target))
                     }
-                    Button(tr("Remove exercise"), role: .destructive) { model.removeExercise(order: first.order) }
-                } label: {
-                    Image(systemName: "ellipsis").foregroundStyle(Focus.muted).frame(width: 44, height: 44)
-                }
-                .accessibilityLabel(tr("More for {0}", name))
             }
             if current && done == 0 && howToCards,
                HowToCard.show(experience: model.profile?.experience,
@@ -230,8 +234,7 @@ struct ChecklistBody: View {
                 .background(Focus.control, in: RoundedRectangle(cornerRadius: 10))
                 .padding(.trailing, 8).padding(.top, 6)
                 if warmupsFor == first.order {
-                    Text(warmups.map { "\(Units.num($0.weightKg))×\($0.reps)" }.joined(separator: " · "))
-                        .font(Typo.small).foregroundStyle(Focus.muted)
+                    WarmupStrip(warmups: warmups)
                 }
                 if whyFor == first.order, let note = workout.notes[first.exerciseId] {
                     Text(plainLanguage(note)).font(Typo.small).foregroundStyle(Focus.muted)

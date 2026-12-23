@@ -129,11 +129,15 @@ public struct AppData: Codable, Sendable {
     public var trial: ProgramTrial?
     /// Exercises picked to add to the next workout (tap a muscle → +, or "Fix the gap"). At most 6; used up when a workout starts.
     public var upNext: [Int64] = []
+    /// Counts some badges need (BadgeFacts, encoded).
+    public var badgeFacts: String?
+    /// Finished programs' pieces, oldest first.
+    public var shelf: [ShelfPiece] = []
     public init() {}
 
     enum CodingKeys: String, CodingKey {
         case profile, workouts, feedback, account, signInSkipped, legal, nextId, customExercises, block, goals, pro, routines, body
-        case program, programWorkoutId, deleted, trial, upNext
+        case program, programWorkoutId, deleted, trial, upNext, badgeFacts, shelf
     }
 
     public init(from decoder: Decoder) throws {
@@ -156,6 +160,8 @@ public struct AppData: Codable, Sendable {
         deleted = try c.decodeIfPresent(Set<String>.self, forKey: .deleted) ?? []
         trial = try c.decodeIfPresent(ProgramTrial.self, forKey: .trial)
         upNext = Array((try c.decodeIfPresent([Int64].self, forKey: .upNext) ?? []).prefix(6))
+        badgeFacts = try c.decodeIfPresent(String.self, forKey: .badgeFacts)
+        shelf = try c.decodeIfPresent([ShelfPiece].self, forKey: .shelf) ?? []
     }
 }
 
@@ -173,6 +179,8 @@ public struct Celebration: Sendable {
     public var badges: [EarnedBadge] = []
     /// Totals, change since last time, XP and level for the post-workout summary.
     public var facts: WorkoutFacts? = nil
+    /// Set when this workout finished a program: the piece that goes on your shelf.
+    public var finished: ShelfPiece? = nil
 }
 
 public struct GoalView: Identifiable, Sendable {
@@ -684,8 +692,28 @@ public final class RepWiseStore {
     /// Drops unchecked sets; discards the workout entirely if nothing was completed.
     /// Drops unchecked sets; discards the workout entirely if nothing was completed.
     /// Returns the personal records and share summary when something was saved.
+    /// Counts for badges your sets can't tell (warm-ups, sessions together, lighter weeks, programs, duels, crew weeks).
+    public var badgeFacts: BadgeFacts {
+        get { BadgeFacts.decode(data.badgeFacts) }
+        set { let e = newValue.encode(); if e != data.badgeFacts { data.badgeFacts = e; save() } }
+    }
+
+    /// "Do it again": a new workout with the same exercises, sets and reps; your coach fills in the weights.
+    public func repeatWorkout(_ id: Int64) {
+        guard activeWorkout == nil, let w = workout(id) else { return }
+        let items = w.blocks.compactMap { b -> RoutineItem? in
+            let d = b.sets.filter(\.completed)
+            guard let first = d.first else { return nil }
+            let reps = d.map(\.reps).sorted()[d.count / 2]
+            return RoutineItem(exerciseId: first.exerciseId, sets: min(max(d.count, Routine.setRange.lowerBound), Routine.setRange.upperBound),
+                               reps: min(max(reps, Routine.repRange.lowerBound), Routine.repRange.upperBound))
+        }
+        guard !items.isEmpty else { return }
+        _ = startRoutine(Routine(id: 0, name: w.title, items: Array(items.prefix(Routine.maxItems))))
+    }
+
     @discardableResult
-    public func finishWorkout() -> Celebration? {
+    public func finishWorkout(warmedUp: Bool = false, trainedLive: Bool = false) -> Celebration? {
         guard let id = activeWorkout?.id, let i = data.workouts.firstIndex(where: { $0.id == id }) else { return nil }
         let before = completedSets
         let fromProgram = data.programWorkoutId == id
@@ -696,7 +724,22 @@ public final class RepWiseStore {
             save()
             return nil
         }
+        let factsBefore = badgeFacts
+        var badgeCounts = factsBefore
+        if warmedUp { badgeCounts = badgeCounts.plus(.warmedUp, now: clock()) }
+        if trainedLive { badgeCounts = badgeCounts.plus(.gymPartner, now: clock()) }
+        var finishedPiece: ShelfPiece?
         if fromProgram, let p = data.program {
+            if let program = ProgramCatalog.byId(p.id) {
+                let was = ProgramCatalog.progress(program, p), next = ProgramCatalog.progress(program, ProgramCatalog.advance(p))
+                if was.deload, next.finished || next.week != was.week { badgeCounts = badgeCounts.plus(.easyWeek, now: clock()) }
+                if next.finished, !was.finished {
+                    badgeCounts = badgeCounts.plus(.finisher, now: clock())
+                    let piece = ShelfPiece(program: p.id, at: clock(), workouts: p.completed + 1)
+                    finishedPiece = piece
+                    data.shelf = Array((data.shelf + [piece]).suffix(100))
+                }
+            }
             data.program = ProgramCatalog.advance(p)
             // A workout of the program on trial uses up one of the free trial workouts.
             if var t = data.trial, t.programId == p.id, t.workouts < ProgramCatalog.trialWorkouts {
@@ -706,6 +749,7 @@ public final class RepWiseStore {
         }
         let now = clock()
         data.workouts[i].finishedAt = now
+        data.badgeFacts = badgeCounts.encode()
         save()
         let w = data.workouts[i]
         let names = Dictionary(exercises.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
@@ -722,10 +766,10 @@ public final class RepWiseStore {
                                    lines: Array(lines.prefix(6)), records: records.map(\.text))
         let infos = Dictionary(exercises.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let goal = data.profile?.daysPerWeek ?? 3
-        let badges = Achievements.newlyEarned(before: Achievements.compute(before, infos: infos, weeklyGoal: goal),
-                                              after: Achievements.compute(before + logged, infos: infos, weeklyGoal: goal))
+        let badges = Achievements.newlyEarned(before: Achievements.compute(before, infos: infos, weeklyGoal: goal, facts: factsBefore),
+                                              after: Achievements.compute(before + logged, infos: infos, weeklyGoal: goal, facts: badgeCounts))
         let facts = WorkoutSummary.compute(workout: logged, history: before, infos: infos, records: records.count)
-        return Celebration(records: records, share: summary, badges: badges, facts: facts)
+        return Celebration(records: records, share: summary, badges: badges, facts: facts, finished: finishedPiece)
     }
 
     // MARK: past workouts (edit after the fact)

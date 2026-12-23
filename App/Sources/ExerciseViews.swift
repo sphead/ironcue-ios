@@ -7,7 +7,7 @@ import RepWiseCore
 
 /// Decoded exercise pictures (thumbnails are drawn small once and kept).
 @MainActor
-private enum PoseCache {
+enum PoseCache {
     static let cache = NSCache<NSString, UIImage>()
 
     static func image(_ name: String, _ pose: String, small: Bool) -> UIImage? {
@@ -189,11 +189,7 @@ struct ExercisePage: View {
     @State private var metric: ProgressMetric?
     @State private var next: PlannedExercise?
 
-    private enum Jump: String, CaseIterable { case howto, next, progress, records, history
-        var label: String {
-            switch self { case .next: return tr("Next"); case .progress: return tr("Progress"); case .records: return tr("Records"); case .history: return tr("History"); case .howto: return tr("How to") }
-        }
-    }
+    @State private var how = false
 
     private var perHand: Bool { exercise.equipType == .dumbbell }
 
@@ -201,70 +197,49 @@ struct ExercisePage: View {
         let st = model.exerciseStats(exercise.id)
         let weighted = !st.bodyweightOnly && !exercise.repsOnly && !exercise.timed
         let m = metric ?? (weighted ? .estMax : .reps)
-        let tab = MuscleTab.of(exercise.muscle)
-        ScrollViewReader { proxy in
-            VStack(spacing: 0) {
-                HStack {
-                    Button { dismiss() } label: {
-                        Image(systemName: "chevron.left").font(.headline).foregroundStyle(Brand.ink)
-                            .frame(width: 44, height: 44).background(Brand.card, in: Circle())
-                    }
-                    .accessibilityLabel(tr("Back"))
-                    Spacer()
-                }
-                .padding(.horizontal, 12).padding(.top, 8)
-                HStack(alignment: .center) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text((exercise.muscle.label + " · " + exercise.gear.label + (exercise.timed ? " · " + tr("Logged in seconds") : "")).uppercased())
-                            .font(Typo.caps).foregroundStyle(tabColor(tab))
-                        Text(exercise.name).font(Typo.jakarta(26, .heavy, relativeTo: .title)).foregroundStyle(Brand.ink)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    // What it works, at a glance.
-                    RadarChart(series: [RadarSeries(values: Radar.exercise(muscle: exercise.muscle, pattern: exercise.pattern), color: tabColor(tab))],
-                               size: 84, labels: false, description: tr("Works mostly: {0}", MuscleGroup.of(exercise.muscle).label))
-                }
-                .padding(.leading, 18).padding(.trailing, 12).padding(.bottom, 6)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(Jump.allCases.filter { $0 != .next || next != nil }, id: \.self) { j in
-                            Button { withAnimation { proxy.scrollTo(j.rawValue, anchor: .top) } } label: {
-                                Text(j.label).font(Typo.label).foregroundStyle(Brand.ink)
-                                    .padding(.horizontal, 14).frame(minHeight: 36)
-                                    .overlay(Capsule().stroke(Brand.line))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal, 16).padding(.vertical, 8)
-                }
-                Divider()
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        // How to comes first: it's what people open this page for.
-                        howTo.id(Jump.howto.rawValue)
-                        if let n = next { nextCard(n).id(Jump.next.rawValue) }
-                        // Free: one line (estimated max, or reps) over 3 months. Other measures and ranges are Pro.
-                        progress(st, weighted: weighted, metric: model.pro ? m : (weighted ? .estMax : .reps)).id(Jump.progress.rawValue)
-                        records(st, weighted: weighted).id(Jump.records.rawValue)
-                        history(st).id(Jump.history.rawValue)
-                    }
-                    .padding(16)
-                }
-                if let onAdd {
-                    Divider()
-                    Button(action: onAdd) {
-                        Text(added ? tr("Remove from workout") : tr("Add to workout")).font(Typo.bodyBold)
-                            .foregroundStyle(added ? Brand.ink : .white)
-                            .frame(maxWidth: .infinity, minHeight: 52)
-                            .background(added ? Brand.card : Brand.blue, in: RoundedRectangle(cornerRadius: 16))
-                    }
-                    .padding(16)
-                }
-            }
-            .background(Brand.page)
+        FullPage(exercise.name) {
+            if let n = next { nextCard(n) }
+            works
+            climb(st, weighted: weighted)
+            // Free: one line (estimated max, or reps) over 3 months. Other measures and ranges are Pro.
+            RedCard { progress(st, weighted: weighted, metric: model.pro ? m : (weighted ? .estMax : .reps)) }
+            records(st, weighted: weighted)
+            ExerciseMusclesCard(exercise: exercise)
+            history(st)
+        } bottom: {
+            if let onAdd { BigButton(added ? tr("Remove from workout") : tr("Add to workout"), quiet: added, action: onAdd) }
         }
         .task { next = model.coachNext(exercise.id) }
+        .sheet(isPresented: $how) { HowToSheet(name: exercise.name) }
+    }
+
+    /// The climb: the heaviest set of each of the last 12 workouts, with a flag on the best.
+    @ViewBuilder private func climb(_ st: ExerciseStats, weighted: Bool) -> some View {
+        let tops = st.sessions.sorted { $0.at < $1.at }.compactMap { d in d.sets.map(\.weightKg).max() }.filter { $0 > 0 }.suffix(12)
+        if weighted, tops.count >= 2, let hi = tops.max() {
+            let goal = (next?.sets.first?.weightKg).flatMap { $0 > (tops.last ?? 0) ? $0 : nil }
+            RedCard {
+                Text(tr("The climb")).font(Typo.title).foregroundStyle(Brand.ink)
+                ClimbChart(kg: Array(tops), next: goal)
+                Small(goal.map { tr("Next camp: {0}", Units.w($0)) } ?? tr("Your best set so far is {0}", Units.w(hi)))
+            }
+        }
+    }
+
+    /// What it works, and how to do it.
+    private var works: some View {
+        RedCard {
+            HStack(spacing: 14) {
+                BodyThumb(heat: heatOf([exercise]), female: model.bodyFemale).frame(width: 128)
+                VStack(alignment: .leading, spacing: 6) {
+                    Caption(tr("Works mostly"), Brand.link)
+                    Text(exercise.muscle.label).font(Typo.title).foregroundStyle(Brand.ink)
+                    Small(exercise.gear.label + (exercise.timed ? " · " + tr("Logged in seconds") : ""))
+                    SmallButton(tr("How to"), quiet: true) { how = true }
+                }
+            }
+            if perHand { Small(tr("Log it: the weight of one dumbbell. Two 35s = 35.")) }
+        }
     }
 
     // MARK: coach's next
@@ -304,7 +279,7 @@ struct ExercisePage: View {
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         let pts = ExerciseProgress.series(st.sessions, m).filter { p in days.map { p.timestamp >= now - Int64($0) * 86_400_000 } ?? true }
         VStack(alignment: .leading, spacing: 8) {
-            caps(tr("Progress"))
+            Text(tr("Progress")).font(Typo.title).foregroundStyle(Brand.ink)
             if pts.count >= 2, let first = pts.first, let last = pts.last {
                 let diff = last.value - first.value
                 let month = Date(timeIntervalSince1970: Double(first.timestamp) / 1000)
@@ -472,33 +447,6 @@ struct ExercisePage: View {
                 .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
                 .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
             }
-        }
-    }
-
-    // MARK: how to
-    private var howTo: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            ExerciseMusclesCard(exercise: exercise)
-            caps(tr("How to"))
-            ExercisePoses(name: exercise.name)
-            if let h = ExerciseHowTo.forName(exercise.name) {
-                ForEach(Array(([h.setup] + h.cues).enumerated()), id: \.offset) { i, step in
-                    HStack(alignment: .top, spacing: 10) {
-                        Text("\(i + 1)").font(Typo.number(24)).foregroundStyle(Brand.link).frame(width: 22)
-                        Text(step).font(Typo.body).foregroundStyle(Brand.ink).padding(.top, 2)
-                    }
-                }
-                Text(tr("Avoid: {0}", h.mistake)).font(Typo.body).foregroundStyle(Brand.muted)
-            } else {
-                Text(tr("This is your own exercise, so there are no instructions. Move with control and stop if anything hurts.")).font(Typo.body)
-            }
-            if perHand {
-                Text(tr("Log it: the weight of one dumbbell. Two 35s = 35.")).font(Typo.body).foregroundStyle(Brand.blueInk)
-                    .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Brand.blueSoft, in: RoundedRectangle(cornerRadius: 16))
-            }
-            Text(tr("General guidance only, not a substitute for in-person coaching. Stop if you feel pain."))
-                .font(Typo.small).foregroundStyle(Brand.muted)
         }
     }
 

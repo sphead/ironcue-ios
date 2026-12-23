@@ -19,7 +19,7 @@ struct SignInPanel: View {
     var body: some View {
         ZStack(alignment: .top) {
             TabPageBackground()
-            BarbellPicture(name: "low").scaleEffect(1.22).frame(maxWidth: .infinity).padding(.top, 34)
+            ForgeView(piece: .kettlebell, stage: 0).frame(maxWidth: .infinity).frame(height: 300).padding(.top, 54)
             LinearGradient(stops: [.init(color: Brand.page.opacity(0), location: 0.28), .init(color: Brand.page, location: 0.52)], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
             HStack { Spacer(); LanguageButton() }.padding(.horizontal, 18).padding(.top, 6).zIndex(1)
@@ -32,9 +32,9 @@ struct SignInPanel: View {
         VStack(alignment: .leading, spacing: 10) {
             Spacer(minLength: 220)
             LogoMark(size: 56).clipShape(RoundedRectangle(cornerRadius: 16)).accessibilityHidden(true)
-            Text(tr("Keep your training safe")).font(Typo.jakarta(34, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink)
+            Text(tr("Your iron starts rough")).font(Typo.jakarta(34, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink)
                 .fixedSize(horizontal: false, vertical: true)
-            Text(tr("Sign in so you can back up your workouts and train with friends. It's optional.")).font(Typo.body).foregroundStyle(Brand.muted)
+            Text(tr("Every workout shapes it. Your coach suggests each weight, and you decide what to lift. Signing in backs it up; it's optional.")).font(Typo.body).foregroundStyle(Brand.muted)
                 .fixedSize(horizontal: false, vertical: true).padding(.bottom, 8)
 
             if let error {
@@ -489,149 +489,6 @@ struct OnboardingDetailsView: View {
             .padding(14)
             .background(Brand.card, in: RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.line))
-    }
-}
-
-struct ProfileForm: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    let isOnboarding: Bool
-    @State private var p: Profile
-    @State private var ageText: String
-    @State private var bodyweightText: String
-    @State private var error: String?
-
-    init(isOnboarding: Bool, initial: Profile) {
-        self.isOnboarding = isOnboarding
-        _p = State(initialValue: initial)
-        _ageText = State(initialValue: initial.age.map(String.init) ?? "")
-        _bodyweightText = State(initialValue: initial.bodyweightKg.map { Units.num($0) } ?? "")
-    }
-
-    private var splitText: String {
-        p.daysPerWeek <= 3 ? tr("Full-body sessions") : (p.daysPerWeek == 4 ? tr("Upper / lower split") : tr("Push / pull / legs split"))
-    }
-
-    var body: some View {
-        Form {
-            if isOnboarding {
-                Section {
-                    VStack(alignment: .leading, spacing: 12) {
-                        StepHeader(step: 3, title: tr("Your details"))
-                        Text((p.displayName.map { tr("Hi {0}! ", $0) } ?? "") +
-                             tr("Last step. Tell your coach a little about you and your training so it can build today's workout."))
-                            .font(Typo.body)
-                    }
-                    .padding(.vertical, 6)
-                }
-            }
-
-            Section(tr("Your name")) {
-                TextField(tr("Your name"), text: Binding(get: { p.displayName ?? "" }, set: { p.displayName = $0 }))
-                    .textContentType(.givenName)
-            }
-
-            // Same cards as setup, so it looks familiar.
-            Section(tr("Main goal")) {
-                HStack(spacing: 8) {
-                    miniCard(tr("Stronger"), tr("Heavy, low reps"), p.goal == .strength) { p.goal = .strength }
-                    miniCard(tr("Muscle"), tr("Moderate weights"), p.goal == .hypertrophy) { p.goal = .hypertrophy }
-                    miniCard(tr("Fit"), tr("Lighter, more reps"), p.goal == .endurance) { p.goal = .endurance }
-                }
-                .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
-            }
-            Section(tr("Days a week")) {
-                HStack(spacing: 6) {
-                    ForEach(2...6, id: \.self) { d in miniCard("\(d)", nil, p.daysPerWeek == d) { p.daysPerWeek = d } }
-                }
-                .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
-                Text(splitText).font(.footnote).foregroundStyle(.secondary)
-            }
-            Section(tr("Where you train")) {
-                HStack(spacing: 8) {
-                    miniCard(tr("Gym"), tr("Full equipment"), p.equipment == .fullGym) { p.equipment = .fullGym }
-                    miniCard(tr("Home"), tr("Dumbbells"), p.equipment == .dumbbells) { p.equipment = .dumbbells }
-                    miniCard(tr("No gear"), tr("Bodyweight"), p.equipment == .bodyweight) { p.equipment = .bodyweight }
-                }
-                .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
-            }
-
-            Section(tr("Experience")) {
-                Picker(tr("Experience"), selection: $p.experience) {
-                    ForEach(Experience.allCases, id: \.self) { e in
-                        VStack(alignment: .leading) {
-                            Text(e.label)
-                            Text(e.blurb).font(.footnote).foregroundStyle(.secondary)
-                        }.tag(e)
-                    }
-                }
-                .pickerStyle(.inline)
-                .labelsHidden()
-            }
-
-
-            Section(tr("Weight units")) {
-                Picker(tr("Weight units"), selection: $p.useLbs) {
-                    Text(tr("Kilograms (kg)")).tag(false)
-                    Text(tr("Pounds (lb)")).tag(true)
-                }
-                .pickerStyle(.segmented)
-                .onChange(of: p.useLbs) { old, new in
-                    // Keep the typed bodyweight meaning the same thing in the new unit.
-                    Units.lbs = old
-                    let kg = Double(bodyweightText.replacingOccurrences(of: ",", with: ".")).map { Units.fromDisplay($0) }
-                    Units.lbs = new
-                    if let kg { bodyweightText = Units.num(kg) }
-                }
-            }
-
-            Section {
-                Picker(tr("Sex"), selection: Binding(get: { p.sex ?? "" }, set: { p.sex = $0.isEmpty ? nil : $0 })) {
-                    Text(tr("Prefer not to say")).tag("")
-                    Text(tr("Male")).tag("M")
-                    Text(tr("Female")).tag("F")
-                }
-                TextField(tr("Age"), text: $ageText).keyboardType(.numberPad)
-                TextField(tr("Bodyweight ({0})", p.useLbs ? "lb" : "kg"), text: $bodyweightText).keyboardType(.decimalPad)
-            } header: {
-                Text(tr("About you (optional)"))
-            } footer: {
-                Text(tr("Lets the coach suggest your first weights instead of asking you to guess. Stays on this iPhone."))
-            }
-
-            if let error {
-                Section { Text(error).foregroundStyle(Brand.down) }
-            }
-
-            Section {
-                PrimaryButton(title: isOnboarding ? tr("Build my first plan") : tr("Save")) { save() }
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-            }
-        }
-        .font(Typo.body)
-        .navigationTitle(isOnboarding ? "" : tr("Training settings"))
-        .onAppear { Units.lbs = p.useLbs }
-    }
-
-    private func save() {
-        let name = (p.displayName ?? "").trimmingCharacters(in: .whitespaces)
-        if name.isEmpty { error = tr("Please enter your name."); return }
-        var out = p
-        out.displayName = name
-        if ageText.trimmingCharacters(in: .whitespaces).isEmpty {
-            out.age = nil
-        } else if let a = Int(ageText), (LegalText.minAge...99).contains(a) {
-            out.age = a
-        } else {
-            error = tr("Ironcue is for adults 18 and over. Enter an age from 18 to 99, or leave it blank.")
-            return
-        }
-        Units.lbs = out.useLbs
-        out.bodyweightKg = Double(bodyweightText.replacingOccurrences(of: ",", with: "."))
-            .flatMap { $0 > 0 ? Units.fromDisplay($0) : nil }
-        model.saveProfile(out)
-        if !isOnboarding { dismiss() }
     }
 }
 
