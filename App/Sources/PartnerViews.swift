@@ -666,7 +666,7 @@ struct CrewHeroCard: View {
                 if let flame { StreakFlame(weeks: flame, base: 18) }
                 Text(value).font(Typo.bodyBold).foregroundStyle(Brand.ink)
             }
-            Text(label).font(Typo.small).foregroundStyle(Brand.blueInk).lineLimit(2)
+            Text(label).font(Typo.small).foregroundStyle(Brand.blueInk).lineLimit(3)
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)

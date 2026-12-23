@@ -79,7 +79,7 @@ private struct QuickPanel: View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
             tile("scalemass", tr("Weight")) { Segments(options: [(true, "lb"), (false, "kg")], selected: model.useLbs) { if $0 != model.useLbs { model.toggleUnits() } } }
             tile("bell", tr("Reminders")) {
-                HStack { Small(notify.reminders ? time : tr("Off")); Spacer(minLength: 4); Toggle(tr("Reminders"), isOn: Binding(get: { notify.reminders }, set: remind)).labelsHidden().tint(Brand.blue) }.frame(minHeight: 44)
+                HStack { Small(notify.reminders ? time : tr("No reminders")); Spacer(minLength: 4); Toggle(tr("Reminders"), isOn: Binding(get: { notify.reminders }, set: remind)).labelsHidden().tint(Brand.blue) }.frame(minHeight: 44)
             }
             tile("calendar", tr("Days a week")) {
                 HStack {
@@ -402,7 +402,7 @@ struct TrainingSettingsPage: View {
             Segments(options: (2...6).map { ($0, "\($0)") }, selected: p.daysPerWeek) { p.daysPerWeek = $0 }
             Caption(tr("Where you train"))
             place(.fullGym, "dumbbell", tr("Gym"), tr("Full equipment"))
-            place(.dumbbells, "house", tr("Home"), tr("Dumbbells"))
+            place(.dumbbells, "house", tr("At home"), tr("Dumbbells"))
             place(.bodyweight, "figure.strengthtraining.functional", tr("No gear"), tr("Bodyweight"))
             Caption(tr("Experience"))
             Segments(options: [(Experience.beginner, tr("New")), (.intermediate, tr("Some")), (.advanced, tr("Experienced"))], selected: p.experience) { p.experience = $0 }
@@ -424,7 +424,8 @@ struct TrainingSettingsPage: View {
     private var ticket: (name: String, week: [String?], program: TrainingProgram?) {
         if let q = model.programView?.program, q.dayOptions.contains(p.daysPerWeek) { return (q.name, ProgramTicket.week(q, days: p.daysPerWeek), q) }
         let n = p.daysPerWeek
-        let (name, letters): (String, [String]) = n <= 3 ? (tr("Full-body sessions"), ["F", "F", "F"]) : n == 4 ? (tr("Upper / lower split"), ["U", "L", "U", "L"]) : (tr("Push / pull / legs split"), ["P", "P", "L", "P", "P", "L"])
+        func letter(_ s: String) -> String { String(tr(s).prefix(1)) }
+        let (name, letters): (String, [String]) = n <= 3 ? (tr("Full-body sessions"), Array(repeating: letter("Full body"), count: 3)) : n == 4 ? (tr("Upper / lower split"), ["Upper", "Lower", "Upper", "Lower"].map(letter)) : (tr("Push / pull / legs split"), ["Push", "Pull", "Legs", "Push", "Pull", "Legs"].map(letter))
         return (name, ProgramTicket.spread(letters, days: n), nil)
     }
 

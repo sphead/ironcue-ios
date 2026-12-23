@@ -153,7 +153,7 @@ private struct MonthCard: View {
                     HStack(spacing: 14) {
                         IconTile(icon: "trophy.fill")
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(tr("{0} challenge", monthLabel(Date()))).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                            Text(tr("{0} challenge", I18n.lang == "en" ? monthLabel(Date()) : monthLabel(Date()).lowercased())).font(Typo.bodyBold).foregroundStyle(Brand.ink)
                             Small(c.joined ? tr("You're in") : tr("You can join on your own"))
                         }
                         Spacer(minLength: 0)
@@ -793,7 +793,7 @@ private struct MonthChallenges: View {
                     JarView(filled: n, total: c.target).frame(maxWidth: .infinity)
                     HStack(spacing: 14) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(tr("{0} challenge", monthLabel(Date()))).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                            Text(tr("{0} challenge", I18n.lang == "en" ? monthLabel(Date()) : monthLabel(Date()).lowercased())).font(Typo.bodyBold).foregroundStyle(Brand.ink)
                             Small((c.joined ? tr("{0} of {1} workouts", n, c.target) : challengeTitle(c.kind, c.target)) + " · " + tr("{0} days left", daysLeft(c.endsAt)))
                         }
                         Spacer(minLength: 0)

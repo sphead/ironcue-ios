@@ -53,7 +53,7 @@ struct Segments<T: Hashable>: View {
                 let on = v == selected
                 Button { onSelect(v) } label: {
                     Text(label).font(Typo.bodyBold).foregroundStyle(on ? Brand.blueInk : Brand.muted)
-                        .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.75)
+                        .multilineTextAlignment(.center).lineLimit(label.contains(" ") ? 2 : 1).minimumScaleFactor(0.65)
                         .frame(maxWidth: .infinity, minHeight: 46)
                         .background(on ? Brand.blueSoft : .clear, in: RoundedRectangle(cornerRadius: 12))
                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(on ? Brand.blueBorder : .clear))
