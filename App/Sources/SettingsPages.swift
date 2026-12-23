@@ -424,7 +424,7 @@ struct TrainingSettingsPage: View {
     private var ticket: (name: String, week: [String?], program: TrainingProgram?) {
         if let q = model.programView?.program, q.dayOptions.contains(p.daysPerWeek) { return (q.name, ProgramTicket.week(q, days: p.daysPerWeek), q) }
         let n = p.daysPerWeek
-        func letter(_ s: String) -> String { String(tr(s).prefix(1)) }
+        func letter(_ s: String) -> String { String(tr(s).replacingOccurrences(of: "Tren ", with: "").prefix(1)).uppercased() }
         let (name, letters): (String, [String]) = n <= 3 ? (tr("Full-body sessions"), Array(repeating: letter("Full body"), count: 3)) : n == 4 ? (tr("Upper / lower split"), ["Upper", "Lower", "Upper", "Lower"].map(letter)) : (tr("Push / pull / legs split"), ["Push", "Pull", "Legs", "Push", "Pull", "Legs"].map(letter))
         return (name, ProgramTicket.spread(letters, days: n), nil)
     }
