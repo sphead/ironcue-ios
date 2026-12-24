@@ -12,11 +12,11 @@ struct LockedCard: View {
 
 private func proEnd(_ locked: Bool) -> AnyView { locked ? Text(tr("Pro")).font(Typo.label).foregroundStyle(Brand.link).any() : Arrow().any() }
 
-/// A white tile behind the exercise pictures, so they look the same on every card.
+/// The exercise's small picture, the same on every card.
 struct LiftPic: View {
     let name: String
     var size: CGFloat = 44
-    var body: some View { ExerciseThumb(name: name, size: size).background(.white, in: RoundedRectangle(cornerRadius: 13)).clipShape(RoundedRectangle(cornerRadius: 13)) }
+    var body: some View { ExerciseThumb(name: name, size: size) }
 }
 
 struct EmptyBox: View {

@@ -2,44 +2,10 @@ import SwiftUI
 import StoreKit
 import RepWiseCore
 
-/// Bundle file name for an exercise's pictures: "Barbell Bench Press" → ex_barbell_bench_press (same rule as Android).
+/// Bundle file name for an exercise's picture and video: "Barbell Bench Press" → ex_barbell_bench_press (same rule as Android).
 func exerciseClipName(_ englishName: String) -> String {
     let parts = englishName.lowercased().split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }
     return "ex_" + parts.joined(separator: "_")
-}
-
-/// The exercise's start and peak positions, switching every second so you see the movement.
-/// Pictures are RepDB's (downloaded at build time into the app bundle; credit shown under them).
-/// Nothing is shown for exercises without pictures (your own exercises).
-struct ExerciseClip: View {
-    let name: String
-    @State private var peak = false
-
-    var body: some View {
-        let base = exerciseClipName(I18n.english(name))
-        let frames = ["start", "peak"].compactMap { pose in
-            Bundle.main.path(forResource: "\(base)_\(pose)", ofType: "webp").flatMap(UIImage.init(contentsOfFile:))
-        }
-        if !frames.isEmpty {
-            VStack(spacing: 4) {
-                Image(uiImage: frames[peak && frames.count > 1 ? 1 : 0])
-                    .resizable()
-                    .scaledToFit()
-                    .frame(maxWidth: 260)
-                    .clipShape(RoundedRectangle(cornerRadius: 14))
-                    .animation(.easeInOut(duration: 0.35), value: peak)
-                    .accessibilityLabel(tr("Demonstration of {0}", name))
-                Text(tr("Illustration: RepDB (repdb.co)")).font(Typo.small).foregroundStyle(Brand.muted)
-            }
-            .frame(maxWidth: .infinity)
-            .task(id: base) {
-                while !Task.isCancelled && frames.count > 1 {
-                    try? await Task.sleep(for: .seconds(1))
-                    peak.toggle()
-                }
-            }
-        }
-    }
 }
 
 // MARK: - Warm-ups (workout focus card)

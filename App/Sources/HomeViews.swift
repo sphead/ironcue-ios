@@ -162,9 +162,7 @@ struct HomeView: View {
                         .font(Typo.small).foregroundStyle(Brand.muted)
                     HStack(spacing: 8) {
                         ForEach(Array(p.items.prefix(3).enumerated()), id: \.offset) { _, item in
-                            ExerciseThumb(name: item.exercise.name, size: 50).frame(width: 56, height: 56)
-                                .background(.white, in: RoundedRectangle(cornerRadius: 16))
-                                .clipShape(RoundedRectangle(cornerRadius: 16))
+                            ExerciseThumb(name: item.exercise.name, size: 56)
                                 .accessibilityElement().accessibilityLabel(item.exercise.name + ", " + setsLine(item))
                         }
                         if p.items.count > 3 {
@@ -301,7 +299,7 @@ struct TrainView: View {
                 let at = min(part, items.count - 1), it = items[at]
                 WorkoutStrip(minutes: items.map { max(1, Int(SessionPlanner.estimateMinutes([$0]).rounded())) }, selected: $part, names: items.map(\.exercise.name))
                 HStack(spacing: 12) {
-                    ExerciseThumb(name: it.exercise.name, size: 48).background(.white, in: RoundedRectangle(cornerRadius: 14)).clipShape(RoundedRectangle(cornerRadius: 14))
+                    ExerciseThumb(name: it.exercise.name, size: 48)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(it.exercise.name).font(Typo.bodyBold).foregroundStyle(Brand.ink)
                         Small(partLine(it))
