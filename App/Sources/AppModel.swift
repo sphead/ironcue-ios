@@ -641,6 +641,13 @@ final class AppModel {
 
     func undoTooHeavy(_ r: RepWiseStore.TooHeavyResult) { store.undoTooHeavy(r); refresh() }
 
+    // MARK: your own exercises that are now ours
+
+    var joinOffers: [JoinOffer] { store.joinOffers }
+    var joined: [JoinedExercise] { store.data.joined }
+    func joinExercises(_ ids: Set<Int64>) { store.join(ids); refresh() }
+    func undoJoin() { store.undoJoin(); refresh() }
+
     // MARK: workout logging
 
     func startPlannedWorkout() {

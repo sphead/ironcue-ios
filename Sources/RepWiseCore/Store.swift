@@ -133,11 +133,13 @@ public struct AppData: Codable, Sendable {
     public var badgeFacts: String?
     /// Finished programs' pieces, oldest first.
     public var shelf: [ShelfPiece] = []
+    /// Your own exercises that were joined with ours, with what it takes to undo it.
+    public var joined: [JoinedExercise] = []
     public init() {}
 
     enum CodingKeys: String, CodingKey {
         case profile, workouts, feedback, account, signInSkipped, legal, nextId, customExercises, block, goals, pro, routines, body
-        case program, programWorkoutId, deleted, trial, upNext, badgeFacts, shelf
+        case program, programWorkoutId, deleted, trial, upNext, badgeFacts, shelf, joined
     }
 
     public init(from decoder: Decoder) throws {
@@ -162,6 +164,7 @@ public struct AppData: Codable, Sendable {
         upNext = Array((try c.decodeIfPresent([Int64].self, forKey: .upNext) ?? []).prefix(6))
         badgeFacts = try c.decodeIfPresent(String.self, forKey: .badgeFacts)
         shelf = try c.decodeIfPresent([ShelfPiece].self, forKey: .shelf) ?? []
+        joined = try c.decodeIfPresent([JoinedExercise].self, forKey: .joined) ?? []
     }
 }
 
@@ -207,7 +210,7 @@ public struct HistoryItem: Identifiable, Sendable {
 /// All app data and every operation on it. Not thread-safe: use from the main actor.
 public final class RepWiseStore {
     public internal(set) var data: AppData
-    private let catalog: [ExerciseInfo]
+    let catalog: [ExerciseInfo]
     /// Built-in exercises plus your own.
     /// Built-in names are shown in the phone's language; your own exercises keep the name you gave them.
     /// Ids of the exercises logged in seconds (plank, side plank, farmer's walk).

@@ -24,6 +24,8 @@ struct ExercisePicker: View {
     @State private var picked: [Int64] = []
     @State private var details: ExerciseInfo?
     @State private var trends: [Int64: ExerciseTrend] = [:]
+    @State private var offers = 0
+    @State private var joining = false
 
     private var multi: Bool { onPickMany != nil }
     private var gym: Equipment? { myGym && equipment != nil && equipment != .fullGym ? equipment : nil }
@@ -57,6 +59,9 @@ struct ExercisePicker: View {
                 if filtering { summary(res.count) }
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 10) {
+                        if !filtering && offers > 0 {
+                            Rows([Line("dumbbell", offers == 1 ? tr("1 of your own exercises is now in Ironcue") : tr("{0} of your own exercises are now in Ironcue", offers), tr("Join them and keep one history")) { joining = true }.any()])
+                        }
                         if !filtering && !often.isEmpty {
                             Caption(tr("You do these often"))
                             Rows(often.compactMap { byId[$0] }.map { card($0).any() })
@@ -82,7 +87,8 @@ struct ExercisePicker: View {
             }
         }
         .tint(Brand.link)
-        .task { trends = model.exerciseTrends() }
+        .task { trends = model.exerciseTrends(); offers = model.joinOffers.count }
+        .sheet(isPresented: $joining, onDismiss: { offers = model.joinOffers.count; trends = model.exerciseTrends() }) { JoinExercisesView() }
         .sheet(item: $details) { e in
             ExercisePage(exercise: e, onAdd: { toggle(e); details = nil }, added: picked.contains(e.id))
         }

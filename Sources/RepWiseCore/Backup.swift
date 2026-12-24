@@ -112,6 +112,24 @@ public enum BackupMerge {
         return list.filter { seen.insert(key($0)).inserted }
     }
 
+    /// `b` with the exercises you joined under our names, so a backup made before the join doesn't bring yours back.
+    public static func renamed(_ b: Backup, _ joined: [String: String]) -> Backup {
+        if joined.isEmpty { return b }
+        let to = Dictionary(joined.map { ($0.key.lowercased(), $0.value) }, uniquingKeysWith: { _, new in new })
+        func n(_ s: String) -> String { to[s.lowercased()] ?? s }
+        var out = b
+        out.exercises.removeAll { $0.custom && to[$0.name.lowercased()] != nil }
+        for w in out.workouts.indices {
+            for i in out.workouts[w].sets.indices { out.workouts[w].sets[i].exercise = n(out.workouts[w].sets[i].exercise) }
+            for i in out.workouts[w].notes.indices { out.workouts[w].notes[i].exercise = n(out.workouts[w].notes[i].exercise) }
+        }
+        for i in out.feedback.indices { out.feedback[i].exercise = n(out.feedback[i].exercise) }
+        for r in out.routines.indices {
+            for i in out.routines[r].items.indices { out.routines[r].items[i].exercise = n(out.routines[r].items[i].exercise) }
+        }
+        return out
+    }
+
     /// `local` is this phone's data (its exercises = every exercise in the phone's library).
     public static func plan(local: Backup, remote: Backup) -> Plan {
         let tomb = local.deleted.union(remote.deleted)
@@ -347,7 +365,7 @@ extension RepWiseStore {
     /// Applies a backup to this phone. Returns how many workouts were added.
     @discardableResult
     public func mergeBackup(_ remote: Backup) -> Int {
-        let plan = BackupMerge.plan(local: backupSnapshot(forUpload: false), remote: remote)
+        let plan = BackupMerge.plan(local: backupSnapshot(forUpload: false), remote: BackupMerge.renamed(remote, joinedNames))
         if !plan.isEmpty {
             for e in plan.addExercises {
                 guard let m = Muscle(rawValue: e.muscle), let eq = EquipType(rawValue: e.equip) else { continue }

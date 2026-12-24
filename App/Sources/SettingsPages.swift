@@ -197,6 +197,7 @@ struct AccountView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
     @State private var importing = false
+    @State private var joining = false
     @State private var signingOut = false
     @State private var deleting = false
     @State private var deleteError: String?
@@ -217,6 +218,7 @@ struct AccountView: View {
             }
         }
         .csvImport(isPresented: $importing)
+        .sheet(isPresented: $joining) { JoinExercisesView() }
         .navigationDestination(isPresented: $showPro) { ProView() }
         .sheet(item: $doc) { LegalDocSheet(doc: $0) }
         .sheet(isPresented: $safety) { SafetySheet() }
@@ -244,9 +246,17 @@ struct AccountView: View {
             model.account != nil ? SwitchLine("icloud", tr("Back up automatically"), on: model.backup.enabled) { model.backup.setEnabled($0) }.any() : nil,
             ExportLine().any(),
             Line("plus", tr("Import workouts (CSV)"), tr("From another app's export, or an Ironcue export")) { importing = true }.any(),
+            joinLine,
         ])
         Rows([SwitchLine("chart.bar", tr("Share usage and crash reports"), tr("Anonymous. Turning it off deletes what was sent."), on: Telemetry.shared.choice == .yes) { Telemetry.shared.setChoice($0) }.any()])
         danger
+    }
+
+    /// Only when there's something to join or to undo.
+    private var joinLine: AnyView? {
+        let offers = model.joinOffers.count, joined = model.joined.count
+        guard offers + joined > 0 else { return nil }
+        return Line("dumbbell", tr("Your own exercises"), offers > 0 ? tr("Join them and keep one history") : tr("{0} joined · Undo", joined)) { joining = true }.any()
     }
 
     private var backupCard: some View {

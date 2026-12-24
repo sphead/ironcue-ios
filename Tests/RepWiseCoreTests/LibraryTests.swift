@@ -7,8 +7,8 @@ final class LibraryTests: XCTestCase {
     private let library = ExerciseCatalog.library()
 
     func testLibraryIsComplete() {
-        XCTAssertEqual(library.count, 203)
-        XCTAssertEqual(Set(library.map { $0.name.lowercased() }).count, 203)
+        XCTAssertEqual(library.count, 229)
+        XCTAssertEqual(Set(library.map { $0.name.lowercased() }).count, 229)
         XCTAssertEqual(library.first?.name, "Barbell Bench Press")
         XCTAssertEqual(library[48].name, "Dead Bug")
         XCTAssertEqual(library[48].id, 49)
