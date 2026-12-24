@@ -48,15 +48,15 @@ final class IronRulesTests: XCTestCase {
     }
 
     func testTheGoalPicksThePieceOnlyWithoutAProgram() {
-        XCTAssertEquals(IronPiece.of(program: nil, goal: .strength), .plate)
-        XCTAssertEquals(IronPiece.of(program: nil, goal: .hypertrophy), .dumbbell)
-        XCTAssertEquals(IronPiece.of(program: nil, goal: .endurance), .kettlebell)
-        XCTAssertEquals(IronPiece.of(program: nil, goal: nil), .kettlebell)
-        XCTAssertEquals(IronPiece.of(program: "first_steps", goal: .hypertrophy), IronPiece.of(program: "first_steps"))
+        XCTAssertEqual(IronPiece.of(program: nil, goal: .strength), .plate)
+        XCTAssertEqual(IronPiece.of(program: nil, goal: .hypertrophy), .dumbbell)
+        XCTAssertEqual(IronPiece.of(program: nil, goal: .endurance), .kettlebell)
+        XCTAssertEqual(IronPiece.of(program: nil, goal: nil), .kettlebell)
+        XCTAssertEqual(IronPiece.of(program: "first_steps", goal: .hypertrophy), IronPiece.of(program: "first_steps"))
     }
 
     func testTurningShapesAndTodaysNumber() {
-        XCTAssertEquals((0...11).map(Forge.turning), [0, 2, 2, 4, 4, 6, 6, 8, 8, 10, 10, 10])
-        XCTAssertEquals(TodayLift.round(9768), 9800); XCTAssertEquals(TodayLift.round(456), 460); XCTAssertNil(TodayLift.kg(nil))
+        XCTAssertEqual((0...11).map(Forge.turning), [0, 2, 2, 4, 4, 6, 6, 8, 8, 10, 10, 10])
+        XCTAssertEqual(TodayLift.round(9768), 9800); XCTAssertEqual(TodayLift.round(456), 460); XCTAssertNil(TodayLift.kg(nil))
     }
 }
