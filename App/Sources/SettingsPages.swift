@@ -235,7 +235,7 @@ struct AccountView: View {
 
     @ViewBuilder private var health: some View {
         RingIcon(icon: "heart")
-        Rows([AppleHealthRows().any(), HealthSync.available ? CardioRows().any() : nil])
+        Rows([AppleHealthRows().any(), HealthSync.available ? CardioRows().any() : nil, HealthSync.available ? StepsRow().any() : nil])
         Rows([Line("cross.case", tr("Retake health check"), tr("Update your answers if your health has changed")) { healthCheck = true }.any()])
         Small(tr("Ironcue only saves and reads what you turn on here."), center: true)
     }
@@ -470,6 +470,17 @@ struct AppleHealthRows: View {
 }
 
 /// "Count runs and rides", and this week's from Apple Health (time and distance only).
+/// "Show my steps": off by default.
+struct StepsRow: View {
+    @State private var on = HealthSync.stepsEnabled
+    var body: some View {
+        SwitchLine("figure.walk", tr("Show my steps"), tr("On Home, only for you. They stay on this phone and don't count toward your crew goal."), on: on) { want in
+            if !want { HealthSync.stepsEnabled = false; on = false; return }
+            Task { let ok = await HealthSync.requestStepsAccess(); HealthSync.stepsEnabled = ok; on = ok }
+        }
+    }
+}
+
 struct CardioRows: View {
     @Environment(PartnerModel.self) private var pm
     @State private var on = HealthSync.cardioEnabled

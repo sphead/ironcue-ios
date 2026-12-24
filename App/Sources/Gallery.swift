@@ -50,6 +50,7 @@ struct GalleryRoot: View {
                     }
                     if n == "celebrate" { model.finishWorkout() }
                 }
+                StepsLine.sample = [2100, 6600, 2500, 2050, 2650, 1900, 936]
                 ready = true; Gallery.shown(Date())
             }
     }
@@ -73,6 +74,8 @@ struct GalleryRoot: View {
         case "programs": return AnyView(ProgramsTab(onStarted: {}))
         case "quiz": return nav(QuizPage(experience: .intermediate, days: 4, equipment: .fullGym, onPick: { _ in }))
         case "routine": return AnyView(RoutineEditor(initial: Routine(name: "Push", items: [RoutineItem(exerciseId: ex.id, sets: 4, reps: 8)])))
+        case "steps": return AnyView(StepsPage(days: [2100, 6600, 2500, 2050, 2650, 1900, 936]) {})
+        case "own": return AnyView(JoinExercisesView())
         case "picker": return AnyView(ExercisePicker(exercises: model.exercises, onPick: { _ in }))
         case "exercise": return AnyView(ExercisePage(exercise: ex))
         case "howto": return AnyView(HowToSheet(name: ex.name))
