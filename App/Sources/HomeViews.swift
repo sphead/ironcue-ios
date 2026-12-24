@@ -397,7 +397,9 @@ struct TrainView: View {
 /// You = your own profile, like a social profile: the bell and a gear for Settings sit in the top bar.
 struct YouView: View {
     @Environment(AppModel.self) private var model
+    var goToWorkout: () -> Void = {}
     @State private var path: [YouPage] = []
+    @State private var saved = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -405,6 +407,9 @@ struct YouView: View {
                 HStack {
                     Text(model.socialProfile.map { "@\($0.username)" } ?? tr("You")).font(Typo.jakarta(28, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink).lineLimit(1)
                     Spacer()
+                    if model.socialProfile != nil {
+                        Button { saved = true } label: { Image(systemName: "bookmark").font(.title3).foregroundStyle(Brand.ink).frame(width: 44, height: 44) }.accessibilityLabel(tr("Saved"))
+                    }
                     BellButton()
                     Button { path.append(.settings) } label: {
                         Image(systemName: "gearshape").font(.title3).foregroundStyle(Brand.ink).frame(width: 44, height: 44)
@@ -437,6 +442,7 @@ struct YouView: View {
             // Load your profile here too, so You never stays empty until Community has been opened.
             .task { if model.account != nil { await model.loadSocial() } }
             .navigationDestination(for: YouPage.self) { p in YouPageView(page: p, path: $path) }
+            .sheet(isPresented: $saved) { SavedPostsView(goToWorkout: { saved = false; goToWorkout() }) }
         }
     }
 }

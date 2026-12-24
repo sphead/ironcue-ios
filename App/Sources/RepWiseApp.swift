@@ -299,7 +299,7 @@ struct MainTabs: View {
                 .safeAreaInset(edge: .bottom) { resumeBar }
                 .tabItem { Label(tr("Community"), systemImage: "person.2.fill") }
                 .tag(MainTab.together)
-            YouView()
+            YouView(goToWorkout: { showWorkout = true })
                 .safeAreaInset(edge: .bottom) { resumeBar }
                 .tabItem { Label { Text(tr("You")) } icon: { Image(uiImage: InitialTabIcon.image(InitialTabIcon.letter(model))) } }
                 .tag(MainTab.you)
@@ -309,7 +309,7 @@ struct MainTabs: View {
         // The tab bar shrinks while you scroll down and comes back when you scroll up.
         .steadyTabBar()
         // Your profile is loaded at start, so You, Home and the coach show your name straight away.
-        .task { if model.account != nil && model.socialProfile == nil { await model.loadSocial() } }
+        .task(id: model.account != nil) { await model.warmProfile() }
         // Load both bodies once at start, so muscle colours show at once when a body screen opens.
         .task { _ = BodyScene.Model.load(female: false); _ = BodyScene.Model.load(female: true) }
         // Discarding (or finishing) ends the workout: close the full-screen workout so the tabs come back,

@@ -116,15 +116,15 @@ struct CommunityTab: View {
     @State private var invite = false
     @State private var path = NavigationPath()
     @State private var search = false
-    @State private var showSaved = false
     @State private var editProfile = false
     @State private var inbox = false
 
     var body: some View {
         NavigationStack(path: $path) {
-            Group {
+            VStack(spacing: 0) {
+                titleRow
                 if model.account != nil {
-                    // One page: who's training now, your crew in one row, Compete and Boards, then the feed.
+                    // One page: your crew in one slim row, one row of small buttons, then the posts.
                     FeedSection(openUser: { show($0) }, setUp: { editProfile = true }, openSearch: { search = true }, goToWorkout: goToWorkout,
                                 header: AnyView(CommunityTop(openUser: { show($0) }, search: { search = true }, invite: { invite = true },
                                                              open: { path.append($0) }, goToWorkout: goToWorkout)))
@@ -134,8 +134,7 @@ struct CommunityTab: View {
             }
             .tabPage()
             .navigationTitle(tr("Community"))
-            .navigationBarTitleDisplayMode(.large)
-            .toolbar { toolbarItems }
+            .toolbar(.hidden, for: .navigationBar)
             // Someone's profile is a page of its own, like yours.
             .navigationDestination(for: UserRef.self) { u in UserPageView(username: u.id, openPrograms: openPrograms, goToWorkout: goToWorkout) }
             .navigationDestination(for: CommunitySection.self) { sct in
@@ -170,7 +169,6 @@ struct CommunityTab: View {
                 SearchSheet(openUser: { u in search = false; show(u) }, openPrograms: { search = false; openPrograms() })
             }
             .sheet(isPresented: $editProfile) { ProfileEditor() }
-            .sheet(isPresented: $showSaved) { SavedPostsView(goToWorkout: goToWorkout) }
         }
         .onChange(of: partner.pendingCode) { _, c in if c != nil { path = NavigationPath([CommunitySection.crew]) } }
         .onAppear { if partner.pendingCode != nil { path = NavigationPath([CommunitySection.crew]) } }
@@ -178,16 +176,27 @@ struct CommunityTab: View {
 
     private func show(_ username: String) { path.append(UserRef(id: username)) }
 
+    /// The title and the icons share one row, so the posts start higher. Saved posts are on the You page.
+    private var titleRow: some View {
+        HStack(spacing: 2) {
+            Text(tr("Community")).font(Typo.jakarta(28, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink).lineLimit(1).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            if model.account != nil {
+                Button { search = true } label: { Image(systemName: "magnifyingglass").font(.title3).foregroundStyle(Brand.ink).frame(width: 44, height: 44) }
+                    .accessibilityLabel(tr("Search people and routines"))
+                BellButton()
+            }
+            AccountButton()
+        }
+        .padding(.leading, 18).padding(.trailing, 12).padding(.top, 10).padding(.bottom, 2)
+    }
+
     @ToolbarContentBuilder
     private var toolbarItems: some ToolbarContent {
         if model.account != nil {
             ToolbarItem(placement: .primaryAction) {
-                Button { search = true } label: { Image(systemName: "magnifyingglass").frame(width: 44, height: 44) }
+                Button { search = true } label: { Image(systemName: "magnifyingglass").foregroundStyle(Brand.ink).frame(width: 44, height: 44) }
                     .accessibilityLabel(tr("Search people and routines"))
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Button { showSaved = true } label: { Image(systemName: "bookmark").frame(width: 44, height: 44) }
-                    .accessibilityLabel(tr("Saved"))
             }
             ToolbarItem(placement: .primaryAction) { BellButton() }
         }
@@ -938,7 +947,8 @@ struct UserPageView: View {
 
     private var core: some View {
             ScrollView { LazyVStack(alignment: .leading, spacing: 12) {
-                if let p = page {
+                // Your own page: the copy from last time shows at once while the new one loads.
+                if let p = page ?? (embedded ? MyPage.saved(username) : nil) {
                     if p.official {
                         HStack(spacing: 10) {
                             Image(systemName: "checkmark.seal.fill").foregroundStyle(.white)

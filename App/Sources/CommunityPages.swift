@@ -74,8 +74,8 @@ func crewParts(_ crew: IroncueAPI.Crew, _ myId: String?, _ done: [String: Int]) 
 
 // MARK: - Community's top part
 
-/// Community's top part, above the feed: requests, your crew's bar (or "Your plate is on. Who's next?"), who's training
-/// now, something worth a cheer, then Compete, Boards and Train together.
+/// Community's top part, above the feed, kept slim so the posts come up quickly: requests, your crew in one row, who's
+/// training now, something worth a cheer, then one row of small buttons (this month, Compete, Boards, Train together).
 struct CommunityTop: View {
     @Environment(AppModel.self) private var model
     @Environment(PartnerModel.self) private var partner
@@ -86,123 +86,108 @@ struct CommunityTop: View {
     let open: (CommunitySection) -> Void
     let goToWorkout: () -> Void
     @State private var together = false
+    @AppStorage("crewRowClosed") private var crewRowClosed = false
 
     var body: some View {
         let crew = partner.crew.flatMap { $0.members.count > 1 ? $0 : nil }
         let duels = (model.duels?.list ?? []).filter { $0.status != "done" }
         VStack(alignment: .leading, spacing: 12) {
             FriendRequestBanner()
-            if let crew { CrewCard(crew: crew, open: { open(.crew) }, together: { together = true }) } else { StartCrewCard(invite: invite, crew: { open(.crew) }) }
-            TrainingNowStrip(onAdd: search, goToWorkout: goToWorkout)
-            if crew == nil { MonthCard { open(.challenges) } }
+            if let crew { CrewRow(crew: crew, open: { open(.crew) }, together: { together = true }) } else if !crewRowClosed { StartCrewRow(open: { open(.crew) }, invite: invite, close: { crewRowClosed = true }) }
+            if friends.trainingNow.contains(where: { $0.live != nil }) { TrainingNowStrip(onAdd: search, goToWorkout: goToWorkout) }
             WorthACheer(openUser: openUser)
-            HStack(alignment: .top, spacing: 10) {
-                tile("trophy.fill", tr("Compete"), duels.count) { open(.compete) }
-                tile("list.number", tr("Boards"), 0) { open(.boards) }
-                tile("person.2.fill", tr("Train together"), 0) { together = true }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    if let c = month { chip("trophy.fill", c.joined ? tr("{0}: {1} of {2}", monthName, min(c.progress, c.target), c.target) : tr("{0} challenge", I18n.lang == "en" ? monthName : monthName.lowercased()), hot: true) { open(.challenges) } }
+                    chip("flag.2.crossed.fill", tr("Compete"), count: duels.count) { open(.compete) }
+                    chip("list.number", tr("Boards")) { open(.boards) }
+                    chip("person.2.fill", tr("Train together")) { together = true }
+                    if crewRowClosed && crew == nil { chip("person.3.fill", tr("Start a crew")) { open(.crew) } }
+                }
+                .padding(.horizontal, 18)
             }
-            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, -18)
         }
         .padding(.top, 4)
         .task(id: model.socialProfile?.username) { await friends.refresh(); await model.loadDuels() }
         .sheet(isPresented: $together) { TrainTogetherSheet(onStarted: goToWorkout) }
     }
 
-    /// An icon over its name, and a count when something's waiting.
-    private func tile(_ icon: String, _ title: String, _ count: Int, _ action: @escaping () -> Void) -> some View {
+    /// This month's challenge: the workouts one first, something to join on your own.
+    private var month: SocialAPI.Challenge? {
+        let list = model.communityChallenges?.list ?? []
+        return list.first { $0.kind == "workouts" } ?? list.first
+    }
+    private var monthName: String { monthLabel(Date()) }
+
+    /// A small button: an icon, a word, and a count when something's waiting.
+    private func chip(_ icon: String, _ title: String, count: Int = 0, hot: Bool = false, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 8) {
-                IconTile(icon: icon).overlay(alignment: .topTrailing) {
-                    if count > 0 { Text("\(count)").font(Typo.caps).foregroundStyle(.white).padding(.horizontal, 7).frame(minHeight: 20).background(Brand.blue, in: Capsule()).offset(x: 8, y: -6) }
-                }
-                Text(title).font(Typo.label.weight(.bold)).foregroundStyle(Brand.ink).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.85)
+            HStack(spacing: 7) {
+                Image(systemName: icon).font(.system(size: 14, weight: .semibold)).foregroundStyle(hot ? Brand.blueInk : Brand.link).accessibilityHidden(true)
+                Text(title).font(Typo.label).foregroundStyle(hot ? Brand.blueInk : Brand.ink).lineLimit(1)
+                if count > 0 { Text("\(count)").font(Typo.caps).foregroundStyle(.white).padding(.horizontal, 7).frame(minHeight: 20).background(Brand.blue, in: Capsule()) }
             }
-            .padding(.horizontal, 6).padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: 96, maxHeight: .infinity)
-            .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+            .padding(.horizontal, 14).frame(minHeight: 44)
+            .background(hot ? Brand.blueSoft : Brand.card, in: Capsule())
+            .overlay(Capsule().stroke(hot ? Brand.blueBorder : Brand.line))
         }
         .buttonStyle(.plain)
     }
 }
 
-/// No crew yet: a bar with your plate on it, waiting for a friend's.
-private struct StartCrewCard: View {
-    @Environment(AppModel.self) private var model
-    let invite: () -> Void, crew: () -> Void
+/// One slim row at the top of Community: a small plate, a title with a line under it, and one button.
+private struct SlimRow<Art: View>: View {
+    let title: String, sub: String, button: String
+    let open: () -> Void, action: () -> Void
+    var close: (() -> Void)? = nil
+    @ViewBuilder let art: () -> Art
     var body: some View {
-        RedCard {
-            Caption(tr("Start a crew"), Brand.link)
-            HalvesView().frame(maxWidth: .infinity).frame(height: 210)
-            Text(tr("You have half a plate")).font(Typo.title).foregroundStyle(Brand.ink)
-            Small(tr("Invite a friend and they bring the other half."))
-            BigButton(tr("Invite a friend"), action: crew)
-            Button(tr("You both get Pro days"), action: invite).font(Typo.label).foregroundStyle(Brand.link).frame(maxWidth: .infinity, minHeight: 44).buttonStyle(.plain)
-        }
-    }
-}
-
-/// This month's challenge: something to join on your own.
-private struct MonthCard: View {
-    @Environment(AppModel.self) private var model
-    let open: () -> Void
-    var body: some View {
-        let list = model.communityChallenges?.list ?? []
-        if let c = list.first(where: { $0.kind == "workouts" }) ?? list.first {
+        HStack(spacing: 10) {
             Button(action: open) {
-                RedCard {
-                    HStack(spacing: 14) {
-                        IconTile(icon: "trophy.fill")
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(tr("{0} challenge", I18n.lang == "en" ? monthLabel(Date()) : monthLabel(Date()).lowercased())).font(Typo.bodyBold).foregroundStyle(Brand.ink)
-                            Small(c.joined ? tr("You're in") : tr("You can join on your own"))
-                        }
-                        Spacer(minLength: 0)
-                        if c.joined { Arrow() } else { SmallButton(tr("Join"), action: open) }
+                HStack(spacing: 12) {
+                    art()
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1)
+                        Small(sub).lineLimit(2)
                     }
+                    Spacer(minLength: 0)
                 }
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            SmallButton(button, action: action)
+            if let close {
+                Button(action: close) { Image(systemName: "xmark").font(.footnote.weight(.bold)).foregroundStyle(Brand.muted).frame(width: 32, height: 44).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).accessibilityLabel(tr("Close"))
+            }
+        }
+        .padding(.leading, 12).padding(.trailing, close == nil ? 12 : 4).padding(.vertical, 8).frame(minHeight: 66)
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+    }
+}
+
+/// No crew yet: your half of a plate, waiting for a friend's. The big plate is on the crew page.
+private struct StartCrewRow: View {
+    let open: () -> Void, invite: () -> Void, close: () -> Void
+    var body: some View {
+        SlimRow(title: tr("Start a crew"), sub: tr("You both get Pro days"), button: tr("Invite"), open: open, action: invite, close: close) {
+            HalvesView().frame(width: 54, height: 46).accessibilityHidden(true)
         }
     }
 }
 
-/// Your crew, big: the shared bar, how far everyone is this week, and Train together.
-private struct CrewCard: View {
+/// Your crew in one row: this week's plate, how far you are together, and Train.
+private struct CrewRow: View {
     @Environment(PartnerModel.self) private var pm
     let crew: IroncueAPI.Crew
     let open: () -> Void, together: () -> Void
     var body: some View {
         let p = crewWeek(pm, crew)
-        RedCard(hot: true) {
-            Button(action: open) {
-                VStack(spacing: 12) {
-                    HStack { Caption(tr("Your crew"), Brand.link); Spacer(); Small(tr("{0} of {1} workouts together", p.total, p.weeklyGoal)) }
-                    CrewPlateView(parts: crewParts(crew, pm.myId, p.perMember)).frame(maxWidth: .infinity).frame(height: 190)
-                    HStack(alignment: .top, spacing: 4) {
-                        ForEach(Array(crewOrder(crew, pm.myId).prefix(4).enumerated()), id: \.element.id) { i, m in CrewPerson(m: m, me: m.id == pm.myId, color: crewColor(i), done: p.perMember[m.id] ?? 0) }
-                    }
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            BigButton(tr("Train together"), action: together)
+        SlimRow(title: tr("Your crew"), sub: tr("{0} of {1} workouts together", p.total, p.weeklyGoal), button: tr("Train"), open: open, action: together) {
+            CrewPlateView(parts: crewParts(crew, pm.myId, p.perMember)).frame(width: 46, height: 46)
         }
-    }
-}
-
-/// A crew member under the bar: "Done" or "3 to go" when they chose to show it, else their workouts this week.
-struct CrewPerson: View {
-    let m: IroncueAPI.Member, me: Bool, color: Color, done: Int
-    var body: some View {
-        let left: Int? = m.target.map { $0 - done }
-        let line: String = left.map { $0 <= 0 ? tr("Done") : tr("{0} to go", $0) } ?? (done == 1 ? tr("1 workout") : tr("{0} workouts", done))
-        VStack(spacing: 3) {
-            CrewAvatar(name: m.name, color: color, size: 48)
-            Text(me ? tr("You") : firstName(m.name)).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1)
-            Text(line).font(Typo.small).foregroundStyle((left ?? 1) <= 0 ? Brand.up : Brand.muted).lineLimit(1).minimumScaleFactor(0.8)
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -1042,11 +1027,9 @@ private struct StartCrew: View {
     let openPro: () -> Void
     @State private var code = ""
     var body: some View {
-        HStack(spacing: 14) {
-            Avatar(name: model.socialProfile?.displayName ?? tr("You"), size: 74, username: model.socialProfile?.username)
-            ForEach(0..<2, id: \.self) { _ in Image(systemName: "plus").font(.title2).foregroundStyle(Brand.muted).frame(width: 74, height: 74).background(Brand.quiet, in: Circle()).accessibilityHidden(true) }
-        }
-        .frame(maxWidth: .infinity).padding(.vertical, 10)
+        HalvesView().frame(maxWidth: .infinity).frame(height: 190)
+        Text(tr("You have half a plate")).font(Typo.title).foregroundStyle(Brand.ink).frame(maxWidth: .infinity)
+        Small(tr("Invite a friend and they bring the other half."), center: true).frame(maxWidth: .infinity)
         MiddleTitle(tr("A few friends, one weekly goal"), tr("Share workouts, cheer each other on and train live. Members never pay."))
         if !model.pro { Button(tr("Free: 1 partner. Pro: crews of up to 6."), action: openPro).font(Typo.label).foregroundStyle(Brand.link).buttonStyle(.plain).frame(maxWidth: .infinity, minHeight: 44) }
         // The link is made on the first tap; sharing it and its QR code come next.

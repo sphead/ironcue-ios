@@ -122,9 +122,14 @@ enum SocialAPI {
     // MARK: profile and feed
 
     static func me() async -> Outcome<(Profile?, [String])> {
-        await call("GET", "/v1/social/profile", nil) { o in
-            ((o["profile"] as? [String: Any]).flatMap(profile), o["blocked"] as? [String] ?? [])
+        let token = SessionKeychain.token
+        var raw: [String: Any]?
+        let r: Outcome<(Profile?, [String])> = await call("GET", "/v1/social/profile", nil) { o in
+            raw = o["profile"] as? [String: Any]
+            return (raw.flatMap(profile), o["blocked"] as? [String] ?? [])
         }
+        if case .ok = r { await MyPage.keep(profile: raw, token: token) }
+        return r
     }
     /// Shows your top 3 lifts on your public profile, or hides them (nil).
     static func setTopLifts(_ lifts: [TopLift]?) async -> Outcome<Bool> {
@@ -219,26 +224,33 @@ enum SocialAPI {
     }
     static func user(_ username: String) async -> Outcome<UserPage> {
         guard validUsername(username) else { return .failed(message("", code: 404), code: 404) }
-        return await call("GET", "/v1/social/users/\(username)?v=2", nil) { o in
-            guard let u = o["username"] as? String else { return nil }
-            var page = UserPage(username: u, displayName: o["displayName"] as? String ?? u, mine: o["mine"] as? Bool ?? false,
-                                followers: int(o["followers"]), following: int(o["following"]), isFollowing: o["isFollowing"] as? Bool ?? false,
-                                posts: (o["posts"] as? [[String: Any]] ?? []).compactMap(post))
-            page.level = o["level"] as? Int
-            page.programId = o["programId"] as? String
-            page.streak = o["streak"] as? Int
-            page.gym = o["gym"] as? String
-            page.official = o["official"] as? Bool ?? false
-            page.founder = founderNumber(o["founder"])
-            page.weeks = (o["weeks"] as? [Any] ?? []).suffix(52).map { min(max(int($0), 0), 14) }
-            page.pinned = (o["pinned"] as? [String: Any]).flatMap(post)
-            page.topLifts = (o["topLifts"] as? [[String: Any]] ?? []).prefix(3).compactMap { t in
-                guard let n = t["name"] as? String, let kg = (t["kg"] as? NSNumber)?.doubleValue, (0...450).contains(kg),
-                      let reps = t["reps"] as? Int, (1...100).contains(reps) else { return nil }
-                return TopLift(name: String(n.prefix(40)), kg: kg, reps: reps, at: (t["at"] as? NSNumber)?.int64Value ?? 0)
-            }
-            return page
+        let token = SessionKeychain.token
+        var raw: [String: Any]?
+        let r: Outcome<UserPage> = await call("GET", "/v1/social/users/\(username)?v=2", nil) { o in raw = o; return userPage(o) }
+        // Your own page is kept on the phone, so the You tab opens at once next time.
+        if case .ok(let p) = r, p.mine, let raw { await MyPage.keep(page: raw, token: token) }
+        return r
+    }
+    /// A profile page from the server's answer (or from the copy of your own page on this phone).
+    static func userPage(_ o: [String: Any]) -> UserPage? {
+        guard let u = o["username"] as? String else { return nil }
+        var page = UserPage(username: u, displayName: o["displayName"] as? String ?? u, mine: o["mine"] as? Bool ?? false,
+                            followers: int(o["followers"]), following: int(o["following"]), isFollowing: o["isFollowing"] as? Bool ?? false,
+                            posts: (o["posts"] as? [[String: Any]] ?? []).compactMap(post))
+        page.level = o["level"] as? Int
+        page.programId = o["programId"] as? String
+        page.streak = o["streak"] as? Int
+        page.gym = o["gym"] as? String
+        page.official = o["official"] as? Bool ?? false
+        page.founder = founderNumber(o["founder"])
+        page.weeks = (o["weeks"] as? [Any] ?? []).suffix(52).map { min(max(int($0), 0), 14) }
+        page.pinned = (o["pinned"] as? [String: Any]).flatMap(post)
+        page.topLifts = (o["topLifts"] as? [[String: Any]] ?? []).prefix(3).compactMap { t in
+            guard let n = t["name"] as? String, let kg = (t["kg"] as? NSNumber)?.doubleValue, (0...450).contains(kg),
+                  let reps = t["reps"] as? Int, (1...100).contains(reps) else { return nil }
+            return TopLift(name: String(n.prefix(40)), kg: kg, reps: reps, at: (t["at"] as? NSNumber)?.int64Value ?? 0)
         }
+        return page
     }
     static func like(_ postId: String, _ on: Bool) async -> Outcome<Void> {
         guard validPostId(postId) else { return .failed(message("", code: 400), code: 400) }
@@ -529,7 +541,7 @@ enum SocialAPI {
     // MARK: parsing and plumbing
 
     private static func int(_ v: Any?, _ fallback: Int = 0) -> Int { (v as? NSNumber)?.intValue ?? fallback }
-    private static func profile(_ o: [String: Any]) -> Profile? {
+    static func profile(_ o: [String: Any]) -> Profile? {
         guard let u = o["username"] as? String else { return nil }
         return Profile(username: u, displayName: o["displayName"] as? String ?? u, isPublic: o["public"] as? Bool ?? false,
                        discoverable: o["discoverable"] as? Bool ?? true, onBoards: o["onBoards"] as? Bool ?? false,

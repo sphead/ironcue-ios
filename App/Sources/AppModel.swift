@@ -524,6 +524,7 @@ final class AppModel {
             await Push.unregister(sessionToken: SessionKeychain.token)
             self.friends?.reset()
             Photos.shared.clear()
+            MyPage.clear(); self.socialProfile = nil; self.blockedUsers = []
             if let t = SessionKeychain.token { _ = await IroncueAPI.signOut(t) }
             await partner.reset()
         }
@@ -536,6 +537,7 @@ final class AppModel {
     func retakeHealthCheck() { store.resetHealthCheck(); refresh() }
 
     func deleteAllData() {
+        MyPage.clear(); socialProfile = nil
         resetInvite()
         cancelRestNotification()
         Notifier.clear()
@@ -1269,6 +1271,15 @@ final class AppModel {
     var blockedUsers: [String] = []
     /// A shared-routine link that was opened (its code), waiting to be shown.
     var pendingShareCode: String?
+
+    /// At app start: your last profile shows at once, then your profile and your page are refreshed in the background.
+    func warmProfile() async {
+        guard account != nil else { return }
+        if socialProfile == nil { socialProfile = MyPage.savedProfile() }
+        async let mine: Void = loadSocial()
+        if let u = socialProfile?.username { _ = await SocialAPI.user(u); await mine }
+        else { await mine; if let u = socialProfile?.username { _ = await SocialAPI.user(u) } }
+    }
 
     func loadSocial() async {
         if case .ok(let (p, blocked)) = await SocialAPI.me() {
