@@ -3,117 +3,35 @@ import Charts
 import UIKit
 import RepWiseCore
 
-// MARK: - Pictures
+// MARK: - How-to strip
 
-/// Decoded exercise pictures (thumbnails are drawn small once and kept).
-@MainActor
-enum PoseCache {
-    static let cache = NSCache<NSString, UIImage>()
-
-    static func image(_ name: String, _ pose: String, small: Bool) -> UIImage? {
-        let base = exerciseClipName(I18n.english(name))
-        let key = "\(base)/\(pose)/\(small)" as NSString
-        if let img = cache.object(forKey: key) { return img }
-        guard let full = Bundle.main.path(forResource: "\(base)_\(pose)", ofType: "webp").flatMap(UIImage.init(contentsOfFile:)) else { return nil }
-        let img = small ? (full.preparingThumbnail(of: CGSize(width: 132, height: 132)) ?? full) : full
-        cache.setObject(img, forKey: key)
-        return img
-    }
-}
-
-/// Small start-position picture; your own exercises get their first letter instead.
-struct ExerciseThumb: View {
-    let name: String
-    var size: CGFloat = 44
-
-    var body: some View {
-        ZStack {
-            Brand.page
-            if let img = PoseCache.image(name, "start", small: true) {
-                Image(uiImage: img).resizable().scaledToFit()
-            } else {
-                Text(String(name.prefix(1)).uppercased()).font(Typo.headline).foregroundStyle(Brand.muted)
-            }
-        }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-        .accessibilityHidden(true)
-    }
-}
-
-/// The how-to on the workout card, for beginners and first-timers (see HowToCard): start and end pictures, the key
-/// tip, "Full steps" and "Hide". Colours follow the workout screen (light or dark).
+/// The how-to on the workout card, for beginners and first-timers (see HowToCard): the video, the key tip,
+/// "Full steps" and "Hide". Colours follow the workout screen (light or dark).
 struct HowToStrip: View {
     let name: String
     let onFull: () -> Void
     let onHide: () -> Void
 
     var body: some View {
-        let start = PoseCache.image(name, "start", small: false)
-        let end = PoseCache.image(name, "peak", small: false)
+        let video = ExerciseMedia.video(name, dark: true) != nil
         let tip = ExerciseHowTo.forName(name).map { $0.cues.first ?? $0.setup }
-        if start != nil || end != nil || tip != nil {
+        if video || tip != nil {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Text(tr("FIRST TIME? HERE'S HOW")).font(Typo.caps).foregroundStyle(Focus.muted)
                     Spacer()
                     Button(tr("Full steps ›"), action: onFull).font(Typo.caps).foregroundStyle(Focus.accent)
                 }
-                if start != nil || end != nil {
-                    HStack(spacing: 8) {
-                        ForEach(Array([(tr("Start"), start), (tr("End"), end)].enumerated()), id: \.offset) { _, pair in
-                            if let img = pair.1 {
-                                VStack(spacing: 2) {
-                                    Image(uiImage: img).resizable().scaledToFit()
-                                        .frame(maxHeight: 130)
-                                        .clipShape(RoundedRectangle(cornerRadius: 10))
-                                        .accessibilityLabel(tr("{0}: {1} position", name, pair.0))
-                                    Text(pair.0).font(Typo.caps).foregroundStyle(Focus.muted)
-                                }
-                                .frame(maxWidth: .infinity)
-                            }
-                        }
-                    }
-                }
+                if video { ExerciseVideo(name: name).frame(width: 210, height: 210).frame(maxWidth: .infinity) }
                 HStack(alignment: .top) {
                     if let tip { Text(tip).font(Typo.small).foregroundStyle(Focus.text) }
                     Spacer()
                     Button(tr("Hide"), action: onHide).font(Typo.small).foregroundStyle(Focus.muted)
                         .accessibilityLabel(tr("Hide how-to pictures"))
                 }
-                Text(tr("Illustration: RepDB (repdb.co)")).font(.caption2).foregroundStyle(Focus.muted)
             }
             .padding(10)
             .background(Focus.control, in: RoundedRectangle(cornerRadius: 14))
-        }
-    }
-}
-
-/// Start and end position side by side.
-struct ExercisePoses: View {
-    let name: String
-    var body: some View {
-        let start = PoseCache.image(name, "start", small: false)
-        let end = PoseCache.image(name, "peak", small: false)
-        // Holds (plank, carries) have a single picture: shown smaller and without a Start/End label.
-        let single = start == nil || end == nil
-        if start != nil || end != nil {
-            VStack(spacing: 4) {
-                HStack(spacing: 10) {
-                    ForEach(Array([(tr("Start"), start), (tr("End"), end)].enumerated()), id: \.offset) { _, pair in
-                        if let img = pair.1 {
-                            VStack(spacing: 4) {
-                                Image(uiImage: img).resizable().scaledToFit()
-                                    .clipShape(RoundedRectangle(cornerRadius: 14))
-                                    .accessibilityLabel(single ? tr("Demonstration of {0}", name) : tr("{0}: {1} position", name, pair.0))
-                                if !single { Text(pair.0).font(Typo.small).foregroundStyle(Brand.muted) }
-                            }
-                            .frame(maxWidth: single ? 220 : .infinity)
-                        }
-                    }
-                }
-                Text(tr("Illustration: RepDB (repdb.co)")).font(Typo.small).foregroundStyle(Brand.muted)
-            }
         }
     }
 }

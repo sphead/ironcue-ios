@@ -14,6 +14,13 @@ enum IronArt {
         cache.setObject(i, forKey: name as NSString)
         return i
     }
+    /// One of the turning pictures, as a still.
+    static func turned(_ name: String) -> UIImage? {
+        if let i = cache.object(forKey: name as NSString) { return i }
+        guard let u = Bundle.main.url(forResource: "it_" + name, withExtension: "webp"), let d = try? Data(contentsOf: u), let i = UIImage(data: d) else { return nil }
+        cache.setObject(i, forKey: name as NSString)
+        return i
+    }
     static func forge(_ p: IronPiece, _ stage: Int) -> String { p.rawValue + String(format: "%02d", min(max(stage, 0), Forge.stages)) }
     static func still(_ reduceMotion: Bool) -> Bool { reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled }
     static let emberHeat = Gradient(colors: [Color(hex: 0xF79A45), Color(hex: 0xE2452C), Color(hex: 0xAA3847)])
@@ -44,44 +51,24 @@ struct IronImage: View {
     }
 }
 
-/// The piece you're forging. It turns into place once; when a workout changed it, the old shape gives way to the new one.
-struct ForgeView: View {
-    let piece: IronPiece, stage: Int
-    @AppStorage("forgeSeen") private var seen = ""
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var scheme
-    @State private var turn = 0.0
-    @State private var old: Int?
-    private var key: String { piece.rawValue + "\(stage)" }
+private struct SplashUpKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    /// The splash is still covering the app.
+    var splashUp: Bool { get { self[SplashUpKey.self] } set { self[SplashUpKey.self] = newValue } }
+}
 
+/// A finished piece, still: red hot, or cold with a soft glow behind it (on the shelf).
+struct FinishedPiece: View {
+    let piece: IronPiece
+    var hot = false
     var body: some View {
-        ZStack {
-            IronImage(name: IronArt.forge(piece, stage)).opacity(old == nil ? 1 : 0)
-            if let old { IronImage(name: IronArt.forge(piece, old)) }
-        }
-        // The dark pieces need a little more light on a dark page.
-        .brightness(scheme == .dark ? 0.07 : 0)
-        .rotation3DEffect(.degrees(turn), axis: (x: 0.12, y: 1, z: 0), perspective: 0.5)
-        .contentShape(Rectangle())
-        .onTapGesture { spin(24) }
-        .onAppear {
-            let was = seen.hasPrefix(piece.rawValue) ? Int(seen.dropFirst(piece.rawValue.count)) : nil
-            seen = key
-            guard !IronArt.still(reduceMotion) else { return }
-            if let was, was < stage {
-                old = was
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { withAnimation(.easeInOut(duration: 0.9)) { old = nil } }
-            }
-            spin(38)
-        }
-        .accessibilityElement()
-        .accessibilityLabel(stage >= Forge.stages ? tr("Your finished piece") : stage == 0 ? tr("Raw iron, not shaped yet") : tr("Your iron, {0}% shaped", stage * 100 / Forge.stages))
+        IronImage(name: IronArt.forge(piece, Forge.stages)).opacity(hot ? 0 : 1)
+            .overlay { if hot { turned("x") } }
+            .background { GeometryReader { g in turned("b").frame(width: g.size.width * 1.6, height: g.size.height * 1.6).position(x: g.size.width / 2, y: g.size.height / 2) }.opacity(hot ? 0.9 : 0.45) }
+            .accessibilityHidden(true)
     }
-
-    private func spin(_ from: Double) {
-        guard !IronArt.still(reduceMotion) else { return }
-        turn = -from
-        withAnimation(.timingCurve(0.15, 0.85, 0.25, 1, duration: 1.7)) { turn = 0 }
+    @ViewBuilder private func turned(_ set: String) -> some View {
+        if let i = IronArt.turned(set + piece.rawValue + "00") { Image(uiImage: i).resizable().scaledToFit() }
     }
 }
 
@@ -403,14 +390,14 @@ struct Skyline: View {
             let top = max(shown.map(\.kg).max() ?? 1, 1), slot = min(52, (s.width - 20) / CGFloat(n)), start = (s.width - slot * CGFloat(n)) / 2
             for x in stride(from: CGFloat(6), to: s.width - 6, by: 11) { c.fill(Path(CGRect(x: x, y: ground - 8, width: 8, height: 8)), with: .color(Color(hex: 0x2A1626))) }
             if shown.isEmpty {
-                c.stroke(Path(CGRect(x: s.width / 2 - 25, y: ground - 120, width: 50, height: 120)), with: .color(Color(hex: 0xFFCB6B)), style: StrokeStyle(lineWidth: 2.5, dash: [6, 6]))
+                c.stroke(Path(CGRect(x: s.width / 2 - 25, y: ground - 120, width: 50, height: 120)), with: .color(Color(hex: 0xFF9F45)), style: StrokeStyle(lineWidth: 2.5, dash: [6, 6]))
             }
             for (i, h) in shown.enumerated() {
                 let w = slot - 7, tall = max(34, (s.height - 74) * CGFloat(h.kg > 0 ? h.kg / top : 0.25)), x = start + slot * CGFloat(i) + 3.5
                 c.fill(Path(CGRect(x: x, y: ground - tall, width: w, height: tall)), with: .color(Color(hex: 0x140B17)))
                 let cols = max(2, Int((w - 6) / 10)), rows = max(1, Int((tall - 16) / 13)), lit = min(h.sets, cols * rows)
                 let step = (w - 8) / CGFloat(cols)
-                for k in 0..<lit { c.fill(Path(CGRect(x: x + 4 + CGFloat(k % cols) * step + (step - 6) / 2, y: ground - tall + 8 + CGFloat(k / cols) * 13, width: 6, height: 8)), with: .color(Color(hex: 0xFFCB6B))) }
+                for k in 0..<lit { c.fill(Path(CGRect(x: x + 4 + CGFloat(k % cols) * step + (step - 6) / 2, y: ground - tall + 8 + CGFloat(k / cols) * 13, width: 6, height: 8)), with: .color(Color(hex: 0xFF9F45))) }
                 c.draw(Text(h.day).font(Typo.jakarta(12, .bold)).foregroundStyle(.white), at: CGPoint(x: x + w / 2, y: ground - tall - 10))
             }
             c.fill(Path(CGRect(x: 0, y: ground, width: s.width, height: 20)), with: .color(Color(hex: 0x0D070F)))

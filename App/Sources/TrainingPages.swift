@@ -668,20 +668,10 @@ struct ProgramCard: View {
 
 // MARK: - How to do it, your own exercise
 
-/// Start and end pictures with a switch between them. Nothing for your own exercises.
+/// The exercise's video. Nothing for your own exercises.
 struct PoseCard: View {
     let name: String
-    @State private var end = false
-    var body: some View {
-        let a = PoseCache.image(name, "start", small: false), b = PoseCache.image(name, "peak", small: false)
-        if let img = end ? b ?? a : a ?? b {
-            RedCard {
-                Image(uiImage: img).resizable().scaledToFit().frame(maxWidth: .infinity).background(.white).clipShape(RoundedRectangle(cornerRadius: 16)).accessibilityLabel(tr("Demonstration of {0}", name))
-                if a != nil, b != nil { Segments(options: [(false, tr("Start")), (true, tr("End"))], selected: end) { end = $0 } }
-                Small(tr("Illustration: RepDB (repdb.co)"))
-            }
-        }
-    }
+    var body: some View { ExerciseVideo(name: name) }
 }
 
 /// Set up, key points and what to avoid, in three cards.

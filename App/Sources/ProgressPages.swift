@@ -12,11 +12,11 @@ struct LockedCard: View {
 
 private func proEnd(_ locked: Bool) -> AnyView { locked ? Text(tr("Pro")).font(Typo.label).foregroundStyle(Brand.link).any() : Arrow().any() }
 
-/// A white tile behind the exercise pictures, so they look the same on every card.
+/// The exercise's small picture, the same on every card.
 struct LiftPic: View {
     let name: String
     var size: CGFloat = 44
-    var body: some View { ExerciseThumb(name: name, size: size).background(.white, in: RoundedRectangle(cornerRadius: 13)).clipShape(RoundedRectangle(cornerRadius: 13)) }
+    var body: some View { ExerciseThumb(name: name, size: size) }
 }
 
 struct EmptyBox: View {
@@ -306,12 +306,12 @@ struct RecordsView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 16) {
                 ZStack { HexMedal(text: "", tier: 4, size: 100); Image(systemName: "trophy.fill").foregroundStyle(.white).font(.title2) }
-                VStack(alignment: .leading, spacing: 2) { Caption(tr("New this week"), Brand.gold); Text(r.name).font(Typo.title).foregroundStyle(Brand.ink); Text(value(r)).font(Typo.number(40)).foregroundStyle(Brand.ink) }
+                VStack(alignment: .leading, spacing: 2) { Caption(tr("New this week"), Brand.hotInk); Text(r.name).font(Typo.title).foregroundStyle(Brand.ink); Text(value(r)).font(Typo.number(40)).foregroundStyle(Brand.ink) }
             }
             ShareImageButton(title: r.name) { StoryCard(kind: .record(r)) }
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20)).overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.gold.opacity(0.55)))
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20)).overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.hotInk.opacity(0.55)))
     }
 
     private func row(_ r: BestLift, _ now: Int64) -> some View {
@@ -340,7 +340,7 @@ private struct LiftStoryPage: View {
     }
     private func card(_ st: LiftStory) -> some View {
         RedCard {
-            Caption(tr("BEST EVER"), Brand.gold)
+            Caption(tr("BEST EVER"), Brand.hotInk)
             if let w = st.bestWeightKg, let r = st.bestReps {
                 Text("\(Units.num(w)) × \(r)").font(Typo.number(56)).foregroundStyle(Brand.ink)
                 Small([st.bestAt.map(shortDay), tr("estimated max {0}", Units.w(st.bestMaxKg))].compactMap { $0 }.joined(separator: " · "))
@@ -406,7 +406,7 @@ struct BadgesView: View {
             if !model.shelf.isEmpty {
                 RedCard {
                     Text(tr("Pieces you finished")).font(Typo.title).foregroundStyle(Brand.ink)
-                    ShelfRow { ForEach(Array(model.shelf.suffix(4)), id: \.at) { p in IronImage(name: IronArt.forge(p.piece, Forge.stages)).frame(maxWidth: 90).accessibilityLabel(ProgramCatalog.byId(p.program)?.name ?? "") } }
+                    ShelfRow { ForEach(Array(model.shelf.suffix(4)), id: \.at) { p in FinishedPiece(piece: p.piece).frame(maxWidth: 90).accessibilityLabel(ProgramCatalog.byId(p.program)?.name ?? "") } }
                 }
             }
             if !t.next.isEmpty { Caption(tr("Up next")) }
@@ -479,7 +479,7 @@ struct SpinPlate: View {
     @State private var angle = 0.0
     var body: some View {
         ZStack {
-            Circle().fill(RadialGradient(colors: [(tier == 4 ? Brand.gold : Brand.blue).opacity(0.35), .clear], center: .center, startRadius: 0, endRadius: size * 0.85)).frame(width: size * 1.7, height: size * 1.7)
+            Circle().fill(RadialGradient(colors: [(tier == 4 ? Brand.hotInk : Brand.blue).opacity(0.35), .clear], center: .center, startRadius: 0, endRadius: size * 0.85)).frame(width: size * 1.7, height: size * 1.7)
             if let ring { Ring(part: ring, size: size * 1.14, width: 8) { EmptyView() } }
             HexMedal(text: text, tier: tier, size: size).rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
         }
@@ -501,7 +501,7 @@ struct MomentView<B: View>: View {
         VStack(spacing: 12) {
             Spacer(minLength: 0)
             SpinPlate(tier: tier, text: plate, ring: ring)
-            Text(label.uppercased()).font(Typo.caps).kerning(1).foregroundStyle(tier == 4 ? Brand.gold : Brand.link)
+            Text(label.uppercased()).font(Typo.caps).kerning(1).foregroundStyle(tier == 4 ? Brand.hotInk : Brand.link)
             Text(title).font(Typo.jakarta(34, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink).multilineTextAlignment(.center)
             Small(sub, center: true)
             Spacer(minLength: 0)
@@ -1075,7 +1075,7 @@ struct WorkoutDetailView: View {
         return RedCard {
             HStack(spacing: 14) {
                 if gold { ZStack { HexMedal(text: "", tier: 4, size: 48); Image(systemName: "trophy.fill").font(.caption2).foregroundStyle(.white) } } else { LiftPic(name: ex?.name ?? "") }
-                VStack(alignment: .leading, spacing: 2) { Text(ex?.name ?? tr("Exercise")).font(Typo.bodyBold).foregroundStyle(Brand.ink); if gold { Small(tr("New record"), Brand.gold) } }
+                VStack(alignment: .leading, spacing: 2) { Text(ex?.name ?? tr("Exercise")).font(Typo.bodyBold).foregroundStyle(Brand.ink); if gold { Small(tr("New record"), Brand.hotInk) } }
             }
             Flow { ForEach(b.sets) { s in Chip(text(s, ex), false) { editing = s } } }
         }

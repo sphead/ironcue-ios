@@ -2,44 +2,10 @@ import SwiftUI
 import StoreKit
 import RepWiseCore
 
-/// Bundle file name for an exercise's pictures: "Barbell Bench Press" → ex_barbell_bench_press (same rule as Android).
+/// Bundle file name for an exercise's picture and video: "Barbell Bench Press" → ex_barbell_bench_press (same rule as Android).
 func exerciseClipName(_ englishName: String) -> String {
     let parts = englishName.lowercased().split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }
     return "ex_" + parts.joined(separator: "_")
-}
-
-/// The exercise's start and peak positions, switching every second so you see the movement.
-/// Pictures are RepDB's (downloaded at build time into the app bundle; credit shown under them).
-/// Nothing is shown for exercises without pictures (your own exercises).
-struct ExerciseClip: View {
-    let name: String
-    @State private var peak = false
-
-    var body: some View {
-        let base = exerciseClipName(I18n.english(name))
-        let frames = ["start", "peak"].compactMap { pose in
-            Bundle.main.path(forResource: "\(base)_\(pose)", ofType: "webp").flatMap(UIImage.init(contentsOfFile:))
-        }
-        if !frames.isEmpty {
-            VStack(spacing: 4) {
-                Image(uiImage: frames[peak && frames.count > 1 ? 1 : 0])
-                    .resizable()
-                    .scaledToFit()
-                    .frame(maxWidth: 260)
-                    .clipShape(RoundedRectangle(cornerRadius: 14))
-                    .animation(.easeInOut(duration: 0.35), value: peak)
-                    .accessibilityLabel(tr("Demonstration of {0}", name))
-                Text(tr("Illustration: RepDB (repdb.co)")).font(Typo.small).foregroundStyle(Brand.muted)
-            }
-            .frame(maxWidth: .infinity)
-            .task(id: base) {
-                while !Task.isCancelled && frames.count > 1 {
-                    try? await Task.sleep(for: .seconds(1))
-                    peak.toggle()
-                }
-            }
-        }
-    }
 }
 
 // MARK: - Warm-ups (workout focus card)
@@ -121,9 +87,9 @@ struct CelebrationSheet: View {
                     if let done = celebration.finished, let p = ProgramCatalog.byId(done.program) {
                         RedCard {
                             Text(tr("{0} is finished", p.name)).font(Typo.title).foregroundStyle(Brand.ink)
-                            ForgeView(piece: done.piece, stage: Forge.stages).frame(maxWidth: .infinity).frame(height: 210)
+                            IronShow(act: .hot(done.piece), iron: 230).frame(maxWidth: .infinity).frame(height: 240)
                             Small(tr("{0} workouts shaped it. It goes on your shelf.", done.workouts), center: true)
-                            ShelfRow { ForEach(Array(model.shelf.suffix(4)), id: \.at) { s in IronImage(name: IronArt.forge(s.piece, Forge.stages)).frame(maxWidth: 80) } }
+                            ShelfRow { ForEach(Array(model.shelf.suffix(4)), id: \.at) { s in FinishedPiece(piece: s.piece).frame(maxWidth: 80) } }
                         }
                         .padding(.top, 20)
                     }
@@ -138,7 +104,7 @@ struct CelebrationSheet: View {
                             Small(tr("{0} more than your best", Units.w(r.value - r.previous)), center: true)
                         }
                     }
-                    Text(title.uppercased()).font(Typo.small.weight(.heavy)).foregroundStyle(Brand.link)
+                    Text(title.uppercased()).font(Typo.small.weight(.heavy)).foregroundStyle(Brand.hotInk)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(celebration.share.title).font(Typo.jakarta(34, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink)
                         Text(celebration.share.subtitle).font(Typo.body).foregroundStyle(Brand.muted)
@@ -161,7 +127,7 @@ struct CelebrationSheet: View {
                         }
                         .padding(16)
                         .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-                        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color(hex: 0x8A6A1E)))
+                        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.hot))
                         .modifier(DropIn())
                     }
                     ForEach(celebration.badges, id: \.def.id) { b in

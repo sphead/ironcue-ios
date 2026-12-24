@@ -50,7 +50,7 @@ struct PostDetailView: View {
             PostBadgesRow(keys: post.extras.badges)
             if post.canComment || post.comments > 0 {
                 Caption(tr("Comments · {0}", post.comments))
-                BigButton(post.comments > 0 ? tr("See the comments") : tr("Stamp it or say something"), quiet: true) { showComments = true }
+                BigButton(post.comments > 0 ? tr("See the comments") : post.mine ? tr("Comments") : tr("Stamp it or say something"), quiet: true) { showComments = true }
             }
         }
         .sheet(isPresented: $showComments, onDismiss: onChanged) { CommentsSheet(post: post) }

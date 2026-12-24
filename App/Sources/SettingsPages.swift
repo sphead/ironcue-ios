@@ -278,8 +278,6 @@ struct AccountView: View {
             Line("lock", tr("Privacy Policy")) { doc = .privacy }.any(),
         ])
         Small(tr("Ironcue {0} · Not medical advice", version), center: true)
-        // Required by the RepDB Free Tier License: a visible link in the app's credits.
-        Link(tr("Exercise data by RepDB (repdb.co)"), destination: URL(string: "https://repdb.co")!).font(Typo.small).tint(Brand.link).frame(maxWidth: .infinity)
     }
 
     @ViewBuilder private var account: some View {

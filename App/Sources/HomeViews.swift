@@ -114,12 +114,34 @@ struct HomeView: View {
     @ViewBuilder private var forge: some View {
         let v = model.programView, (piece, stage) = model.forge
         VStack(spacing: 2) {
-            ForgeView(piece: piece, stage: stage).frame(maxWidth: .infinity).frame(height: 230)
-            Text(stage == 0 ? tr("Raw iron. Your first workout starts to shape it.")
+            IronShow(act: .yours(piece, stage: stage), iron: 250, spin: true, from: shapeBefore).frame(maxWidth: .infinity).frame(height: 236)
+                .id(piece)
+            if model.active == nil, stage < Forge.stages, let kg = TodayLift.kg(model.plan) {
+                VStack(spacing: 0) {
+                    Text(tr("Today you lift about")).font(Typo.small).foregroundStyle(Brand.muted)
+                    Text(TodayLift.round(Units.toDisplay(kg)).formatted(.number.locale(Locale(identifier: I18n.lang))) + " " + Units.label).font(Typo.jakarta(34, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.hotInk)
+                    if let t = RealThing.text(kg) { Text(t).font(Typo.small).foregroundStyle(Brand.muted) }
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .combine)
+            } else { Text(stage == 0 ? tr("Raw iron. Your first workout starts to shape it.")
                  : stage >= Forge.stages ? tr("Finished. It's on your shelf.")
                  : v?.progress.weeks.map { tr("Week {0} of {1} · every workout shapes it", v?.progress.week ?? 1, $0) } ?? tr("Every workout shapes it"))
-                .font(Typo.small).foregroundStyle(Brand.muted).frame(maxWidth: .infinity)
+                .font(Typo.small).foregroundStyle(Brand.muted).frame(maxWidth: .infinity) }
         }
+        .onAppear { noteShape(piece, stage) }
+        .onChange(of: stage) { _, n in noteShape(piece, n) }
+    }
+
+    /// When a workout changed the shape, the old one gives way to the new one, once.
+    private var shapeBefore: Int? {
+        let (piece, stage) = model.forge, seen = UserDefaults.standard.string(forKey: "forgeSeen") ?? ""
+        guard seen.hasPrefix(piece.rawValue), let n = Int(seen.dropFirst(piece.rawValue.count)) else { return nil }
+        let old = Forge.turning(n)
+        return old < Forge.turning(stage) ? old : nil
+    }
+    private func noteShape(_ piece: IronPiece, _ stage: Int) {
+        DispatchQueue.main.async { UserDefaults.standard.set(piece.rawValue + String(stage), forKey: "forgeSeen") }
     }
 
     private var first: String? {
@@ -162,9 +184,7 @@ struct HomeView: View {
                         .font(Typo.small).foregroundStyle(Brand.muted)
                     HStack(spacing: 8) {
                         ForEach(Array(p.items.prefix(3).enumerated()), id: \.offset) { _, item in
-                            ExerciseThumb(name: item.exercise.name, size: 50).frame(width: 56, height: 56)
-                                .background(.white, in: RoundedRectangle(cornerRadius: 16))
-                                .clipShape(RoundedRectangle(cornerRadius: 16))
+                            ExerciseThumb(name: item.exercise.name, size: 56)
                                 .accessibilityElement().accessibilityLabel(item.exercise.name + ", " + setsLine(item))
                         }
                         if p.items.count > 3 {
@@ -301,7 +321,7 @@ struct TrainView: View {
                 let at = min(part, items.count - 1), it = items[at]
                 WorkoutStrip(minutes: items.map { max(1, Int(SessionPlanner.estimateMinutes([$0]).rounded())) }, selected: $part, names: items.map(\.exercise.name))
                 HStack(spacing: 12) {
-                    ExerciseThumb(name: it.exercise.name, size: 48).background(.white, in: RoundedRectangle(cornerRadius: 14)).clipShape(RoundedRectangle(cornerRadius: 14))
+                    ExerciseThumb(name: it.exercise.name, size: 48)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(it.exercise.name).font(Typo.bodyBold).foregroundStyle(Brand.ink)
                         Small(partLine(it))
@@ -399,7 +419,9 @@ struct TrainView: View {
 /// You = your own profile, like a social profile: the bell and a gear for Settings sit in the top bar.
 struct YouView: View {
     @Environment(AppModel.self) private var model
+    var goToWorkout: () -> Void = {}
     @State private var path: [YouPage] = []
+    @State private var saved = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -407,6 +429,9 @@ struct YouView: View {
                 HStack {
                     Text(model.socialProfile.map { "@\($0.username)" } ?? tr("You")).font(Typo.jakarta(28, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink).lineLimit(1)
                     Spacer()
+                    if model.socialProfile != nil {
+                        Button { saved = true } label: { Image(systemName: "bookmark").font(.title3).foregroundStyle(Brand.ink).frame(width: 44, height: 44) }.accessibilityLabel(tr("Saved"))
+                    }
                     BellButton()
                     Button { path.append(.settings) } label: {
                         Image(systemName: "gearshape").font(.title3).foregroundStyle(Brand.ink).frame(width: 44, height: 44)
@@ -439,6 +464,7 @@ struct YouView: View {
             // Load your profile here too, so You never stays empty until Community has been opened.
             .task { if model.account != nil { await model.loadSocial() } }
             .navigationDestination(for: YouPage.self) { p in YouPageView(page: p, path: $path) }
+            .sheet(isPresented: $saved) { SavedPostsView(goToWorkout: { saved = false; goToWorkout() }) }
         }
     }
 }

@@ -19,7 +19,7 @@ struct SignInPanel: View {
     var body: some View {
         ZStack(alignment: .top) {
             TabPageBackground()
-            ForgeView(piece: .kettlebell, stage: 0).frame(maxWidth: .infinity).frame(height: 300).padding(.top, 54)
+            IronShow(act: .cycle, iron: 320).frame(maxWidth: .infinity).frame(height: 320).padding(.top, 44)
             LinearGradient(stops: [.init(color: Brand.page.opacity(0), location: 0.28), .init(color: Brand.page, location: 0.52)], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
             HStack { Spacer(); LanguageButton() }.padding(.horizontal, 18).padding(.top, 6).zIndex(1)
@@ -115,12 +115,14 @@ struct ConsentView: View {
     @Environment(AppModel.self) private var model
     @State private var agree = false
     @State private var tried = false
+    @State private var hits = 0
     @State private var doc: LegalDoc?
     @State private var safety = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                IronShow(act: .rock, iron: 172, strikes: hits).frame(maxWidth: .infinity).frame(height: 150)
                 Text(tr("Before you start")).font(Typo.jakarta(30, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink)
                 Text(tr("Three things, then you're in.")).font(Typo.body).foregroundStyle(Brand.muted)
                 VStack(spacing: 0) {
@@ -159,6 +161,8 @@ struct ConsentView: View {
             }
             .padding(18)
         }
+        .onChange(of: agree) { _, on in if on { hits += 1 } }
+        .sensoryFeedback(.impact(weight: .heavy), trigger: hits)
         .background(TabPageBackground())
         .sheet(item: $doc) { LegalDocSheet(doc: $0) }
         .sheet(isPresented: $safety) {
@@ -332,15 +336,26 @@ struct OnboardingDetailsView: View {
     @State private var ageText = ""
     @State private var bodyweightText = ""
     @State private var error: String?
+    @State private var hits = 0
+    /// The last page: what twelve weeks of this makes. The answers are checked before it shows.
+    @State private var ready: Profile?
     private let pages = 5
 
-    init(initial: Profile) { _p = State(initialValue: initial) }
+    init(initial: Profile, page: Int = 0) { _p = State(initialValue: initial); _page = State(initialValue: page) }
 
     private var splitText: String {
         p.daysPerWeek <= 3 ? tr("Full-body sessions") : (p.daysPerWeek == 4 ? tr("Upper / lower split") : tr("Push / pull / legs split"))
     }
 
+    private var act: IronAct {
+        switch page { case 0: .rock; case 1, 2: .shape(IronPiece.of(goal: p.goal)); default: .bar(p.daysPerWeek) }
+    }
+
     var body: some View {
+        if let ready { ThisIsYours(piece: IronPiece.of(goal: ready.goal)) { model.saveProfile(ready) } } else { questions }
+    }
+
+    private var questions: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 if page > 0 {
@@ -354,6 +369,7 @@ struct OnboardingDetailsView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
+                    IronShow(act: act, iron: 172, strikes: hits).frame(maxWidth: .infinity).frame(height: 150)
                     Text(tr("Question {0} of {1}", page + 1, pages)).font(Typo.small).foregroundStyle(Brand.muted)
                     content
                 }
@@ -371,6 +387,7 @@ struct OnboardingDetailsView: View {
             .padding(.horizontal, 24).padding(.bottom, 16)
         }
         .background(Brand.page)
+        .sensoryFeedback(.impact(weight: .heavy), trigger: hits)
         .onAppear { Units.lbs = p.useLbs }
     }
 
@@ -386,7 +403,7 @@ struct OnboardingDetailsView: View {
                 .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
         case 1:
             title(tr("What's your main goal?"))
-            ForEach(Goal.allCases, id: \.self) { g in option(p.goal == g, g.label, g.blurb) { p.goal = g } }
+            ForEach(Goal.allCases, id: \.self) { g in option(p.goal == g, g.label, g.blurb) { if p.goal != g { p.goal = g; hits += 1 } } }
         case 2:
             title(tr("How long have you been lifting?"))
             ForEach(Experience.allCases, id: \.self) { e in option(p.experience == e, e.label, e.blurb) { p.experience = e } }
@@ -395,6 +412,7 @@ struct OnboardingDetailsView: View {
             Stepper(tr("Training days per week: {0}", p.daysPerWeek), value: $p.daysPerWeek, in: 2...6)
                 .font(Typo.headline)
             Text(splitText).font(Typo.small).foregroundStyle(Brand.muted)
+            Text(tr("One plate on each side for every training day.")).font(Typo.small).foregroundStyle(Brand.muted)
             Text(tr("Equipment")).font(Typo.headline).padding(.top, 8)
             ForEach(Equipment.allCases, id: \.self) { e in option(p.equipment == e, e.label, e.blurb) { p.equipment = e } }
         default:
@@ -448,7 +466,7 @@ struct OnboardingDetailsView: View {
         Units.lbs = out.useLbs
         out.bodyweightKg = Double(bodyweightText.replacingOccurrences(of: ",", with: "."))
             .flatMap { $0 > 0 ? Units.fromDisplay($0) : nil }
-        model.saveProfile(out)
+        withAnimation { ready = out }
     }
 
     private func title(_ t: String) -> some View {
@@ -489,6 +507,26 @@ struct OnboardingDetailsView: View {
             .padding(14)
             .background(Brand.card, in: RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.line))
+    }
+}
+
+/// "In 12 weeks, this is yours": the piece your goal makes, with one last hit, glowing red hot.
+struct ThisIsYours: View {
+    let piece: IronPiece
+    let start: () -> Void
+    @State private var busy = false
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 8) {
+                IronShow(act: .hot(piece), iron: 330).frame(maxWidth: .infinity).frame(height: 380).padding(.top, 20)
+                Text(tr("In 12 weeks, this is yours")).font(Typo.jakarta(31, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink)
+                Text(tr("Every workout shapes your iron. Finish your plan and it goes on your shelf.")).font(Typo.body).foregroundStyle(Brand.muted).padding(.bottom, 16)
+                PrimaryButton(title: tr("Start shaping it")) { if !busy { busy = true; start() } }
+            }
+            .multilineTextAlignment(.center)
+            .padding(24)
+        }
+        .background(TabPageBackground())
     }
 }
 
