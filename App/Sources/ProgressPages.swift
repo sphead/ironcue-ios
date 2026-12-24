@@ -983,7 +983,6 @@ struct WorkoutDetailView: View {
     @Environment(\.dismiss) private var dismiss
     let workoutId: Int64
     var start: () -> Void = {}
-    @State private var editing: WorkoutSet?
     @State private var renaming = false
     @State private var newTitle = ""
     @State private var confirmDelete = false
@@ -1001,12 +1000,6 @@ struct WorkoutDetailView: View {
         .task { if model.account != nil, model.socialProfile == nil { await model.loadSocial() } }
         .sheet(item: $composing) { d in PostComposer(summary: d.summary) }
         .sheet(item: $setUpFirst, onDismiss: { if model.socialProfile?.isPublic == true, let d = afterSetUp { composing = d }; afterSetUp = nil }) { d in ProfileEditor().onAppear { afterSetUp = d } }
-        .sheet(item: $editing) { s in
-            let block = model.workout(workoutId)?.sets.filter { $0.order == s.order } ?? []
-            EditSetSheet(set: s, name: model.exercise(s.exerciseId)?.name, number: (block.firstIndex { $0.id == s.id } ?? 0) + 1, timed: model.exercise(s.exerciseId)?.timed == true, canDelete: (model.workout(workoutId)?.sets.count ?? 0) > 1,
-                         onSave: { model.editSet(workoutId: workoutId, $0) }, onDelete: { model.deleteSet(workoutId: workoutId, setId: s.id) },
-                         onMove: { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { moving = s } })
-        }
         .confirmationDialog(tr("Move to which exercise?"), isPresented: Binding(get: { moving != nil }, set: { if !$0 { moving = nil } }), titleVisibility: .visible) {
             if let s = moving, let w = model.workout(workoutId) {
                 ForEach(w.blocks.map(\.order).filter { $0 != s.order }, id: \.self) { o in
@@ -1077,60 +1070,54 @@ struct WorkoutDetailView: View {
                 if gold { ZStack { HexMedal(text: "", tier: 4, size: 48); Image(systemName: "trophy.fill").font(.caption2).foregroundStyle(.white) } } else { LiftPic(name: ex?.name ?? "") }
                 VStack(alignment: .leading, spacing: 2) { Text(ex?.name ?? tr("Exercise")).font(Typo.bodyBold).foregroundStyle(Brand.ink); if gold { Small(tr("New record"), Brand.hotInk) } }
             }
-            Flow { ForEach(b.sets) { s in Chip(text(s, ex), false) { editing = s } } }
+            PastSets(block: b.sets, kind: SetKind(ex), canDelete: (model.workout(workoutId)?.sets.count ?? 0) > 1,
+                     onSave: { model.editSet(workoutId: workoutId, $0) }, onDelete: { model.deleteSet(workoutId: workoutId, setId: $0.id) }, onMove: { moving = $0 })
         }
-    }
-
-    private func text(_ s: WorkoutSet, _ ex: ExerciseInfo?) -> String {
-        (ex?.timed == true ? tr("{0} s", s.reps) : s.weightKg > 0 ? "\(Units.num(s.weightKg)) × \(s.reps)" : tr("{0} reps", s.reps)) + (s.rir.map { tr("  ·  {0} left", $0) } ?? "")
     }
 }
 
-/// Fix one set of a past workout: − and + (tap a number to type it), how hard it was, move it or delete it.
-struct EditSetSheet: View {
-    let set: WorkoutSet
-    var name: String? = nil
-    var number = 0
-    var timed = false
-    let canDelete: Bool
-    let onSave: (WorkoutSet) -> Void
-    let onDelete: () -> Void
-    var onMove: (() -> Void)? = nil
-    @Environment(\.dismiss) private var dismiss
-    @State private var weight: Double?
-    @State private var reps: Int?
+/// The sets of a past exercise, as on the workout screen: tap one to fix it right there.
+private struct PastSets: View {
+    let block: [WorkoutSet], kind: SetKind, canDelete: Bool
+    let onSave: (WorkoutSet) -> Void, onDelete: (WorkoutSet) -> Void, onMove: (WorkoutSet) -> Void
+    @State private var openId: Int64?
+    @State private var draft = SetDraft(kg: 0, reps: 0)
     @State private var left: Int?
-    @State private var loaded = false
-    @State private var typing: String?
-    @State private var text = ""
+
+    private func startOf(_ s: WorkoutSet) -> SetDraft { SetDraft(kg: max(0, s.weightKg), reps: s.reps) }
 
     var body: some View {
-        let step = Units.lbs ? 5.0 : 2.5, shown = Units.toDisplay(max(0, set.weightKg))
-        let w = weight ?? shown, r = reps ?? set.reps, most = timed ? 3600 : 200
-        BottomSheet(number > 0 ? tr("Edit set {0}", number) : tr("Edit set")) {
-            if let name { Small(name) }
-            if !timed { BigStepper(label: Units.label, value: trimNum(w), size: 54, less: { weight = max(0, w - step) }, more: { weight = min(2000, w + step) }, tap: { text = trimNum(w); typing = "w" }) }
-            BigStepper(label: timed ? tr("seconds") : tr("reps"), value: "\(r)", size: 54, less: { reps = max(1, r - (timed ? 5 : 1)) }, more: { reps = min(most, r + (timed ? 5 : 1)) }, tap: { text = "\(r)"; typing = "r" })
-            if !timed { Caption(tr("Reps left")); Segments(options: [(0, "0"), (1, "1"), (2, "2"), (3, "3"), (4, "4+")], selected: left.map { min($0, 4) }) { left = left == $0 ? nil : $0 } }
-            Rows([
-                onMove.map { m in Line("arrow.left.arrow.right", tr("Move to another exercise")) { dismiss(); m() }.any() },
-                canDelete ? Line("trash", tr("Delete this set")) { onDelete(); dismiss() }.any() : nil,
-            ])
-            BigButton(tr("Save changes")) {
-                var s = set
-                // An unchanged weight is saved exactly as it was (no rounding from switching units).
-                s.weightKg = timed ? 0 : (w == shown ? set.weightKg : Units.fromDisplay(w)); s.reps = r; s.rir = timed ? nil : left
-                onSave(s); dismiss()
+        let s = block.first { $0.id == openId }, n = (block.firstIndex { $0.id == openId } ?? 0) + 1
+        VStack(alignment: .leading, spacing: 10) {
+            SetBoxes(block: block, kind: kind, currentId: s?.id, draft: { $0.id == openId ? draft : startOf($0) }) { x in
+                if openId == x.id { openId = nil } else { openId = x.id; draft = startOf(x); left = x.rir }
+            }
+            if let s {
+                HStack {
+                    Text(tr("Fix set {0}", n)).font(Typo.headline).foregroundStyle(Brand.ink)
+                    Spacer()
+                    Menu {
+                        Button(tr("Move to another exercise"), systemImage: "arrow.left.arrow.right") { openId = nil; onMove(s) }
+                        if canDelete { Button(tr("Delete this set"), systemImage: "trash", role: .destructive) { openId = nil; onDelete(s) } }
+                    } label: { Image(systemName: "ellipsis").foregroundStyle(Brand.muted).frame(width: 44, height: 44) }.accessibilityLabel(tr("More"))
+                }
+                SetNumbers(kind: kind, v: draft) { draft = $0 }
+                if !kind.timed { Small(tr("How many more?")); Segments(options: [(0, "0"), (1, "1"), (2, "2"), (3, "3+")], selected: left.map { min(max($0, 0), 3) }) { left = left == $0 ? nil : $0 } }
+                if let bad { Small(bad, Brand.behind) }
+                HStack(spacing: 8) {
+                    BigButton(tr("Cancel"), quiet: true) { openId = nil }
+                    BigButton(tr("Save"), enabled: bad == nil && draft.reps >= 1) {
+                        var t = s
+                        t.weightKg = kind.timed ? 0 : draft.kg; t.reps = draft.reps; t.rir = kind.timed ? nil : left
+                        onSave(t); openId = nil
+                    }
+                }
             }
         }
-        .onAppear { if !loaded { left = set.rir; loaded = true } }
-        .alert(typing == "w" ? tr("Weight ({0})", Units.label) : timed ? tr("Seconds") : tr("Reps"), isPresented: Binding(get: { typing != nil }, set: { if !$0 { typing = nil } })) {
-            TextField("", text: $text).keyboardType(typing == "w" ? .decimalPad : .numberPad)
-            Button(tr("Cancel"), role: .cancel) {}
-            Button(tr("Done")) {
-                if typing == "w" { if let v = Double(text.replacingOccurrences(of: ",", with: ".")), v.isFinite, (0...2000).contains(v) { weight = v } }
-                else if let v = Int(text), (1...most).contains(v) { reps = v }
-            }
-        }
+    }
+
+    private var bad: String? {
+        guard !kind.timed, case .blocked(let why, _) = TypoCheck.check(weightKg: kind.repsOnly ? 0 : draft.kg, reps: draft.reps, lastKg: nil, bestKg: nil, lbs: Units.lbs) else { return nil }
+        return why
     }
 }

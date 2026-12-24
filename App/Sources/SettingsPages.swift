@@ -667,6 +667,7 @@ struct PrivacyView: View {
             SwitchLine("person", tr("Public profile"), tr("Off hides your posts, likes and follows."), on: s.isPublic, enabled: !busy) { _ in asking = true }.any(),
             SwitchLine("magnifyingglass", tr("Show up in search"), tr("People can find you by name, program or gym."), on: s.discoverable, enabled: !busy && s.isPublic) { var p = s; p.discoverable = $0; save(p) }.any(),
             SwitchLine("trophy", tr("Show me on boards"), tr("Your rank appears on leaderboards."), on: s.onBoards, enabled: !busy && s.isPublic) { var p = s; p.onBoards = $0; save(p) }.any(),
+            SwitchLine("calendar", tr("Show my program"), tr("Lets people see and start the program you follow."), on: s.showProgram, enabled: !busy && s.isPublic) { var p = s; p.showProgram = $0; save(p) }.any(),
             SwitchLine("doc.on.doc", tr("Let people copy my workouts"), tr("Shows Copy workout on your posts."), on: s.allowCopy, enabled: !busy && s.isPublic) { var p = s; p.allowCopy = $0; save(p) }.any(),
         ])
         if s.isPublic {

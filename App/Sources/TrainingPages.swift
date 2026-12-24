@@ -6,6 +6,8 @@ import RepWiseCore
 /// How much you did, then finish, keep going or throw it away.
 struct FinishSheet: View {
     let done: Int, total: Int
+    /// Exercise and how many of its sets are open.
+    var left: [(String, Int)] = []
     let finish: () -> Void
     let discard: () -> Void
     @Environment(\.dismiss) private var dismiss
@@ -20,6 +22,15 @@ struct FinishSheet: View {
                     Small(tr("Only the sets you logged are saved. Your coach plans the next session from them."))
                 }
             }
+            if !left.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Caption(tr("STILL OPEN"))
+                    ForEach(Array(left.prefix(5).enumerated()), id: \.offset) { _, l in
+                        HStack { Text(l.0).font(Typo.bodyBold).foregroundStyle(Brand.ink); Spacer(); Small(l.1 == 1 ? tr("1 set") : tr("{0} sets", l.1)) }
+                    }
+                    if left.count > 5 { Small(tr("+ {0} more", left.count - 5)) }
+                }
+            }
             BigButton(tr("Finish and save")) { then(finish) }
             BigButton(tr("Keep going"), quiet: true) { dismiss() }
             Button { then(discard) } label: { Text(tr("Discard workout")).font(Typo.bodyBold).foregroundStyle(Brand.down).frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.plain)
@@ -28,6 +39,26 @@ struct FinishSheet: View {
 }
 
 // MARK: - Today's plan
+
+/// One line from the coach; tap to read the rest.
+private struct CoachNote: View {
+    let first: String, more: [String]
+    @State private var open = false
+    var body: some View {
+        Button { withAnimation(.easeOut(duration: 0.2)) { open.toggle() } } label: {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(first).font(Typo.body).foregroundStyle(Brand.muted).lineLimit(open ? nil : 1)
+                    if open { ForEach(more, id: \.self) { Small($0) } }
+                }
+                .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: open ? "chevron.up" : "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(Brand.muted)
+            }
+            .padding(.horizontal, 4).frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
 
 struct CoachView: View {
     @Environment(AppModel.self) private var model
@@ -91,17 +122,13 @@ struct CoachView: View {
         head(p)
         if model.legal.clearanceAdvised { NoteBox("exclamationmark.triangle", tr("Reminder: your health check suggested talking to a doctor before training hard. Until you have, keep the effort light and stop if you feel unwell.")) }
         ForEach(p.notes.filter { $0.contains(pain) }, id: \.self) { NoteBox("exclamationmark.triangle", plainLanguage($0)) }
-        if editable, let wp = model.weekPlan { weekCard(wp) }
         if let (sug, day) = model.swapSuggestion { tiredCard(p, sug.group.label, sug.sets, day) }
         if p.items.isEmpty { EmptyBox(tr("Rest day"), p.notes.first.map(plainLanguage) ?? tr("Everything is still recovering. A rest day or light cardio is a good choice.")) } else {
-            RedCard {
-                Caption(tr("COACH'S NOTE"), Brand.link)
-                Text(greeting(p, minutes)).font(Typo.body).foregroundStyle(Brand.ink)
-                ForEach(Array(p.notes.dropFirst().filter { !$0.contains(pain) }.prefix(2)), id: \.self) { Small(plainLanguage($0)) }
-            }
-            if editable { chips(p) }
             Rows(p.items.map { item in row(item).any() })
+            if editable { chips(p) }
+            CoachNote(first: greeting(p, minutes).trimmingCharacters(in: .whitespacesAndNewlines), more: p.notes.dropFirst().filter { !$0.contains(pain) }.prefix(2).map(plainLanguage))
         }
+        if editable, let wp = model.weekPlan { weekCard(wp) }
     }
 
     private func head(_ p: WorkoutPlan) -> some View {

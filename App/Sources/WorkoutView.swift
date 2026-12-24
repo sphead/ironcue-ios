@@ -111,7 +111,13 @@ struct FocusWorkout: View {
 
     private func open(_ o: Int) { withAnimation(.easeOut(duration: 0.2)) { openOrder = o; pickedId = nil; fixingId = nil; askFor = nil; showWarmups = false } }
     private func key(_ s: WorkoutSet) -> String { "\(s.id):\(s.targetWeightKg ?? -1)" }
-    private func draft(_ s: WorkoutSet, _ kind: SetKind) -> SetDraft { drafts[key(s)] ?? SetDraft(kg: kind.startWeight(s), reps: kind.startReps(s)) }
+    private func draft(_ s: WorkoutSet, _ kind: SetKind) -> SetDraft { drafts[key(s)] ?? SetDraft(kg: startKg(s, kind), reps: kind.startReps(s)) }
+    /// No number from the coach yet (first time): the weight you just used.
+    private func startKg(_ s: WorkoutSet, _ kind: SetKind) -> Double {
+        let kg = kind.startWeight(s)
+        if kg > 0 || s.completed || kind.timed || kind.repsOnly { return kg }
+        return sets.last { $0.order == s.order && $0.completed && $0.drop != true && $0.index < s.index }?.weightKg ?? 0
+    }
 
     /// What the open card is about.
     private struct Now {
@@ -204,7 +210,8 @@ struct FocusWorkout: View {
             Text(tr("Nothing is logged yet. Keep these exercises as a routine and start it when you're ready."))
         }
         .sheet(isPresented: $confirmFinish) {
-            FinishSheet(done: sets.filter(\.completed).count, total: sets.count, finish: { workoutsSeen += 1; model.finishWorkout(); onFinished() }, discard: { confirmDiscard = true })
+            FinishSheet(done: sets.filter(\.completed).count, total: sets.count,
+                        left: blocks.compactMap { b in let n = b.sets.filter { !$0.completed }.count; return n > 0 ? (model.exercise(b.sets[0].exerciseId)?.name ?? tr("Exercise"), n) : nil }, finish: { workoutsSeen += 1; model.finishWorkout(); onFinished() }, discard: { confirmDiscard = true })
         }
         .alert(tr("Discard this workout?"), isPresented: $confirmDiscard) {
             Button(tr("Cancel"), role: .cancel) {}

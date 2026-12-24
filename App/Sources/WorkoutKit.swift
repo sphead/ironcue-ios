@@ -154,17 +154,6 @@ struct HeatRestBar: View {
     var height: CGFloat = 54
     var onTime: (() -> Void)? = nil
     let onSkip: () -> Void
-    @State private var part: CGFloat = 1
-    @Environment(\.accessibilityReduceMotion) private var still
-    @Environment(\.scenePhase) private var phase
-
-    private func start() {
-        let left = max(0, endsAt.timeIntervalSinceNow)
-        var now = Transaction(); now.disablesAnimations = true
-        withTransaction(now) { part = min(1, left / max(total, 1)) }
-        guard !still else { return }
-        DispatchQueue.main.async { withAnimation(.linear(duration: left)) { part = 0 } }
-    }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -179,7 +168,28 @@ struct HeatRestBar: View {
             .buttonStyle(.plain).disabled(onTime == nil).accessibilityHint(onTime == nil ? "" : tr("Change rest time"))
             Button(action: onSkip) { Text(tr("Skip")).font(Typo.jakarta(16, .bold)).foregroundStyle(.white).padding(.horizontal, 18).frame(minHeight: 48).contentShape(Rectangle()) }.buttonStyle(.plain)
         }
-        .background(alignment: .leading) {
+        .background { RestHeat(endsAt: endsAt, total: total) }
+        .clipShape(RoundedRectangle(cornerRadius: 17))
+    }
+}
+
+/// The orange itself, emptying to the left.
+struct RestHeat: View {
+    let endsAt: Date, total: TimeInterval
+    @State private var part: CGFloat = 1
+    @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.scenePhase) private var phase
+
+    private func start() {
+        let left = max(0, endsAt.timeIntervalSinceNow)
+        var now = Transaction(); now.disablesAnimations = true
+        withTransaction(now) { part = min(1, left / max(total, 1)) }
+        guard !still else { return }
+        DispatchQueue.main.async { withAnimation(.linear(duration: left)) { part = 0 } }
+    }
+
+    var body: some View {
+        ZStack(alignment: .leading) {
             Wk.restWell
             if still {
                 TimelineView(.periodic(from: .now, by: 1)) { c in
@@ -187,10 +197,30 @@ struct HeatRestBar: View {
                 }
             } else { Wk.heat.scaleEffect(x: part, anchor: .leading) }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 17))
         .onAppear(perform: start)
         .onChange(of: endsAt) { _, _ in start() }
         .onChange(of: phase) { _, p in if p == .active { start() } }
+    }
+}
+
+/// The workout you minimized, above the tabs. While you rest, it empties like the big one.
+struct MiniWorkoutBar: View {
+    @Environment(AppModel.self) private var model
+    let open: () -> Void
+    @State private var resting = false
+    var body: some View {
+        Button(action: open) {
+            HStack {
+                if resting, let end = model.restEndsAt { (Text(tr("Rest")) + Text("  ") + Text(timerInterval: Date.now...max(Date.now, end), countsDown: true)).font(Typo.bodyBold).monospacedDigit() }
+                else { Text(tr("Workout in progress")).font(Typo.bodyBold) }
+                Spacer()
+                Text(tr("Resume")).font(Typo.headline)
+            }
+            .foregroundStyle(.white).padding(.horizontal, 16).frame(minHeight: 48)
+            .background { if resting, let end = model.restEndsAt { RestHeat(endsAt: end, total: model.restTotal) } else { Brand.blue } }
+        }
+        .buttonStyle(.plain)
+        .modifier(RestWatch(endsAt: model.restEndsAt, resting: $resting))
     }
 }
 

@@ -45,6 +45,9 @@ struct GalleryRoot: View {
                         var t = s; t.weightKg = (s.targetWeightKg ?? 20) + (i == 0 ? 2.5 : 0); t.reps = s.targetReps ?? 8; model.logSet(t)
                     }
                     if n == "one-set" { model.skipRest() }
+                    if n == "rest", var t = model.active?.sets.sorted(by: { ($0.order, $0.index) < ($1.order, $1.index) }).first(where: { !$0.completed }) {
+                        t.weightKg = t.targetWeightKg ?? 20; t.reps = t.targetReps ?? 8; model.logSet(t)
+                    }
                     if n == "celebrate" { model.finishWorkout() }
                 }
                 ready = true; Gallery.shown(Date())
