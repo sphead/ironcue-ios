@@ -21,7 +21,7 @@ final class LibraryTests: XCTestCase {
     }
 
     func testTimedExercisesCarryNoWeight() {
-        XCTAssertEqual(Set(library.filter(\.timed).map(\.name)), ["Plank", "Side Plank", "Dumbbell Farmer's Walk"])
+        XCTAssertEqual(Set(library.filter(\.timed).map(\.name)), ["Plank", "Side Plank", "Dumbbell Farmer's Walk", "Wall Sit", "Dead Hang", "Hollow Hold"])
         XCTAssertTrue(library.filter(\.timed).allSatisfy { $0.loadFactor == nil })
     }
 

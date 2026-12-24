@@ -205,7 +205,9 @@ public enum SessionPlanner {
             (o.pattern == ex.pattern ? 8 : 0) + (o.muscle == ex.muscle ? 4 : 0) + ((timesDone[o.id] ?? 0) > 0 ? 2 : 0)
                 + (o.gear != ex.gear ? 1 : 0) + (o.extra ? 0 : 1)
         }
-        let pool = options.filter { $0.muscle == ex.muscle || $0.pattern == ex.pattern }
+        let pool = options.filter {
+            ($0.muscle == ex.muscle || $0.pattern == ex.pattern) && ((timesDone[$0.id] ?? 0) > 0 || !ExerciseCatalog.hard.contains(I18n.english($0.name)))
+        }
         let ranked = pool.enumerated().sorted { a, b in
             let sa = score(a.element) * 1000 + min(999, timesDone[a.element.id] ?? 0)
             let sb = score(b.element) * 1000 + min(999, timesDone[b.element.id] ?? 0)

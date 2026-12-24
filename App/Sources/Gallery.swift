@@ -38,14 +38,12 @@ struct GalleryRoot: View {
                 if case .ok(let l) = await SocialAPI.feed(discover: false) { post = l.first { $0.kind == "workout" } ?? l.first }
                 if ["workout", "one-set"].contains(Gallery.name ?? "") && model.active == nil { model.startPlannedWorkout() }
                 let n = Gallery.name ?? ""
-                UserDefaults.standard.set(["one-set", "rest", "celebrate"].contains(n), forKey: "workoutFocus")
                 if ["one-set", "rest", "celebrate"].contains(n) {
                     if model.active == nil { model.startPlannedWorkout() }
                     let sets = (model.active?.sets ?? []).sorted { ($0.order, $0.index) < ($1.order, $1.index) }
                     for (i, s) in sets.prefix(n == "celebrate" ? sets.count : sets.count / 2).enumerated() where !s.completed {
                         var t = s; t.weightKg = (s.targetWeightKg ?? 20) + (i == 0 ? 2.5 : 0); t.reps = s.targetReps ?? 8; model.logSet(t)
                     }
-                    FocusWorkout.startResting = n == "rest"
                     if n == "one-set" { model.skipRest() }
                     if n == "celebrate" { model.finishWorkout() }
                 }

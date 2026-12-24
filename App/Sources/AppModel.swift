@@ -717,6 +717,28 @@ final class AppModel {
         adjustNote = (logged.order, text)
     }
 
+    /// "How many more?" answered after the set was logged: kept with it, and the next sets are worked out again.
+    func rateSet(_ id: Int64, _ rir: Int) {
+        guard let w = active, let s = w.sets.first(where: { $0.id == id && $0.completed }) else { return }
+        var rated = s
+        rated.rir = min(3, max(0, rir))
+        store.updateSet(rated)
+        if let planned = s.targetWeightKg, let tReps = s.targetReps, s.weightKg > 0, let ex = exercise(s.exerciseId) {
+            let same = w.sets.filter { $0.order == s.order && $0.id != s.id }
+            let finding = !same.contains { $0.completed } && isFindingWeight(s.exerciseId)
+            func next(_ r: Int?) -> Double? {
+                InSession.nextWeight(loggedKg: s.weightKg, loggedReps: s.reps, loggedRir: r, targetReps: tReps, targetRir: s.targetRir ?? 2,
+                                     plannedKg: planned, step: ProgressionEngine.stepOf(ex), finding: finding)
+            }
+            if let before = next(s.rir), next(rated.rir) == nil {
+                // It went as planned after all: back to the coach's weight.
+                for var t in same where !t.completed && t.weightKg == before && t.targetWeightKg == before { t.weightKg = planned; t.targetWeightKg = planned; store.updateSet(t) }
+                adjustNote = nil
+            } else { adjustRemaining(after: rated) }
+        }
+        refresh()
+    }
+
     /// The clock started for the active workout (a set logged or Start tapped). Until then nothing goes live.
     var clockTapped = false
     var clockStarted: Bool { WorkoutClock.started(anyLogged: active?.sets.contains { $0.completed } == true, startTapped: clockTapped) }
