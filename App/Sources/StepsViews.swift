@@ -1,7 +1,7 @@
 import SwiftUI
 import RepWiseCore
 
-private func plain(_ n: Int) -> String { n.formatted(.number.locale(Locale(identifier: I18n.lang))) }
+private func stepCount(_ n: Int) -> String { n.formatted(.number.locale(Locale(identifier: I18n.lang))) }
 
 /// One line in "This week": today's steps. Only when "Show my steps" is on. Same as Android StepsUi.kt.
 struct StepsLine: View {
@@ -27,7 +27,7 @@ struct StepsLine: View {
                 Button { open = true } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "figure.walk").font(.system(size: 18, weight: .semibold)).foregroundStyle(Brand.link).frame(width: 24)
-                        Text(d.last == 1 ? tr("1 step today") : tr("{0} steps today", plain(d.last ?? 0))).font(Typo.jakarta(15, .semibold)).foregroundStyle(Brand.ink)
+                        Text(d.last == 1 ? tr("1 step today") : tr("{0} steps today", stepCount(d.last ?? 0))).font(Typo.jakarta(15, .semibold)).foregroundStyle(Brand.ink)
                         Spacer()
                         Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Brand.muted)
                     }
@@ -59,12 +59,12 @@ struct StepsPage: View {
         let last = days.count - 1, at = min(picked ?? last, last), top = max(1, days.max() ?? 1)
         FullPage(tr("Steps")) {
             VStack(spacing: 2) {
-                Text(plain(days[at])).font(Typo.number(76)).monospacedDigit().foregroundStyle(Brand.ink)
+                Text(stepCount(days[at])).font(Typo.number(76)).monospacedDigit().foregroundStyle(Brand.ink)
                 Text(at == last ? tr("steps today") : tr("steps on {0}", day(at, "EEEE"))).font(Typo.jakarta(16)).foregroundStyle(Brand.muted)
             }
             .frame(maxWidth: .infinity).padding(.vertical, 24)
             RedCard {
-                HStack { Text(tr("Last 7 days")).font(Typo.bodyBold).foregroundStyle(Brand.ink); Spacer(); Small(tr("{0} a day", plain(days.reduce(0, +) / max(1, days.count)))) }
+                HStack { Text(tr("Last 7 days")).font(Typo.bodyBold).foregroundStyle(Brand.ink); Spacer(); Small(tr("{0} a day", stepCount(days.reduce(0, +) / max(1, days.count)))) }
                 HStack(alignment: .bottom, spacing: 4) {
                     ForEach(Array(days.enumerated()), id: \.offset) { i, n in
                         Button { picked = i } label: {
@@ -75,7 +75,7 @@ struct StepsPage: View {
                             .frame(maxWidth: .infinity, minHeight: 200, alignment: .bottom).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(day(i, "EEEE") + ", " + tr("{0} steps", plain(n))).accessibilityAddTraits(i == at ? .isSelected : [])
+                        .accessibilityLabel(day(i, "EEEE") + ", " + tr("{0} steps", stepCount(n))).accessibilityAddTraits(i == at ? .isSelected : [])
                     }
                 }
             }
