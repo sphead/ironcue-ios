@@ -198,7 +198,7 @@ private final class IronStage {
     }
 
     private func halo(_ c: GraphicsContext, _ o: Double, _ at: CGPoint, _ side: Double) {
-        guard o >= 0.01 else { return }
+        guard o >= 0.01, side > 1 else { return }
         let r = side * 0.62
         c.fill(Path(ellipseIn: CGRect(x: at.x - r, y: at.y - r, width: r * 2, height: r * 2)),
                with: .radialGradient(Gradient(colors: [Color(hex: 0xE2452C).opacity(cl(o)), Color(hex: 0xE2452C).opacity(0)]), center: at, startRadius: 0, endRadius: r))
