@@ -130,7 +130,7 @@ private final class IronStage {
     func step(_ date: Date, target: Double) {
         let gap = drawnAt.map { date.timeIntervalSince($0) } ?? 0
         drawnAt = date
-        if gap > 0, frames < 400 { frames += 1; if gap > 0.09 { late += 1 }; if frames > 90, late > frames / 4 { Self.slow = true } }
+        if gap > 0, frames < 400 { frames += 1; if gap > 0.066 { late += 1 }; if frames > 45, late > frames / 4 { Self.slow = true } }
         let d = still ? 0 : min(0.05, max(0, gap)), f = min(3, d * 60)
         if size == 0 { size = Self.lastSize > 0 && !still ? Self.lastSize : target }
         size += (target - size) * (still ? 1 : min(1, d * 6)); Self.lastSize = size
@@ -309,9 +309,10 @@ struct IronShow: View {
     @State private var s = IronStage()
     @State private var quick = true
     @State private var seen = true
+    @State private var tooSlow = false
 
     var body: some View {
-        let still = IronArt.still(reduceMotion) || IronStage.slow
+        let still = IronArt.still(reduceMotion) || tooSlow || IronStage.slow
         // Under the splash nobody would see it move, so it starts when the splash has gone.
         let paused = still || splashUp || !seen || phase == .background
         GeometryReader { g in
@@ -322,6 +323,7 @@ struct IronShow: View {
                     if paused { s.rest() }
                     s.step(time.date, target: iron)
                     s.draw(c, size, width: g.size.width)
+                    if IronStage.slow, !still { DispatchQueue.main.async { tooSlow = true } }
                     let q = s.quick
                     if q != quick, !still { DispatchQueue.main.async { quick = q } }
                 }
