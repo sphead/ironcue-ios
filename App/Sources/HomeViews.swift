@@ -119,7 +119,7 @@ struct HomeView: View {
             if model.active == nil, stage < Forge.stages, let kg = TodayLift.kg(model.plan) {
                 VStack(spacing: 0) {
                     Text(tr("Today you lift about")).font(Typo.small).foregroundStyle(Brand.muted)
-                    Text(Fmt.number(Double(TodayLift.round(Units.toDisplay(kg)))) + " " + Units.label).font(Typo.jakarta(34, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.hotInk)
+                    Text(TodayLift.round(Units.toDisplay(kg)).formatted(.number.locale(Locale(identifier: I18n.lang))) + " " + Units.label).font(Typo.jakarta(34, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.hotInk)
                     if let t = RealThing.text(kg) { Text(t).font(Typo.small).foregroundStyle(Brand.muted) }
                 }
                 .frame(maxWidth: .infinity)
