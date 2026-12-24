@@ -336,7 +336,7 @@ struct FriendsView: View {
             Avatar(name: f.name, size: 44, username: f.username).overlay(alignment: .bottomTrailing) { if f.live != nil { LiveDot(size: 11) } }
             VStack(alignment: .leading, spacing: 2) { Text(f.name).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1); if !sub.isEmpty { Small(sub) } }
             Spacer(minLength: 0)
-            Button { friends.setClose(f.id, !f.close) } label: { Image(systemName: f.close ? "star.fill" : "star").foregroundStyle(f.close ? Brand.gold : Brand.muted).frame(width: 44, height: 44) }
+            Button { friends.setClose(f.id, !f.close) } label: { Image(systemName: f.close ? "star.fill" : "star").foregroundStyle(f.close ? Brand.hotInk : Brand.muted).frame(width: 44, height: 44) }
                 .buttonStyle(.plain)
                 .accessibilityLabel(f.close ? tr("Remove {0} from close friends", f.name) : tr("Make {0} a close friend", f.name))
         }

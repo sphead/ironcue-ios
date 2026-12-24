@@ -259,7 +259,7 @@ struct PostCover: View {
                     HStack(spacing: 10) {
                         IronImage(name: IronArt.forge(p.kind, 0)).frame(width: 84, height: 84).brightness(0.09)
                         Image(systemName: "arrow.right").font(.title3.weight(.heavy))
-                        IronImage(name: IronArt.forge(p.kind, Forge.stages)).frame(width: 168, height: 168)
+                        FinishedPiece(piece: p.kind, hot: true).frame(width: 168, height: 168)
                     }
                     Text(tr("{0} weeks, {1} workouts", p.weeks, p.workouts)).font(Typo.jakarta(22, .heavy)).multilineTextAlignment(.center)
                     if let n = ProgramCatalog.byId(p.program)?.name { Text(n).font(Typo.small) }
@@ -420,18 +420,15 @@ struct KudosButton: View {
     }
 }
 
-private let goldInk = Color(red: 0.96, green: 0.72, blue: 0.24)
-private let goldFill = Color(red: 0.16, green: 0.14, blue: 0.07)
-
-/// Records as gold tags (kept apart from badges so the two never look alike).
+/// Records as hot metal tags (kept apart from badges so the two never look alike).
 struct FlowTags: View {
     let items: [String]
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(Array(items.enumerated()), id: \.offset) { _, r in
-                Text("★ " + r).font(Typo.small.weight(.bold)).foregroundStyle(goldInk).lineLimit(1)
+                Text("★ " + r).font(Typo.small.weight(.bold)).foregroundStyle(Brand.hotOn).lineLimit(1)
                     .padding(.horizontal, 9).padding(.vertical, 4)
-                    .background(goldFill, in: RoundedRectangle(cornerRadius: 8))
+                    .background(Brand.hot, in: RoundedRectangle(cornerRadius: 8))
             }
         }
     }

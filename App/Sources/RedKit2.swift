@@ -9,7 +9,11 @@ extension Brand {
     static let edge = Color(light: 0xCFCBD4, dark: 0x3A3B44)
     static let chip = Color(light: 0xFFFFFF, dark: 0x1E1F25)
     static let track = Color(light: 0xDEDBE2, dark: 0x2B2C33)
-    static let gold = Color(light: 0x8A6410, dark: 0xE8BD55)
+    /// Hot metal: only for wins (a new record, best ever, a finished workout or program, today's number). Fills, with hotOn text.
+    static let hot = Color(hex: 0xFF9F45)
+    static let hotOn = Color(hex: 0x3A1A00)
+    /// Hot metal as text or a thin line, readable on both themes.
+    static let hotInk = Color(light: 0xA04000, dark: 0xFF9F45)
 }
 
 // MARK: - Buttons

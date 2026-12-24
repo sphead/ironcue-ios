@@ -178,7 +178,7 @@ final class AppModel {
         let v = programView
         let part = v.map { Forge.part(completed: $0.active.completed, daysPerWeek: $0.progress.daysPerWeek, weeks: $0.progress.weeks) }
             ?? Forge.part(completed: history.count, daysPerWeek: profile?.daysPerWeek ?? 3, weeks: nil)
-        return (IronPiece.of(program: v?.program.id), Forge.stage(part))
+        return (IronPiece.of(program: v?.program.id, goal: profile?.goal), Forge.stage(part))
     }
     /// The last workout's plate.
     var lastGrooves: [Int]? {

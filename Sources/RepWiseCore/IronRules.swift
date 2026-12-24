@@ -17,10 +17,19 @@ public enum IronPiece: String, CaseIterable, Codable, Sendable {
             return allCases[sum % allCases.count]
         }
     }
+
+    /// Without a program, your goal picks it: the same piece the starting pages promised.
+    public static func of(program id: String?, goal: Goal?) -> IronPiece { if id == nil, let goal { return of(goal: goal) }; return of(program: id) }
+    public static func of(goal: Goal) -> IronPiece {
+        switch goal { case .strength: return .plate; case .hypertrophy: return .dumbbell; case .endurance: return .kettlebell }
+    }
 }
 
 public enum Forge {
     public static let stages = 12
+
+    /// The turning pictures come in five half-made shapes: 0 is raw iron, then 2, 4, 6, 8, 10.
+    public static func turning(_ stage: Int) -> Int { stage <= 0 ? 0 : min(10, (stage + 1) / 2 * 2) }
 
     /// Which of the 13 pictures: 0 is raw iron, 12 is finished. It only looks finished when it is.
     public static func stage(_ part: Double) -> Int {
@@ -146,4 +155,19 @@ public enum LiftRace {
         guard let old, let new else { return nil }
         return (old, new)
     }
+}
+
+/// "Today you lift about 9,800 lb": every planned set with a weight, in kg. Nil when the plan has no weights yet.
+public enum TodayLift {
+    public static func kg(_ plan: WorkoutPlan?) -> Double? {
+        let v = (plan?.items ?? []).filter { !$0.exercise.timed }.reduce(0.0) { a, e in
+            a + e.sets.reduce(0.0) { b, s in
+                guard let w = s.weightKg, w.isFinite, w > 0, s.reps > 0 else { return b }
+                return b + w * Double(s.reps)
+            }
+        }
+        return v >= 100 ? v : nil
+    }
+    /// Rounded, because it's a guess: to 100 above a thousand, else to 10.
+    public static func round(_ shown: Double) -> Int { let by = shown >= 1000 ? 100.0 : 10; return Int((shown / by).rounded() * by) }
 }

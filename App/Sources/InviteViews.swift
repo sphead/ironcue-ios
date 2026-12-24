@@ -61,7 +61,7 @@ struct InviteView: View {
 
     @ViewBuilder private func content(_ i: SocialAPI.InviteInfo) -> some View {
         if let f = i.founder {
-            Small(f.number.map { tr("You're founding member #{0}", $0) } ?? (f.left > 0 ? tr("{0} of {1} founder spots left", f.left, f.total) : tr("All {0} founder spots are taken", f.total)), Brand.gold)
+            Small(f.number.map { tr("You're founding member #{0}", $0) } ?? (f.left > 0 ? tr("{0} of {1} founder spots left", f.left, f.total) : tr("All {0} founder spots are taken", f.total)), Brand.hotInk)
         }
         VStack(alignment: .leading, spacing: 0) {
             HalvesView(joined: i.friendsQualified > 0).frame(maxWidth: .infinity).frame(height: 200).padding(.top, 14)
@@ -178,11 +178,11 @@ private struct InviteHow: View {
 struct FounderSection: View {
     let founder: SocialAPI.Founder
     var body: some View {
-        Caption(tr("Founding members"), Brand.gold)
+        Caption(tr("Founding members"), Brand.hotInk)
         if let n = founder.number { Small(tr("You're founding member #{0}. Thank you for being here from the start!", n)) }
         else if founder.left > 0 {
             Small(tr("{0} of {1} spots left. Finish 2 workouts on 2 different days (20+ minutes and 6+ sets each) to get 3 months of Pro and the Founding member badge.", founder.left, founder.total))
-            Meter(part: Double(min(founder.progress, founder.needed)) / Double(max(founder.needed, 1)), color: Brand.gold)
+            Meter(part: Double(min(founder.progress, founder.needed)) / Double(max(founder.needed, 1)), color: Brand.hotInk)
             Small(tr("{0} of {1} workouts", founder.progress, founder.needed))
         } else { Small(tr("All {0} founding-member spots are taken.", founder.total)) }
     }

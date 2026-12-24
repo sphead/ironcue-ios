@@ -87,9 +87,9 @@ struct CelebrationSheet: View {
                     if let done = celebration.finished, let p = ProgramCatalog.byId(done.program) {
                         RedCard {
                             Text(tr("{0} is finished", p.name)).font(Typo.title).foregroundStyle(Brand.ink)
-                            ForgeView(piece: done.piece, stage: Forge.stages).frame(maxWidth: .infinity).frame(height: 210)
+                            IronShow(act: .hot(done.piece), iron: 230).frame(maxWidth: .infinity).frame(height: 240)
                             Small(tr("{0} workouts shaped it. It goes on your shelf.", done.workouts), center: true)
-                            ShelfRow { ForEach(Array(model.shelf.suffix(4)), id: \.at) { s in IronImage(name: IronArt.forge(s.piece, Forge.stages)).frame(maxWidth: 80) } }
+                            ShelfRow { ForEach(Array(model.shelf.suffix(4)), id: \.at) { s in FinishedPiece(piece: s.piece).frame(maxWidth: 80) } }
                         }
                         .padding(.top, 20)
                     }
@@ -104,7 +104,7 @@ struct CelebrationSheet: View {
                             Small(tr("{0} more than your best", Units.w(r.value - r.previous)), center: true)
                         }
                     }
-                    Text(title.uppercased()).font(Typo.small.weight(.heavy)).foregroundStyle(Brand.link)
+                    Text(title.uppercased()).font(Typo.small.weight(.heavy)).foregroundStyle(Brand.hotInk)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(celebration.share.title).font(Typo.jakarta(34, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink)
                         Text(celebration.share.subtitle).font(Typo.body).foregroundStyle(Brand.muted)
@@ -127,7 +127,7 @@ struct CelebrationSheet: View {
                         }
                         .padding(16)
                         .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-                        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color(hex: 0x8A6A1E)))
+                        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.hot))
                         .modifier(DropIn())
                     }
                     ForEach(celebration.badges, id: \.def.id) { b in
