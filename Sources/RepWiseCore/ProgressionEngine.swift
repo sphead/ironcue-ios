@@ -144,8 +144,11 @@ public enum ProgressionEngine {
         } }
 
         // ---- user swaps ("equipment taken" / preference)
+        var inPlan = Set(picks.map { $0.0.id })
         let chosen: [(ExerciseInfo, Bool, ExerciseInfo?)] = picks.map { ex, primary in
-            if let toId = options.swaps[ex.id], let to = available.first(where: { $0.id == toId }) {
+            // Never the same exercise twice: a swap to one that's already in today's plan is left out.
+            if let toId = options.swaps[ex.id], !inPlan.contains(toId), let to = available.first(where: { $0.id == toId }) {
+                inPlan.insert(toId)
                 if let slot = slotFor[ex.id] { slotFor[to.id] = slot }
                 return (to, primary, ex)
             }
@@ -197,10 +200,13 @@ public enum ProgressionEngine {
             if let cb = comeback {
                 guard let ref = Comeback.referenceKg(sessions, lastBefore: cb.lastBefore) else { return p }
                 let target = max(step, roundTo(ref * cb.factor, step))
+                let lastTop = sessions.filter { !$0.sets.isEmpty }.max { $0.timestamp < $1.timestamp }?.sets.map(\.weightKg).max() ?? 0
+                // Rise at most 2 steps and, like every jump, not more than about 10% above last time.
+                let rise = lastTop + maxJump(lastTop, step)
                 q.sets = p.sets.map { s in
                     guard let w = s.weightKg, w > 0 else { return s }
                     var t = s
-                    t.weightKg = min(target, max(w, min(target, w + 2 * step)))
+                    t.weightKg = min(target, max(w, min(w + 2 * step, rise)))
                     return t
                 }
                 q.reason += tr(" Comeback: {0}% of your pre-break weight ({1}).", roundToInt(cb.factor * 100), Units.w(ref))
@@ -561,7 +567,7 @@ public enum ProgressionEngine {
         // ---- pure bodyweight: progress reps
         if bodyweight && top == 0 {
             let tooHard = !rirs.isEmpty && avgRir < Double(sch.targetRir - 1)
-            let reps = tooHard ? minReps : minReps + 1
+            let reps = max(1, tooHard ? minReps : minReps + 1)
             var reason = tooHard
                 ? tr("Last time was a grind ({0} reps{1}). Match it today with better form.", minReps, rirTxt)
                 : tr("Last time your weakest set was {0} reps{1} → aim for {2} on every set.", minReps, rirTxt, reps)

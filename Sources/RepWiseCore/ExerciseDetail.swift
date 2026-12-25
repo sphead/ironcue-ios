@@ -81,7 +81,7 @@ public enum InSession {
                                   plannedKg: Double, step: Double, finding: Bool) -> Double? {
         guard loggedKg > 0, plannedKg > 0, targetReps > 0, step > 0 else { return nil }
         let rir = loggedRir ?? (loggedReps >= targetReps ? targetRir : 0)
-        if loggedReps <= 0 { return roundDown(plannedKg * (1 - maxDown), step) }
+        if loggedReps <= 0 { return roundDown(min(loggedKg, plannedKg) * (1 - maxDown), step) } // not one rep: lighter than whatever was tried
         let capable = ProgressionEngine.e1rm(loggedKg, loggedReps, min(rir, 5))
         var next = capable / (1.0 + Double(targetReps + targetRir) / 30.0)
         // "3+ left" on a find-your-weight set: clearly light, but we don't know how light. Go up 20%.
