@@ -1,33 +1,38 @@
-# Legal & store checklist before public launch
+# Legal and store checklist before public launch
 
-This is a practical checklist, not legal advice. Items marked ⚖️ need a lawyer.
+A practical checklist, not legal advice. Items marked ⚖️ need a lawyer. Same file in the Android and iPhone repos.
+The Terms and Privacy Policy live in the website repo (`legal_pages.py`, `legal_es.py`); the apps copy them with `shared/i18n/legal_sync.py`.
 
-## Must do
-- [ ] ⚖️ **Lawyer review** of `terms-of-use.md`, `privacy-policy.md`, `health-and-safety.md` (a Québec-licensed lawyer;
-      add one for each other market you target, e.g. the US). Note: under the Québec Civil Code a business generally
-      cannot exclude liability for bodily injury it causes, so clear warnings + safe design matter more than waiver wording.
-- [ ] Fill in placeholders in `app/.../legal/LegalText.kt`: owner name, contact email, privacy policy URL. Bump `VERSION`
-      after any material change (users re-accept automatically).
-- [ ] **French version** of the whole app, terms and privacy policy (Québec Charter of the French Language / Bill 96).
-- [ ] **Host the privacy policy** at a public, non-PDF URL (e.g. GitHub Pages) and add it in Play Console.
-- [ ] Play Console: **Data safety** form (data stays on device; optional Google sign-in shares name/email/photo with the app;
-      no sharing; deletion available in-app), **Health apps declaration**, **content rating**, **target audience 18+**.
-- [ ] Play Console: **account deletion** web link (a simple page explaining Settings → Delete all my data, plus your contact email).
-- [ ] ⚖️ Consider **incorporating** (limits personal liability) and **liability insurance** (product / errors and omissions)
-      before charging money or marketing widely.
+## Done
+- [x] Terms, Privacy Policy and health notice in English, French and Spanish, in the apps and on the website.
+- [x] Privacy policy, support and account-deletion pages on the public website.
+- [x] Deleting the account in the app also deletes everything on the server.
+- [x] Reporting, blocking, and review of reported posts, comments and photos.
+- [x] Health check, "When to stop", conservative first weights, 18+ confirmation.
 
-## Already built into the app (v0.5)
-- Health and safety notice + Terms + Privacy + 18+ confirmation, required before first use and re-asked when terms change
-  (version and time of acceptance stored).
-- Pre-exercise health check (8 questions, our own wording). Any "yes" → recommend medical clearance, user must acknowledge;
-  a reminder then stays on the Coach screen. Answers are not stored, only the outcome.
-- "When to stop" safety info one tap away during every workout; spotter/safety-arm reminder on heavy barbell lifts.
-- "Avoid an area today" (replaced pain mode in v0.7): session-only, no pain scores, nothing stored; always points to a health professional.
-- Starting weights are deliberately conservative and labelled as estimates; the user chooses the weight.
-- No medical claims; no ads, analytics or servers; all data on device.
-- Account → Delete account and all data (in-app deletion), Terms, Privacy, When to stop, Retake health check.
+## To do
+- [ ] ⚖️ Lawyer reviews the Terms, Privacy Policy and health notice (Québec-licensed; one more for each other market targeted).
+- [ ] ⚖️ Business registration, name and trademark search, liability insurance.
+- [ ] A French speaker proofreads the app and the legal pages.
+- [ ] A certified trainer checks the exercise instructions and the coach's limits.
+- [ ] Google Play: closed test (12 testers for 14 days), data safety, health apps, content rating, target audience 18+.
+- [ ] App Store: privacy answers, age rating, HealthKit review notes, a review account.
+- [ ] Store plans: check Pro prices, and that a plan that isn't sold any more is switched off.
+- [ ] Remove the Testing group (last step, just before release).
+- [ ] From April 2027 Apple needs builds made with the iOS 27 SDK.
+
+## What to answer in the store forms
+The app **does** use a server. Don't answer "no data collected".
+- Without signing in, workouts stay on the phone.
+- Signed in: name, email, account id, optional photo, posts, comments, crews, results used for boards, proof of purchase,
+  push address, and a workout backup only if the person chooses it.
+- Usage numbers and crash reports only if the person says yes. No ads, no selling, no tracking across apps.
+- Steps are shown to the person only and are never sent, so they are not "collected".
+- Runs and rides: if the person turns on "Count runs and rides", time and distance are sent and shown to their crew.
+  Answer yes for fitness data (optional, for app features, linked to the account).
+  Google's health form must still list READ_STEPS.
+- Encrypted in transit: yes. Deletion: in the app and through the website page.
 
 ## Don't
 - Don't market Ironcue as treating, preventing or rehabilitating injuries or conditions (that drifts toward a medical device).
-- Steps: Play Console health apps form must list READ_STEPS (shown to the user only, never sent); App Store privacy: steps stay on the phone, so not "collected".
-- Don't add nutrition/medical advice, minors, or Health Connect without revisiting the policies above.
+- Don't add nutrition or medical advice, users under 18, or a new kind of health data without revisiting the policies.
