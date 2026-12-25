@@ -102,15 +102,15 @@ public enum CsvImport {
             }
             var name = at(exercise)
             if name.hasPrefix("'") { name.removeFirst() }
-            let repCount = Int((Double(at(reps).replacingOccurrences(of: ",", with: ".")) ?? 0).rounded())
+            let repCount = Int(min(10_000, num(at(reps)) ?? 0).rounded())
             let type = at(setType).lowercased()
             let order = at(setOrder).uppercased()
-            if name.isEmpty || repCount <= 0 || type == "warmup" || order == "W" { skipped += 1; continue }
+            if name.isEmpty || repCount <= 0 || repCount > 1000 || type == "warmup" || order == "W" { skipped += 1; continue }
             var startText = at(start)
             if source == .ironcue && startText.isEmpty { startText = at(dateOnly) }
             guard let startMs = time(startText, timeZone) else { skipped += 1; continue }
             let weight = num(at(kg)) ?? num(at(lb)) ?? num(at(plain)) ?? 0
-            let rir = Int(at(rirCol)) ?? num(at(rpe)).map { min(5, max(0, Int((10 - $0).rounded()))) }
+            let rir = Int(at(rirCol)).map { min(10, max(0, $0)) } ?? num(at(rpe)).map { min(5, max(0, Int((10 - $0).rounded()))) }
             let endMs = time(at(end), timeZone) ?? durationMs(at(duration)).map { startMs + $0 }
             var wTitle = at(title)
             if wTitle.hasPrefix("'") { wTitle.removeFirst() }
@@ -143,7 +143,7 @@ public enum CsvImport {
     }
 
     private static func num(_ s: String) -> Double? {
-        guard let v = Double(s.replacingOccurrences(of: ",", with: ".")), !v.isNaN, v >= 0 else { return nil }
+        guard let v = Double(s.replacingOccurrences(of: ",", with: ".")), v.isFinite, v >= 0, v <= 1_000_000 else { return nil }
         return v
     }
 
@@ -177,13 +177,14 @@ public enum CsvImport {
     private static func durationMs(_ raw: String) -> Int64? {
         let s = raw.trimmingCharacters(in: .whitespaces).lowercased()
         if s.isEmpty { return nil }
-        if let secs = Int64(s) { return secs * 1000 }
-        func grab(_ pattern: String) -> Int64 {
+        // Longer than a day isn't a workout: a broken file, so no length.
+        func ok(_ secs: Double) -> Int64? { secs > 0 && secs <= 86_400 ? Int64(secs * 1000) : nil }
+        if let secs = Double(s) { return ok(secs) }
+        func grab(_ pattern: String) -> Double {
             guard let r = s.range(of: pattern, options: .regularExpression) else { return 0 }
-            return Int64(s[r].filter(\.isNumber)) ?? 0
+            return Double(s[r].filter { $0.isASCII && $0.isNumber }) ?? 0
         }
-        let total = (grab("[0-9]+ *h") * 3600 + grab("[0-9]+ *m(?!s)") * 60 + grab("[0-9]+ *s")) * 1000
-        return total > 0 ? total : nil
+        return ok(grab("[0-9]+ *h") * 3600 + grab("[0-9]+ *m(?!s)") * 60 + grab("[0-9]+ *s"))
     }
 
     // MARK: exercise matching

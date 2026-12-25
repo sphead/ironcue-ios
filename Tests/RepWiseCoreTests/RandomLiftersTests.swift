@@ -88,6 +88,12 @@ final class RandomLiftersTests: EngineTestCase {
                 let at = b.isEmpty ? 0 : r.to(b.count)
                 if b.isEmpty || r.to(2) == 0 { b.insert(contentsOf: r.of(bits), at: at) } else { b.remove(at: at) }
             }
+            if r.to(2) == 0 {
+                // A well-formed file with one or two impossible values in it.
+                var cells = ["Push", "\"1 Dec 2026, 10:00\"", "\"1 Dec 2026, 11:00\"", "Bench Press (Barbell)", "0", "80", "8", "8", "1h 5m"]
+                for _ in 0...r.to(2) { cells[r.to(cells.count)] = r.of(["1e999", "-1e999", "NaN", "-5", "1e18", "9223372036854775807", "99999999999999999999h", "9223372036854775807m", "2147483648", "0x10", "", "٣", "1/1/0001 00:00"]) }
+                b = Array("title,start_time,end_time,exercise_title,set_index,weight_kg,reps,rpe,duration\n" + cells.joined(separator: ",") + "\n")
+            }
             guard let p = try? CsvImport.parse(String(b)) else { continue }
             for w in p.workouts { for s in w.sets { XCTAssertTrue(s.weight.isFinite && s.weight >= 0 && s.reps >= 0, String(b)) } }
         }
