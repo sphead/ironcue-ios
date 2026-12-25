@@ -24,6 +24,8 @@ final class Purchases {
     /// Free-trial eligibility per product id (Apple gives one trial per subscription group).
     private(set) var trialDays: [String: Int] = [:]
     var message: String?
+    /// Something was bought, restored, renewed or refunded: the account on the server should know.
+    @ObservationIgnored var onChange: (() -> Void)?
 
     private var updates: Task<Void, Never>?
 
@@ -33,6 +35,7 @@ final class Purchases {
             for await result in Transaction.updates {
                 if case .verified(let t) = result { await t.finish() }
                 await self?.refreshEntitlement()
+                self?.onChange?()
             }
         }
         Task { await load() }
@@ -62,11 +65,14 @@ final class Purchases {
 
     func buy(_ product: Product) async {
         do {
-            switch try await product.purchase() {
+            // The purchase carries the Ironcue account it was made for, so nobody else can use a copy of it.
+            let account = SessionKeychain.userId.flatMap(UUID.init(uuidString:))
+            switch try await product.purchase(options: account.map { [.appAccountToken($0)] } ?? []) {
             case .success(let result):
                 if case .verified(let t) = result {
                     await t.finish()
                     await refreshEntitlement()
+                    onChange?()
                 } else {
                     message = tr("The purchase couldn't be verified. You weren't charged.")
                 }
@@ -83,10 +89,24 @@ final class Purchases {
         do {
             try await AppStore.sync()
             await refreshEntitlement()
+            onChange?()
             message = entitled ? tr("Pro restored on this iPhone.") : tr("No Ironcue Pro purchase found for this Apple Account.")
         } catch {
             message = tr("Couldn't reach the App Store. Check your connection and try again.")
         }
+    }
+
+    /// The App Store's signed proof of the newest subscription and of a lifetime purchase, also when it ended or was
+    /// refunded. The server checks Apple's signature itself, so the account has Pro on every phone (and a crew of up to 6).
+    func proofs() async -> [String] {
+        var newest: (bought: Date, jws: String)?
+        for id in [Self.monthlyId, Self.yearlyId] {
+            guard let r = await Transaction.latest(for: id), case .verified(let t) = r, newest.map({ t.purchaseDate > $0.bought }) ?? true else { continue }
+            newest = (t.purchaseDate, r.jwsRepresentation)
+        }
+        var out = newest.map { [$0.jws] } ?? []
+        if let r = await Transaction.latest(for: Self.lifetimeId), case .verified = r { out.append(r.jwsRepresentation) }
+        return out
     }
 
     func refreshEntitlement() async {

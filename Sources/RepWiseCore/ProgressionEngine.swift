@@ -279,7 +279,9 @@ public enum ProgressionEngine {
             }
             if blk.phase == .test && !options.feelingOff {
                 items = items.map { p in
-                    guard p.primary, !p.sets.isEmpty,
+                    // No heavy test after a break, or on a lift you said was too heavy today: the lighter weight stands.
+                    let away = Comeback.daysSince(history[p.exercise.id] ?? [], now).map { Comeback.factor($0) < 1.0 } ?? true
+                    guard p.primary, !p.sets.isEmpty, comeback == nil, !away, (options.loadAdjust[p.exercise.id] ?? 0) >= 0,
                           let top = Programs.topSetKg(p.exercise, history[p.exercise.id] ?? []) else { return p }
                     var q = p
                     q.sets = [PlannedSet(top, 3, 1)] + p.sets.dropFirst()

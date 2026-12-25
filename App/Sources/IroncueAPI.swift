@@ -153,6 +153,11 @@ enum IroncueAPI {
         await call("GET", "/v1/pro", t, nil) { o in ProStatus(pro: o["pro"] as? Bool ?? false, expiresAt: (o["expiresAt"] as? NSNumber)?.int64Value) }
     }
 
+    /// Sends an App Store purchase (signed by Apple) to the server, which checks it and links it to the account.
+    static func linkApplePurchase(_ t: String, transaction: String) async -> Result<Void> {
+        await call("POST", "/v1/pro/apple", t, ["transaction": transaction]) { _ in () }
+    }
+
     // MARK: crew
 
     private static func crew(_ o: [String: Any]) -> Crew? {

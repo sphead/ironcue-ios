@@ -158,6 +158,7 @@ final class AppModel {
     func refreshServerPro() {
         guard let t = SessionKeychain.token else { return }
         Task {
+            for p in await purchases.proofs() { _ = await IroncueAPI.linkApplePurchase(t, transaction: p) }
             switch await IroncueAPI.proStatus(t) {
             case .ok(let s):
                 let until = s.pro ? Double(s.expiresAt ?? 0) / 1000 : 0
@@ -255,6 +256,7 @@ final class AppModel {
     init(store: RepWiseStore = RepWiseStore(fileURL: RepWiseStore.defaultURL())) {
         self.store = store
         backup.model = self
+        purchases.onChange = { [weak self] in self?.refreshServerPro() }
         // First frame fast: the light state now, history, stats and today's plan right after.
         refresh(light: true)
         Task { @MainActor in
