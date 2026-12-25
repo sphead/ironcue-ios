@@ -293,7 +293,7 @@ struct IronShow: View {
         .onChange(of: strikes) { _, n in if n > 0 { s.strike(); quick = true } }
         // The next pieces are read ahead of time, so the change from one to the next never waits.
         .task(id: act == .cycle && !still) {
-            if act == .cycle, !still { for p in [IronPiece.kettlebell, .dumbbell, .plate] { _ = IronKitMetal.shared?.model(p.key) {} } }
+            if act == .cycle, !still { for p in [IronPiece.kettlebell, .dumbbell, .plate] { _ = IronKitMetal.shared?.model(p.rawValue) {} } }
         }
         .onGeometryChange(for: Bool.self) { $0.frame(in: .global).maxY > 0 } action: { seen = $0 }
         .accessibilityElement()

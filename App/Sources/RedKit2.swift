@@ -343,7 +343,7 @@ struct RedPage<C: View>: View {
     @ViewBuilder let content: () -> C
     init(_ title: String, @ViewBuilder content: @escaping () -> C) { self.title = title; self.content = content }
     var body: some View {
-        ScrollView { VStack(alignment: .leading, spacing: 12, content: content).padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 28) }
+        ScrollView { VStack(alignment: .leading, spacing: 12, content: content).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 28) }
             .background(TabPageBackground())
             .navigationTitle(title).navigationBarTitleDisplayMode(.inline)   // the bar turns solid once you scroll
     }

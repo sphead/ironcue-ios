@@ -69,7 +69,7 @@ struct GalleryRoot: View {
         case "you": return AnyView(YouView())
         case "today": return nav(CoachView(goToWorkout: {}, openPrograms: {}))
         case "workout": return AnyView(WorkoutView(goToCoach: {}))
-        case "finish": return AnyView(FinishSheet(done: 9, total: 16, finish: {}, discard: {}))
+        case "finish": return AnyView(FinishSheet(done: 9, total: 16, left: [("Overhead Press", 3), ("Dumbbell Curl", 4)], finish: {}, discard: {}))
         case "coach-card": return nav(ProgramsView())
         case "programs": return AnyView(ProgramsTab(onStarted: {}))
         case "quiz": return nav(QuizPage(experience: .intermediate, days: 4, equipment: .fullGym, onPick: { _ in }))
