@@ -38,17 +38,19 @@ struct GalleryRoot: View {
                 if case .ok(let l) = await SocialAPI.feed(discover: false) { post = l.first { $0.kind == "workout" } ?? l.first }
                 if ["workout", "one-set"].contains(Gallery.name ?? "") && model.active == nil { model.startPlannedWorkout() }
                 let n = Gallery.name ?? ""
-                UserDefaults.standard.set(["one-set", "rest", "celebrate"].contains(n), forKey: "workoutFocus")
                 if ["one-set", "rest", "celebrate"].contains(n) {
                     if model.active == nil { model.startPlannedWorkout() }
                     let sets = (model.active?.sets ?? []).sorted { ($0.order, $0.index) < ($1.order, $1.index) }
                     for (i, s) in sets.prefix(n == "celebrate" ? sets.count : sets.count / 2).enumerated() where !s.completed {
                         var t = s; t.weightKg = (s.targetWeightKg ?? 20) + (i == 0 ? 2.5 : 0); t.reps = s.targetReps ?? 8; model.logSet(t)
                     }
-                    FocusWorkout.startResting = n == "rest"
                     if n == "one-set" { model.skipRest() }
+                    if n == "rest", var t = model.active?.sets.sorted(by: { ($0.order, $0.index) < ($1.order, $1.index) }).first(where: { !$0.completed }) {
+                        t.weightKg = t.targetWeightKg ?? 20; t.reps = t.targetReps ?? 8; model.logSet(t)
+                    }
                     if n == "celebrate" { model.finishWorkout() }
                 }
+                StepsLine.sample = [2100, 6600, 2500, 2050, 2650, 1900, 936]
                 ready = true; Gallery.shown(Date())
             }
     }
@@ -67,11 +69,13 @@ struct GalleryRoot: View {
         case "you": return AnyView(YouView())
         case "today": return nav(CoachView(goToWorkout: {}, openPrograms: {}))
         case "workout": return AnyView(WorkoutView(goToCoach: {}))
-        case "finish": return AnyView(FinishSheet(done: 9, total: 16, finish: {}, discard: {}))
+        case "finish": return AnyView(FinishSheet(done: 9, total: 16, left: [("Overhead Press", 3), ("Dumbbell Curl", 4)], finish: {}, discard: {}))
         case "coach-card": return nav(ProgramsView())
         case "programs": return AnyView(ProgramsTab(onStarted: {}))
         case "quiz": return nav(QuizPage(experience: .intermediate, days: 4, equipment: .fullGym, onPick: { _ in }))
         case "routine": return AnyView(RoutineEditor(initial: Routine(name: "Push", items: [RoutineItem(exerciseId: ex.id, sets: 4, reps: 8)])))
+        case "steps": return AnyView(StepsPage(days: [2100, 6600, 2500, 2050, 2650, 1900, 936]) {})
+        case "own": return AnyView(JoinExercisesView())
         case "picker": return AnyView(ExercisePicker(exercises: model.exercises, onPick: { _ in }))
         case "exercise": return AnyView(ExercisePage(exercise: ex))
         case "howto": return AnyView(HowToSheet(name: ex.name))

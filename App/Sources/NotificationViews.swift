@@ -130,8 +130,6 @@ struct NotificationSettingsRows: View {
                 Text(tr("Ironcue checks a few times a day, so these can arrive a few hours late. Never between 9 pm and 8 am."))
                     .font(Typo.small).foregroundStyle(Brand.muted)
             }
-            communityToggle("person.badge.plus", tr("New followers"), tr("When someone follows you"), \.follows)
-            communityToggle("heart", tr("Likes"), tr("Grouped: \"Maya and 4 others liked your Push day\""), \.likes)
             communityToggle("trophy", tr("Challenges"), tr("Badges you earn and a nudge near the end of the month"), \.challenges)
             communityToggle("square.stack", tr("Posts from people you follow"), tr("Off by default: it can get busy"), \.posts)
         }

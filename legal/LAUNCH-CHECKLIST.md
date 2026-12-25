@@ -29,4 +29,5 @@ This is a practical checklist, not legal advice. Items marked ⚖️ need a lawy
 
 ## Don't
 - Don't market Ironcue as treating, preventing or rehabilitating injuries or conditions (that drifts toward a medical device).
+- Steps: Play Console health apps form must list READ_STEPS (shown to the user only, never sent); App Store privacy: steps stay on the phone, so not "collected".
 - Don't add nutrition/medical advice, minors, or Health Connect without revisiting the policies above.

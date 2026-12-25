@@ -109,7 +109,7 @@ struct ExercisePage: View {
 
     @State private var how = false
 
-    private var perHand: Bool { exercise.equipType == .dumbbell }
+    private var perHand: Bool { ExerciseCatalog.perHand(exercise.name, exercise.equipType) }
 
     var body: some View {
         let st = model.exerciseStats(exercise.id)

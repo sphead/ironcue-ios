@@ -54,6 +54,18 @@ public enum ExerciseCatalog {
         type == .bodyweight && gear != .machine && !canAddWeight.contains(name) && !isTimed(name)
     }
 
+    /// Hard to learn: never offered as a swap until you've done them. You can always pick them yourself.
+    public static let hard: Set<String> = ["Pistol Squat", "Sissy Squat", "Overhead Squat", "Zercher Squat", "Toes to Bar", "Barbell Thruster", "Renegade Row", "Kettlebell Turkish Get Ups", "Dragon Flag"]
+
+    /// Dumbbell exercises where the number is per hand. The ones done with a single weight just show it.
+    public static func perHand(_ name: String, _ type: EquipType) -> Bool {
+        guard type == .dumbbell else { return false }
+        let n = I18n.english(name).lowercased()
+        return !oneWeight.contains { n.contains($0) }
+    }
+    private static let oneWeight = ["goblet", "hip thrust", "sumo", "pullover", "concentration", "one arm", "one-arm", "single arm", "single-arm", "kettlebell",
+        "side bend", "decline crunch", "russian twist", "plate", "swing", "overhead tricep", "glute bridge", "preacher"]
+
     /// One of the extra exercises. The coach never picks these on its own: they come in only when you choose them
     /// (picker, swap, program) or once you've logged them, so automatic plans stay exactly as before.
     public static func isExtra(_ name: String) -> Bool { moreByName[name] != nil }

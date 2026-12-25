@@ -842,19 +842,19 @@ struct ProfileEditor: View {
         TextField(tr("Gym (optional)"), text: Binding(get: { gym }, set: { gym = String($0.filter { !$0.isNewline }.prefix(40)) })).box()
         Small(tr("Just a name you type. Ironcue never uses your location."))
         if let error { Small(error, Brand.down) }
-        Rows([
-            SwitchLine(nil, tr("Public profile"), tr("Anyone on Ironcue can see your profile and the workouts you post."), on: isPublic) { isPublic = $0 }.any(),
-            SwitchLine(nil, tr("Show up in search and suggestions"), tr("People can find you by name, program or gym."), on: discoverable && isPublic, enabled: isPublic) { discoverable = $0 }.any(),
-            SwitchLine(nil, tr("Show me on boards"), tr("Most consistent and Biggest improvers. Shares your streak and 30-day change only."), on: onBoards && isPublic, enabled: isPublic) { onBoards = $0 }.any(),
-            SwitchLine(nil, tr("Show my program"), tr("Lets people see and start the program you follow."), on: showProgram && isPublic, enabled: isPublic) { showProgram = $0 }.any(),
-            SwitchLine(nil, tr("Let people copy my workouts"), tr("Shows Copy workout on your posts. Off: people see your posts but can't copy them."), on: allowCopy && isPublic, enabled: isPublic) { allowCopy = $0 }.any(),
-        ])
-        if model.socialProfile?.isPublic == true { DuelSettingSection() }
+        // Setting up: all choices here. Later they're in Privacy and safety only.
+        if model.socialProfile == nil {
+            Rows([
+                SwitchLine(nil, tr("Public profile"), tr("Anyone on Ironcue can see your profile and the workouts you post."), on: isPublic) { isPublic = $0 }.any(),
+                SwitchLine(nil, tr("Show up in search and suggestions"), tr("People can find you by name, program or gym."), on: discoverable && isPublic, enabled: isPublic) { discoverable = $0 }.any(),
+                SwitchLine(nil, tr("Show me on boards"), tr("Most consistent and Biggest improvers. Shares your streak and 30-day change only."), on: onBoards && isPublic, enabled: isPublic) { onBoards = $0 }.any(),
+                SwitchLine(nil, tr("Show my program"), tr("Lets people see and start the program you follow."), on: showProgram && isPublic, enabled: isPublic) { showProgram = $0 }.any(),
+                SwitchLine(nil, tr("Let people copy my workouts"), tr("Shows Copy workout on your posts. Off: people see your posts but can't copy them."), on: allowCopy && isPublic, enabled: isPublic) { allowCopy = $0 }.any(),
+            ])
+        } else if model.socialProfile?.isPublic == false {
+            Rows([SwitchLine(nil, tr("Public profile"), tr("Anyone on Ironcue can see your profile and the workouts you post."), on: isPublic) { isPublic = $0 }.any()])
+        } else { Small(tr("Who can see you: Settings, Privacy and safety.")) }
         if model.socialProfile == nil { Rows([SwitchLine(nil, tr("I agree to the community rules: no offensive, hateful, sexual or dangerous content, no harassment, no ads or links. Breaking them gets posts removed or accounts banned."), nil, on: agreed) { agreed = $0 }.any()]) }
-        if !model.blockedUsers.isEmpty {
-            Caption(tr("Blocked"))
-            Rows(model.blockedUsers.map { u in Line(nil, "@\(u)", nil) { SmallButton(tr("Unblock"), quiet: true) { Task { _ = await SocialAPI.block(u, false); await model.loadSocial() } } }.any() })
-        }
         if model.socialProfile != nil { LineButton(tr("Delete my profile and posts")) { confirmDelete = true } }
     }
 

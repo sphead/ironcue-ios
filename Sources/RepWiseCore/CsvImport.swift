@@ -209,20 +209,61 @@ public enum CsvImport {
         return m
     }()
 
+    private static let oursByKey: [String: String] = {
+        var m: [String: String] = [:]
+        for k in ExerciseCatalog.byName.keys { m[key(k)] = k }
+        return m
+    }()
+
+    /// The words of a name in any order, without plurals: "Bench Press (Barbell)" and "Barbell Bench Press" are the same.
+    static func key(_ s: String) -> String {
+        var n = " " + norm(s.replacingOccurrences(of: "'", with: "").replacingOccurrences(of: "’", with: "")) + " "
+        for (a, b) in ExerciseAliases.join { n = n.replacingOccurrences(of: " \(a) ", with: " \(b) ") }
+        let words = n.split(separator: " ").map { w in w.count > 3 && w.hasSuffix("s") && !w.hasSuffix("ss") ? String(w.dropLast()) : String(w) }
+        return Set(words).subtracting(ExerciseAliases.drop).sorted().joined(separator: " ")
+    }
+
     /// Our English exercise name for a name from another app, or nil (keep it as your own exercise).
     public static func match(_ name: String) -> String? {
-        let n = norm(I18n.english(name))
-        if let o = ours[n] { return o }
-        // "Bench Press (Barbell)" → "barbell bench press", then "bench press".
+        let english = I18n.english(name)
+        if let o = ours[norm(english)] { return o }
+        let k = key(english)
+        if let o = oursByKey[k] { return o }
+        if let a = ExerciseAliases.byKey[k] { return a.isEmpty ? nil : a }
+        if let r = rules(norm(english)), fits(english, r) { return r }
+        // "Something (Barbell)": the name without the equipment, when the equipment agrees.
         let trimmed = name.trimmingCharacters(in: .whitespaces)
-        if trimmed.hasSuffix(")"), let open = trimmed.lastIndex(of: "(") {
-            let base = norm(String(trimmed[..<open]))
-            let equip = norm(String(trimmed[trimmed.index(after: open)...].dropLast())).split(separator: " ").first.map(String.init) ?? ""
-            if let o = ours["\(equip) \(base)"] { return o }
-            if let r = rules(n) { return r }
-            return ours[base]
+        guard trimmed.hasSuffix(")"), let open = trimmed.lastIndex(of: "(") else { return nil }
+        let base = key(String(trimmed[..<open]))
+        guard let r = oursByKey[base] ?? ExerciseAliases.byKey[base], !r.isEmpty, fits(name, r) else { return nil }
+        return r
+    }
+
+    /// Words that make it a different exercise: a guess must have them too.
+    private static let differs: Set<String> = ["assisted", "band", "belt", "box", "close", "concentration", "decline", "drag", "ez", "front", "hack", "hex", "high", "incline", "iso", "jump", "kettlebell", "landmine", "low", "meadow", "neutral", "overhead", "pause", "paused", "pendlay", "pendulum", "pistol", "preacher", "rear", "renegade", "reverse", "seated", "single", "sissy", "smith", "spider", "stiff", "straight", "sumo", "trap", "underhand", "weighted", "wide", "wrist", "zercher", "zottman"]
+    private static let equipWords = ["smith", "kettlebell", "dumbbell", "barbell", "cable", "machine", "band"]
+
+    /// Whether a guess has the same grip, angle and equipment as the name asked for.
+    private static func fits(_ name: String, _ guess: String) -> Bool {
+        let a = Set(key(name).split(separator: " ").map(String.init))
+        let b = Set(key(guess).split(separator: " ").map(String.init))
+        if !a.intersection(differs).isSubset(of: b) { return false }
+        guard let wanted = equipWords.first(where: { a.contains($0) }) else { return true }
+        var has = equipWords.first { b.contains($0) }
+        if has == nil {
+            switch ExerciseCatalogMore.all.first(where: { $0.name == guess })?.gear {
+            case .barbell?, .ezBar?: has = "barbell"
+            case .dumbbell?: has = "dumbbell"
+            case .kettlebell?: has = "kettlebell"
+            case .machine?: has = "machine"
+            case .smith?: has = "smith"
+            case .cable?: has = "cable"
+            case .band?: has = "band"
+            default: break
+            }
         }
-        return rules(n)
+        guard let has else { return !["smith", "kettlebell", "band"].contains(wanted) }
+        return wanted == has || (["machine", "cable"].contains(wanted) && ["machine", "cable"].contains(has))
     }
 
     private static func rules(_ n: String) -> String? {

@@ -343,7 +343,7 @@ struct RedPage<C: View>: View {
     @ViewBuilder let content: () -> C
     init(_ title: String, @ViewBuilder content: @escaping () -> C) { self.title = title; self.content = content }
     var body: some View {
-        ScrollView { VStack(alignment: .leading, spacing: 12, content: content).padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 28) }
+        ScrollView { VStack(alignment: .leading, spacing: 12, content: content).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 28) }
             .background(TabPageBackground())
             .navigationTitle(title).navigationBarTitleDisplayMode(.inline)   // the bar turns solid once you scroll
     }
@@ -365,7 +365,7 @@ struct FullPage<C: View, A: View, B: View>: View {
             RedPage(title, content: content)
                 .safeAreaInset(edge: .bottom) {
                     if B.self != EmptyView.self { VStack(spacing: 10, content: bottom).padding(.horizontal, 18).padding(.vertical, 10)
-                        .background { GeometryReader { g in Brand.page.opacity(g.size.width > 40 ? 1 : 0) } } }   // nothing in it: no strip
+                        .background { GeometryReader { g in Brand.page.opacity(g.size.width > 40 ? 1 : 0) }.ignoresSafeArea(edges: .bottom) } }   // nothing in it: no strip
                 }
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button { if let back { back() } else { dismiss() } } label: { Image(systemName: "chevron.left").fontWeight(.semibold) }.accessibilityLabel(tr("Back")) }
@@ -515,15 +515,15 @@ struct TrendChart: View {
     var body: some View {
         Canvas { ctx, size in
             guard values.count >= 2, let lo = values.min(), let hi = values.max() else { return }
-            let span = hi - lo > 0 ? hi - lo : 1, step = (size.width - 14) / CGFloat(values.count - 1)
-            let pts = values.enumerated().map { i, v in CGPoint(x: 4 + CGFloat(i) * step, y: size.height * 0.88 - CGFloat((v - lo) / span) * size.height * 0.72) }
+            let span = hi - lo > 0 ? hi - lo : 1, dot = min(8, size.height * 0.18), pad = dot + 1, step = (size.width - pad - 4) / CGFloat(values.count - 1)
+            let pts = values.enumerated().map { i, v in CGPoint(x: 4 + CGFloat(i) * step, y: size.height - pad - CGFloat((v - lo) / span) * (size.height - 2 * pad)) }
             var line = Path(); line.addLines(pts)
             var fill = line; fill.addLine(to: CGPoint(x: pts.last!.x, y: size.height)); fill.addLine(to: CGPoint(x: pts[0].x, y: size.height)); fill.closeSubpath()
             ctx.fill(fill, with: .color(Brand.link.opacity(0.18)))
             ctx.stroke(line, with: .color(Brand.link), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
             let e = pts.last!
-            ctx.fill(Path(ellipseIn: CGRect(x: e.x - 8, y: e.y - 8, width: 16, height: 16)), with: .color(Brand.link))
-            ctx.fill(Path(ellipseIn: CGRect(x: e.x - 5.5, y: e.y - 5.5, width: 11, height: 11)), with: .color(.white))
+            ctx.fill(Path(ellipseIn: CGRect(x: e.x - dot, y: e.y - dot, width: 2 * dot, height: 2 * dot)), with: .color(Brand.link))
+            ctx.fill(Path(ellipseIn: CGRect(x: e.x - dot * 0.68, y: e.y - dot * 0.68, width: dot * 1.36, height: dot * 1.36)), with: .color(.white))
         }
         .accessibilityElement(children: .ignore).accessibilityLabel(tr("Chart") + ": " + values.map { trimNum($0) }.joined(separator: ", "))
     }

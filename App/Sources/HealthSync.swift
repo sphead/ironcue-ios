@@ -91,6 +91,39 @@ enum HealthSync {
         }
     }
 
+    // MARK: steps: shown on Home, only on this phone, never sent anywhere
+
+    static var stepsEnabled: Bool {
+        get { UserDefaults.standard.bool(forKey: "healthSteps") }
+        set { UserDefaults.standard.set(newValue, forKey: "healthSteps") }
+    }
+
+    static func requestStepsAccess() async -> Bool {
+        guard available else { return false }
+        do { try await store.requestAuthorization(toShare: [], read: [HKQuantityType(.stepCount)]); return true } catch { return false }
+    }
+
+    /// Steps for each of the last 7 days, today last. Nil when off. (iOS never says whether reading was allowed: then it's all zeros.)
+    static func readSteps() async -> [Int]? {
+        guard stepsEnabled, available else { return nil }
+        let cal = Calendar.current, today = cal.startOfDay(for: Date())
+        guard let from = cal.date(byAdding: .day, value: -6, to: today) else { return nil }
+        let type = HKQuantityType(.stepCount)
+        return await withCheckedContinuation { c in
+            // Health adds up iPhone and watch itself, without counting the same steps twice.
+            let q = HKStatisticsCollectionQuery(quantityType: type, quantitySamplePredicate: HKQuery.predicateForSamples(withStart: from, end: nil),
+                                                options: .cumulativeSum, anchorDate: today, intervalComponents: DateComponents(day: 1))
+            q.initialResultsHandler = { _, r, _ in
+                let days = (0..<7).map { i -> Int in
+                    guard let d = cal.date(byAdding: .day, value: i, to: from), let n = r?.statistics(for: d)?.sumQuantity()?.doubleValue(for: .count()), n.isFinite else { return 0 }
+                    return Int(min(200_000, max(0, n)))
+                }
+                c.resume(returning: days)
+            }
+            store.execute(q)
+        }
+    }
+
     static func saveBody(_ e: BodyEntry) {
         guard enabled, available, e.metric == .weight,
               store.authorizationStatus(for: HKQuantityType(.bodyMass)) == .sharingAuthorized else { return }

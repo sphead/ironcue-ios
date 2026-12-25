@@ -66,7 +66,7 @@ targets:
             CFBundleURLSchemes: [ironcue]
         LSApplicationCategoryType: public.app-category.healthcare-fitness
         NSHealthUpdateUsageDescription: "When you turn this on in Account, Ironcue saves your finished workouts and bodyweight entries to Apple Health."
-        NSHealthShareUsageDescription: "Only if you turn on \"Count runs and rides\" for your crew, Ironcue reads your running and cycling workouts (time and distance) so they count toward the crew goal."
+        NSHealthShareUsageDescription: "Only if you turn on \"Count runs and rides\" for your crew, Ironcue reads your running and cycling workouts (time and distance) so they count toward the crew goal. Only if you turn on \"Show my steps\", it reads your steps to show them to you. They stay on this phone."
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ironcue.app

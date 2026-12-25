@@ -2,8 +2,8 @@ import SwiftUI
 import ImageIO
 import RepWiseCore
 
-// The moving iron (approved Dec 23): real turning pictures, unpacked in the background just before they're needed.
-// Nothing here is painted in 3D on the phone. It moves only while it's on screen. Same on Android (IronShow.kt).
+// The moving iron (3D approved Dec 24): this file decides what it does, IronMetal.swift paints it. Only the barbell with
+// its plates is still made of pictures. It moves only while it's on screen. Same on Android (IronShow.kt).
 
 /// What the iron is doing.
 enum IronAct: Equatable {
@@ -86,7 +86,12 @@ private final class IronStage {
     private var dragAt = 0.0
     var from: Int?
     private var embers: [Ember] = []
-    private var last: [String: CGImage] = [:]
+    private var lastBar: CGImage?
+    /// How far your iron looks, easing to where it is.
+    private var shown = -1.0
+    /// Where the turn was when the finished piece came, so it doesn't jump to its pose.
+    private var turnedTo = 0.0
+    weak var paper: IronMetalView?
     private var drawnAt: Date?
     private var frames = 0, late = 0
 
@@ -99,7 +104,16 @@ private final class IronStage {
         case (.yours(let x, _), .yours(let y, _)) where x == y: now = Playing(act: a, t: p.t); return
         default: break
         }
-        was = still ? nil : p
+        // The same metal goes on being worked: raw iron into a piece, a piece into the fire. Anything else fades over.
+        var goesOn = false
+        switch (p.act, a) {
+        case (.rock, .rock), (.rock, .cycle), (.rock, .shape): goesOn = true
+        case (.shape(let x), .hot(let y)): goesOn = x == y
+        default: break
+        }
+        was = still || goesOn ? nil : p
+        turnedTo = Self.angle
+        if case .yours = a { shown = -1 }
         now = Playing(act: a, t: still ? 99 : 0)
     }
 
@@ -137,8 +151,7 @@ private final class IronStage {
         if !dragging { speed += (28 - speed) * min(1, d * 1.3); Self.angle += speed * d }
         Self.angle = (Self.angle.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
         guard var n = now else { return }
-        // Nothing starts before its first picture is here.
-        if n.t > 0 || ready(n.act) { n.t += d }
+        n.t += d
         was?.t += d
         if n.t >= 0.35 { was = nil }
         hit += d
@@ -152,6 +165,11 @@ private final class IronStage {
                 embers.append(Ember(x: .random(in: -0.5...0.5) * size * 0.7, y: .random(in: -0.6...0.4) * size * 0.4, u: .random(in: -0.2...0.2), v: -0.9 - .random(in: 0...1), floats: true))
             }
         }
+        if case .yours(_, let stage) = n.act {
+            let want = Double(min(12, max(0, stage)))
+            if shown < 0 { shown = still ? want : Double(min(12, max(0, from ?? stage))) }
+            if still { shown = want } else if n.t >= 0.5 { shown += (want - shown) * min(1, d * 3) }
+        }
         now = n
         for i in embers.indices {
             embers[i].x += embers[i].u * f; embers[i].y += embers[i].v * f
@@ -160,30 +178,57 @@ private final class IronStage {
         embers.removeAll { $0.life <= 0 }
     }
 
-    private func ready(_ a: IronAct) -> Bool {
-        switch a {
-        case .rock, .cycle: get("t", turnOf(96).0) != nil
-        case .shape(let p): get("m" + p.rawValue, 0) != nil
-        case .bar: get("br", 0) != nil
-        case .hot(let p): get("x" + p.rawValue, 0) != nil
-        case .yours: true
+    /// The 3D of this frame, around the middle `at`.
+    func scene3D(_ at: CGPoint) -> [IronDraw] {
+        guard let now, size > 0 else { return [] }
+        var out: [IronDraw] = []
+        let kick = still ? 0 : exp(-hit * 9), side = size * (1 - 0.05 * kick), c = CGPoint(x: at.x, y: at.y + 4 * kick)
+        let al = was != nil ? cl(now.t / 0.35) : 1
+        if let was { solids(&out, was, 1 - al, side, c) }
+        solids(&out, now, al, side, c)
+        return out
+    }
+
+    private func solids(_ out: inout [IronDraw], _ p: Playing, _ al: Double, _ side: Double, _ at: CGPoint) {
+        let t = p.t, a = Self.angle * .pi / 180, h = still ? 0 : exp(-hit * 1.4) * 0.7
+        func piece(_ k: String, _ shape: Double, _ ang: Double, _ heat: Double, _ glow: Double, _ s: Double? = nil, _ y: Double? = nil) {
+            let s = s ?? side, y = y ?? at.y
+            if glow > 0.02 { out.append(.glow(key: k, shape: shape, angle: ang, al: glow * al, x: at.x, y: y, size: s)) }
+            out.append(.solid(key: k, shape: shape, angle: ang, heat: heat, al: al, x: at.x, y: y, size: s))
+        }
+        /// Being shaped: it heats up half way and cools again.
+        func worked(_ k: String, _ u: Double) {
+            let x = cl(u), e = max(0.85 * pow(max(0, sin(.pi * x)), 1.2), h)
+            piece(k, x * 12, a, 1 + e, e * 0.75)
+        }
+        switch p.act {
+        case .rock: piece("kb", 0, a, 1 + h, h)
+        case .cycle:
+            let c = t - 1.6, n = Int(max(0, c) / 3.9), u = c - Double(n) * 3.9
+            worked(Self.pieces[n % 3].rawValue, still || c < 0 ? 0 : u < 1.2 ? sm(u / 1.2) : u < 2.8 ? 1 : u < 3.4 ? 1 - sm((u - 2.8) / 0.6) : 0)
+        case .shape(let k): worked(k.rawValue, still || t >= 1 ? 1 : sm(t))
+        case .bar: break
+        case .hot(let q):
+            let k = q.rawValue, g = still ? 1 : sm(cl((t - 1.1) / 0.9)), breath = 0.5 - 0.5 * cos((t - 1.1) * 1.7), pose = ironPose(k)
+            // The shortest way round from where it was.
+            let far = (turnedTo * .pi / 180 - pose).remainder(dividingBy: 2 * .pi), in_ = sm(cl(t / 0.9))
+            piece(k, 12, still ? pose : pose + far * (1 - in_) + 0.55 * sin(t * 1.36) * in_, 1 + max(0.72 * g, h * (1 - g)), still ? 0.85 : max(g * (0.74 + 0.22 * breath), h * 0.8 * (1 - g)))
+        case .yours(let q, let stage):
+            let k = q.rawValue, s = max(0, shown)
+            if stage >= Forge.stages, s > 11.9 { piece(k, 12, a, 1.72, 0.8, side * 0.98); return }
+            out.append(.outline(key: k, al: al * (still ? 0.72 : 0.72 + 0.18 * sin(t * 1.6)), x: at.x, y: at.y, size: side * 1.08))
+            piece(k, s, a, 1 + h, h, side * 1.05 * (0.66 + 0.24 * s / 12), at.y + side * 0.03)
         }
     }
 
-    private func name(_ set: String, _ i: Int) -> String { set + (i < 10 ? "0" : "") + String(i) }
-    private func get(_ set: String, _ i: Int) -> CGImage? { one(name(set, i)) }
-    private func one(_ n: String) -> CGImage? { still ? IronFrames.shared.now(n) : IronFrames.shared.get(n) }
-    private func want(_ set: String, _ i: Int) { if !still { IronFrames.shared.want(name(set, i)) } }
-    private func turnOf(_ n: Int) -> (Int, Double) { let p = Self.angle / 360 * Double(n), i = Int(p); return (i % n, p - Double(i)) }
-
+    /// Sparks, and the barbell. The 3D goes to its own view.
     func draw(_ c: GraphicsContext, _ canvas: CGSize, width: Double) {
         guard let now else { return }
-        let h = still ? 0 : exp(-hit * 1.4), kick = still ? 0 : exp(-hit * 9)
-        let side = size * (1 - 0.05 * kick), at = CGPoint(x: canvas.width / 2, y: canvas.height / 2 + 4 * kick)
-        if h > 0.02 { halo(c, h * 0.42, at, side) }
+        let at = CGPoint(x: canvas.width / 2, y: canvas.height / 2), list = scene3D(at)
+        DispatchQueue.main.async { [weak self] in self?.paper?.show(list) }
         let al = was != nil ? cl(now.t / 0.35) : 1
-        if let was { scene(c, was, 1 - al, side, at, h, width) }
-        scene(c, now, al, side, at, h, width)
+        if case .bar = was?.act { bar(c, 1 - al, at, width) }
+        if case .bar = now.act { bar(c, al, at, width) }
         for e in embers {
             var p = Path(); let x = at.x + e.x, y = at.y + e.y
             p.move(to: CGPoint(x: x, y: y)); p.addLine(to: CGPoint(x: x - e.u * 2, y: y - e.v * 2))
@@ -191,109 +236,16 @@ private final class IronStage {
         }
     }
 
-    private func put(_ c: GraphicsContext, _ i: CGImage?, _ al: Double, _ side: Double, _ at: CGPoint) {
-        guard let i, al > 0.01 else { return }
+    private func bar(_ c: GraphicsContext, _ al: Double, _ at: CGPoint, _ width: Double) {
+        func name(_ i: Int) -> String { "br" + (i < 10 ? "0" : "") + String(i) }
+        let i = min(36, max(0, Int((plates * 6).rounded())))
+        if !still { IronFrames.shared.want(name(min(36, i + 2))) }
+        guard let b = (still ? IronFrames.shared.now(name(i)) : IronFrames.shared.get(name(i))) ?? lastBar else { return }
+        lastBar = b
+        guard al > 0.01 else { return }
+        let w = min(width, size * 1.9)
         var k = c; k.opacity = cl(al)
-        k.draw(Image(decorative: i, scale: 1), in: CGRect(x: at.x - side / 2, y: at.y - side / 2, width: side, height: side))
-    }
-
-    private func halo(_ c: GraphicsContext, _ o: Double, _ at: CGPoint, _ side: Double) {
-        guard o >= 0.01, side > 1 else { return }
-        let r = side * 0.62
-        c.fill(Path(ellipseIn: CGRect(x: at.x - r, y: at.y - r, width: r * 2, height: r * 2)),
-               with: .radialGradient(Gradient(colors: [Color(hex: 0xE2452C).opacity(cl(o)), Color(hex: 0xE2452C).opacity(0)]), center: at, startRadius: 0, endRadius: r))
-    }
-
-    /// Two neighbouring pictures over each other, so the steps between them don't show.
-    private func pair(_ c: GraphicsContext, _ set: String, _ i: Int, _ next: Int, _ part: Double, _ al: Double, _ side: Double, _ at: CGPoint) {
-        let a = get(set, i) ?? last[set]
-        if let a { if last.count > 5 { last = [:] }; last[set] = a }
-        put(c, a, al, side, at)
-        if part > 0.03, !still { put(c, get(set, next), al * part, side, at) }
-    }
-
-    private func turn(_ c: GraphicsContext, _ set: String, _ n: Int, _ al: Double, _ side: Double, _ at: CGPoint) {
-        let (i, part) = turnOf(n)
-        want(set, (i + (speed < 0 ? n - 1 : 2)) % n)
-        pair(c, set, i, (i + 1) % n, part, al, side, at)
-    }
-
-    private func morph(_ c: GraphicsContext, _ p: IronPiece, _ u: Double, _ al: Double, _ side: Double, _ at: CGPoint) {
-        let f = cl(u) * 23, i = Int(f), set = "m" + p.rawValue
-        halo(c, sin(.pi * cl(u)) * 0.4 * al, at, side)
-        for k in 2...4 { want(set, min(23, i + k)) }
-        pair(c, set, i, min(23, i + 1), f - Double(i), al, side, at)
-    }
-
-    /// The finished piece rocks from side to side. Pictures that look the same are stored once.
-    private func swayOf(_ i: Int) -> Int { let n = i % 24; return (7...11).contains(n) ? 12 - n : n > 18 ? 36 - n : n }
-    private func sway(_ c: GraphicsContext, _ set: String, _ t: Double, _ al: Double, _ side: Double, _ at: CGPoint) {
-        let f = (t * 5.2).truncatingRemainder(dividingBy: 24), i = Int(f)
-        want(set, swayOf(i + 2))
-        pair(c, set, swayOf(i), swayOf(i + 1), f - Double(i), al, side, at)
-    }
-    private func glow(_ c: GraphicsContext, _ k: String, _ t: Double, _ al: Double, _ side: Double, _ at: CGPoint) {
-        let g = get("b" + k, swayOf(Int((t * 5.2).rounded()) % 24)) ?? last["b" + k]
-        if let g { last["b" + k] = g }
-        put(c, g, al, side * 1.6, at)
-    }
-
-    private func scene(_ c: GraphicsContext, _ p: Playing, _ al: Double, _ side: Double, _ at: CGPoint, _ h: Double, _ width: Double) {
-        let t = p.t
-        switch p.act {
-        case .rock:
-            turn(c, "t", 96, al, side, at)
-            if h > 0.02 { turn(c, "h", 48, h * 0.95 * al, side, at) }
-        case .cycle:
-            let s = t - 1.6
-            if still || s < 0 {
-                turn(c, "t", 96, al, side, at)
-                if s > -0.6 { for k in 0...2 { want("mkb", k) } }
-                return
-            }
-            let n = Int(s / 3.9), u = s - Double(n) * 3.9, k = Self.pieces[n % 3], set = "m" + k.rawValue
-            if u < 1.2 { morph(c, k, sm(u / 1.2), al, side, at) }
-            else if u < 2.8 { sway(c, "s" + k.rawValue, u - 1.2, al, side, at) }
-            else if u < 3.4 {
-                let v = 1 - sm((u - 2.8) / 0.6)
-                for b in 1...3 { want(set, max(0, Int(v * 23) - b)) }
-                morph(c, k, v, al, side, at)
-            } else {
-                put(c, get(set, 0) ?? last[set], al, side, at)
-                for b in 0...2 { want("m" + Self.pieces[(n + 1) % 3].rawValue, b) }
-            }
-        case .shape(let k):
-            if t <= 0 { turn(c, "t", 96, al, side, at) }
-            else if t < 1 { morph(c, k, sm(t), al, side, at) }
-            else { sway(c, "s" + k.rawValue, still ? 0 : t - 1, al, side, at) }
-        case .bar:
-            let i = min(36, max(0, Int((plates * 6).rounded())))
-            want("br", min(36, i + 2))
-            pair(c, "br", i, i, 0, al, min(width, side * 1.9), at)
-        case .hot(let piece):
-            let k = piece.rawValue, g = still ? 1 : sm(cl((t - 1.1) / 0.9)), breath = 0.5 - 0.5 * cos((t - 1.1) * 1.7), q = still ? 0 : t
-            if g < 1 { halo(c, 0.28 * (1 - g) * al, at, side * 1.08) }
-            glow(c, k, q, al * g * (still ? 0.9 : 0.78 + 0.22 * breath), side, at)
-            // The finished handle has no cold pictures of its own: it's only ever shown finished.
-            if g < 1, piece != .handle { sway(c, "s" + k, q, al, side, at) }
-            sway(c, "x" + k, q, piece == .handle ? al : al * g, side, at)
-        case .yours(let piece, let stage):
-            let k = piece.rawValue, q = still ? 0 : t
-            if stage >= Forge.stages {
-                glow(c, k, q, al * 0.85, side, at)
-                sway(c, "x" + k, q, al, side, at)
-                return
-            }
-            put(c, one("r" + k), al * (still ? 0.72 : 0.62 + 0.2 * sin(t * 1.6)), side * 1.08, at)
-            let s = side * (0.64 + 0.2 * Double(stage) / Double(Forge.stages)), low = CGPoint(x: at.x, y: at.y + side * 0.05)
-            let fade = from != nil && !still ? cl((t - 0.5) / 0.9) : 1
-            if let old = from, fade < 1 { iron(c, k, old, al * (1 - fade), s, low) }
-            iron(c, k, Forge.turning(stage), al * fade, s, low)
-            if fade >= 1 { from = nil }
-        }
-    }
-    private func iron(_ c: GraphicsContext, _ k: String, _ shape: Int, _ al: Double, _ s: Double, _ at: CGPoint) {
-        if shape == 0 { turn(c, "t", 96, al, s, at) } else { turn(c, name("v" + k, shape), 48, al, s, at) }
+        k.draw(Image(decorative: b, scale: 1), in: CGRect(x: at.x - w / 2, y: at.y - w / 2, width: w, height: w))
     }
 }
 
@@ -327,6 +279,7 @@ struct IronShow: View {
                     let q = s.quick
                     if q != quick, !still { DispatchQueue.main.async { quick = q } }
                 }
+                .background { IronPaper { s.paper = $0 } }
                 // Sparks and glow may reach past the picture's own space.
                 .padding(-80)
                 .allowsHitTesting(false)
@@ -338,6 +291,10 @@ struct IronShow: View {
             .onEnded { _ in s.dragEnded() }, including: spin && !still ? .all : .subviews)
         .onAppear { if s.from == nil { s.from = from } }
         .onChange(of: strikes) { _, n in if n > 0 { s.strike(); quick = true } }
+        // The next pieces are read ahead of time, so the change from one to the next never waits.
+        .task(id: act == .cycle && !still) {
+            if act == .cycle, !still { for p in [IronPiece.kettlebell, .dumbbell, .plate] { _ = IronKitMetal.shared?.model(p.rawValue) {} } }
+        }
         .onGeometryChange(for: Bool.self) { $0.frame(in: .global).maxY > 0 } action: { seen = $0 }
         .accessibilityElement()
         .accessibilityLabel(label)

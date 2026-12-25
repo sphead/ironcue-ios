@@ -92,8 +92,8 @@ enum CommunityCheck {
             let fresh = items.filter { $0.at > last }
             let wanted = fresh.filter {
                 switch $0.kind {
-                case "follow": return s.follows
-                case "likes": return s.likes
+                // Sent straight away by the server (Notifications, Community), not twice.
+                case "follow", "likes": return false
                 case "badge": return s.challenges
                 default: return s.posts
                 }

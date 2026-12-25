@@ -98,6 +98,7 @@ struct HomeView: View {
                 }
             }
             WeekStripRow(days: WeekStrip.compute(trainedAt: model.history.map(\.workout.startedAt), now: Date()), goal: nil)
+            StepsLine()
         }
         .padding(14)
         .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))

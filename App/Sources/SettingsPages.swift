@@ -197,6 +197,7 @@ struct AccountView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
     @State private var importing = false
+    @State private var joining = false
     @State private var signingOut = false
     @State private var deleting = false
     @State private var deleteError: String?
@@ -217,6 +218,7 @@ struct AccountView: View {
             }
         }
         .csvImport(isPresented: $importing)
+        .sheet(isPresented: $joining) { JoinExercisesView() }
         .navigationDestination(isPresented: $showPro) { ProView() }
         .sheet(item: $doc) { LegalDocSheet(doc: $0) }
         .sheet(isPresented: $safety) { SafetySheet() }
@@ -233,7 +235,7 @@ struct AccountView: View {
 
     @ViewBuilder private var health: some View {
         RingIcon(icon: "heart")
-        Rows([AppleHealthRows().any(), HealthSync.available ? CardioRows().any() : nil])
+        Rows([AppleHealthRows().any(), HealthSync.available ? CardioRows().any() : nil, HealthSync.available ? StepsRow().any() : nil])
         Rows([Line("cross.case", tr("Retake health check"), tr("Update your answers if your health has changed")) { healthCheck = true }.any()])
         Small(tr("Ironcue only saves and reads what you turn on here."), center: true)
     }
@@ -244,9 +246,17 @@ struct AccountView: View {
             model.account != nil ? SwitchLine("icloud", tr("Back up automatically"), on: model.backup.enabled) { model.backup.setEnabled($0) }.any() : nil,
             ExportLine().any(),
             Line("plus", tr("Import workouts (CSV)"), tr("From another app's export, or an Ironcue export")) { importing = true }.any(),
+            joinLine,
         ])
         Rows([SwitchLine("chart.bar", tr("Share usage and crash reports"), tr("Anonymous. Turning it off deletes what was sent."), on: Telemetry.shared.choice == .yes) { Telemetry.shared.setChoice($0) }.any()])
         danger
+    }
+
+    /// Only when there's something to join or to undo.
+    private var joinLine: AnyView? {
+        let offers = model.joinOffers.count, joined = model.joined.count
+        guard offers + joined > 0 else { return nil }
+        return Line("dumbbell", tr("Your own exercises"), offers > 0 ? tr("Join them and keep one history") : tr("{0} joined · Undo", joined)) { joining = true }.any()
     }
 
     private var backupCard: some View {
@@ -460,6 +470,17 @@ struct AppleHealthRows: View {
 }
 
 /// "Count runs and rides", and this week's from Apple Health (time and distance only).
+/// "Show my steps": off by default.
+struct StepsRow: View {
+    @State private var on = HealthSync.stepsEnabled
+    var body: some View {
+        SwitchLine("figure.walk", tr("Show my steps"), tr("On Home, only for you. They stay on this phone and don't count toward your crew goal."), on: on) { want in
+            if !want { HealthSync.stepsEnabled = false; on = false; return }
+            Task { let ok = await HealthSync.requestStepsAccess(); HealthSync.stepsEnabled = ok; on = ok }
+        }
+    }
+}
+
 struct CardioRows: View {
     @Environment(PartnerModel.self) private var pm
     @State private var on = HealthSync.cardioEnabled
@@ -657,6 +678,7 @@ struct PrivacyView: View {
             SwitchLine("person", tr("Public profile"), tr("Off hides your posts, likes and follows."), on: s.isPublic, enabled: !busy) { _ in asking = true }.any(),
             SwitchLine("magnifyingglass", tr("Show up in search"), tr("People can find you by name, program or gym."), on: s.discoverable, enabled: !busy && s.isPublic) { var p = s; p.discoverable = $0; save(p) }.any(),
             SwitchLine("trophy", tr("Show me on boards"), tr("Your rank appears on leaderboards."), on: s.onBoards, enabled: !busy && s.isPublic) { var p = s; p.onBoards = $0; save(p) }.any(),
+            SwitchLine("calendar", tr("Show my program"), tr("Lets people see and start the program you follow."), on: s.showProgram, enabled: !busy && s.isPublic) { var p = s; p.showProgram = $0; save(p) }.any(),
             SwitchLine("doc.on.doc", tr("Let people copy my workouts"), tr("Shows Copy workout on your posts."), on: s.allowCopy, enabled: !busy && s.isPublic) { var p = s; p.allowCopy = $0; save(p) }.any(),
         ])
         if s.isPublic {

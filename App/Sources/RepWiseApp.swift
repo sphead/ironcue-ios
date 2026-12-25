@@ -372,16 +372,7 @@ struct MainTabs: View {
 
     @ViewBuilder private var resumeBar: some View {
         if model.active != nil && !showWorkout {
-            Button { showWorkout = true } label: {
-                HStack {
-                    Text(tr("Workout in progress")).font(Typo.bodyBold)
-                    Spacer()
-                    Text(tr("Resume")).font(Typo.headline)
-                }
-                .foregroundStyle(.white).padding(.horizontal, 16).frame(minHeight: 48)
-                .background(Brand.blue)
-            }
-            .buttonStyle(.plain)
+            MiniWorkoutBar { showWorkout = true }
         }
     }
 }

@@ -7,8 +7,8 @@ final class LibraryTests: XCTestCase {
     private let library = ExerciseCatalog.library()
 
     func testLibraryIsComplete() {
-        XCTAssertEqual(library.count, 203)
-        XCTAssertEqual(Set(library.map { $0.name.lowercased() }).count, 203)
+        XCTAssertEqual(library.count, 229)
+        XCTAssertEqual(Set(library.map { $0.name.lowercased() }).count, 229)
         XCTAssertEqual(library.first?.name, "Barbell Bench Press")
         XCTAssertEqual(library[48].name, "Dead Bug")
         XCTAssertEqual(library[48].id, 49)
@@ -21,7 +21,7 @@ final class LibraryTests: XCTestCase {
     }
 
     func testTimedExercisesCarryNoWeight() {
-        XCTAssertEqual(Set(library.filter(\.timed).map(\.name)), ["Plank", "Side Plank", "Dumbbell Farmer's Walk"])
+        XCTAssertEqual(Set(library.filter(\.timed).map(\.name)), ["Plank", "Side Plank", "Dumbbell Farmer's Walk", "Wall Sit", "Dead Hang", "Hollow Hold"])
         XCTAssertTrue(library.filter(\.timed).allSatisfy { $0.loadFactor == nil })
     }
 

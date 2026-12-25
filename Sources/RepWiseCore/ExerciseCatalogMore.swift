@@ -169,8 +169,34 @@ enum ExerciseCatalogMore {
         MoreExercise(name: "Banded Lateral Walk", muscle: .glutes, equipType: .bodyweight, gear: .band, compound: false, incrementKg: 2.5, entry: CatalogEntry(pattern: .gluteIso, loadFactor: nil, stress: [.hip])),
         MoreExercise(name: "Band Assisted Pull Ups", muscle: .back, equipType: .bodyweight, gear: .band, compound: true, incrementKg: 2.5, entry: CatalogEntry(pattern: .verticalPull, loadFactor: nil, stress: [.shoulder, .elbow])),
         MoreExercise(name: "Banded Glute Bridge", muscle: .glutes, equipType: .bodyweight, gear: .band, compound: false, incrementKg: 2.5, entry: CatalogEntry(pattern: .hipThrust, loadFactor: nil, stress: [.hip])),
+        MoreExercise(name: "Ab Scissors", muscle: .core, equipType: .bodyweight, gear: .bodyweight, compound: false, incrementKg: 2.5, entry: CatalogEntry(pattern: .coreFlexion, loadFactor: nil, stress: [.lowerBack])),
+        MoreExercise(name: "Flutter Kicks", muscle: .core, equipType: .bodyweight, gear: .bodyweight, compound: false, incrementKg: 2.5, entry: CatalogEntry(pattern: .coreFlexion, loadFactor: nil, stress: [.lowerBack])),
+        MoreExercise(name: "Weighted Decline Crunch", muscle: .core, equipType: .dumbbell, gear: .dumbbell, compound: false, incrementKg: 2.0, entry: CatalogEntry(pattern: .coreFlexion, loadFactor: 0.25, stress: [.lowerBack])),
+        MoreExercise(name: "Drag Curl", muscle: .biceps, equipType: .barbell, gear: .barbell, compound: false, incrementKg: 2.5, entry: CatalogEntry(pattern: .curl, loadFactor: 0.75, stress: [.elbow])),
+        MoreExercise(name: "Barbell Wrist Curl", muscle: .biceps, equipType: .barbell, gear: .barbell, compound: false, incrementKg: 2.5, entry: CatalogEntry(pattern: .curl, loadFactor: 0.5, stress: [.wrist])),
+        MoreExercise(name: "Barbell Wrist Extension", muscle: .biceps, equipType: .barbell, gear: .barbell, compound: false, incrementKg: 2.5, entry: CatalogEntry(pattern: .curl, loadFactor: 0.3, stress: [.wrist])),
+        MoreExercise(name: "Dumbbell Side Bend", muscle: .core, equipType: .dumbbell, gear: .dumbbell, compound: false, incrementKg: 2.0, entry: CatalogEntry(pattern: .coreFlexion, loadFactor: 0.4, stress: [.lowerBack])),
+        MoreExercise(name: "Cable Wood Chop", muscle: .core, equipType: .cable, gear: .cable, compound: false, incrementKg: 2.5, entry: CatalogEntry(pattern: .coreStability, loadFactor: 0.9, stress: [.lowerBack])),
+        MoreExercise(name: "Toes to Bar", muscle: .core, equipType: .bodyweight, gear: .bodyweight, compound: false, incrementKg: 2.5, entry: CatalogEntry(pattern: .coreFlexion, loadFactor: nil, stress: [.shoulder, .lowerBack])),
+        MoreExercise(name: "Oblique Crunch", muscle: .core, equipType: .bodyweight, gear: .bodyweight, compound: false, incrementKg: 2.5, entry: CatalogEntry(pattern: .coreFlexion, loadFactor: nil, stress: [])),
+        MoreExercise(name: "Chest-Supported Y Raise", muscle: .shoulders, equipType: .dumbbell, gear: .dumbbell, compound: false, incrementKg: 2.0, entry: CatalogEntry(pattern: .rearDelt, loadFactor: 0.25, stress: [.shoulder])),
+        MoreExercise(name: "Pistol Squat", muscle: .quads, equipType: .bodyweight, gear: .bodyweight, compound: true, incrementKg: 2.5, entry: CatalogEntry(pattern: .squat, loadFactor: nil, stress: [.knee, .hip])),
+        MoreExercise(name: "Sissy Squat", muscle: .quads, equipType: .bodyweight, gear: .bodyweight, compound: false, incrementKg: 2.5, entry: CatalogEntry(pattern: .kneeExtension, loadFactor: nil, stress: [.knee])),
+        MoreExercise(name: "Zercher Squat", muscle: .quads, equipType: .barbell, gear: .barbell, compound: true, incrementKg: 2.5, entry: CatalogEntry(pattern: .squat, loadFactor: 0.7, stress: [.knee, .hip, .lowerBack])),
+        MoreExercise(name: "Overhead Squat", muscle: .quads, equipType: .barbell, gear: .barbell, compound: true, incrementKg: 2.5, entry: CatalogEntry(pattern: .squat, loadFactor: 0.4, stress: [.knee, .hip, .shoulder, .wrist])),
+        MoreExercise(name: "Dumbbell Curtsy Lunge", muscle: .glutes, equipType: .dumbbell, gear: .dumbbell, compound: true, incrementKg: 2.0, entry: CatalogEntry(pattern: .lunge, loadFactor: 0.8, stress: [.knee, .hip])),
+        MoreExercise(name: "Cable Hip Abduction", muscle: .glutes, equipType: .cable, gear: .cable, compound: false, incrementKg: 2.5, entry: CatalogEntry(pattern: .gluteIso, loadFactor: 0.7, stress: [.hip])),
+        MoreExercise(name: "Tibialis Raise", muscle: .calves, equipType: .bodyweight, gear: .bodyweight, compound: false, incrementKg: 2.5, entry: CatalogEntry(pattern: .calfRaise, loadFactor: nil, stress: [])),
+        MoreExercise(name: "Zottman Curl", muscle: .biceps, equipType: .dumbbell, gear: .dumbbell, compound: false, incrementKg: 2.0, entry: CatalogEntry(pattern: .curl, loadFactor: 0.36, stress: [.elbow, .wrist])),
+        MoreExercise(name: "Plate Front Raise", muscle: .shoulders, equipType: .dumbbell, gear: .dumbbell, compound: false, incrementKg: 2.0, entry: CatalogEntry(pattern: .frontRaise, loadFactor: 1.5, stress: [.shoulder])),
+        MoreExercise(name: "Renegade Row", muscle: .back, equipType: .dumbbell, gear: .dumbbell, compound: true, incrementKg: 2.0, entry: CatalogEntry(pattern: .horizontalPull, loadFactor: 0.2, stress: [.elbow, .wrist, .lowerBack])),
+        MoreExercise(name: "Wall Sit", muscle: .quads, equipType: .bodyweight, gear: .bodyweight, compound: false, incrementKg: 2.5, entry: CatalogEntry(pattern: .squat, loadFactor: nil, stress: [.knee])),
+        MoreExercise(name: "Dead Hang", muscle: .back, equipType: .bodyweight, gear: .bodyweight, compound: false, incrementKg: 2.5, entry: CatalogEntry(pattern: .verticalPull, loadFactor: nil, stress: [.shoulder])),
+        MoreExercise(name: "Hollow Hold", muscle: .core, equipType: .bodyweight, gear: .bodyweight, compound: false, incrementKg: 2.5, entry: CatalogEntry(pattern: .coreStability, loadFactor: nil, stress: [.lowerBack])),
+        MoreExercise(name: "Barbell Thruster", muscle: .quads, equipType: .barbell, gear: .barbell, compound: true, incrementKg: 2.5, entry: CatalogEntry(pattern: .squat, loadFactor: 0.45, stress: [.knee, .hip, .shoulder, .elbow])),
+        MoreExercise(name: "Reverse Hyperextension", muscle: .glutes, equipType: .bodyweight, gear: .bodyweight, compound: false, incrementKg: 2.5, entry: CatalogEntry(pattern: .hinge, loadFactor: nil, stress: [.lowerBack])),
     ]
 
     /// Logged in seconds (the reps field holds the seconds) with no weight.
-    static let timed: Set<String> = ["Plank", "Side Plank", "Dumbbell Farmer's Walk"]
+    static let timed: Set<String> = ["Plank", "Side Plank", "Dumbbell Farmer's Walk", "Wall Sit", "Dead Hang", "Hollow Hold"]
 }

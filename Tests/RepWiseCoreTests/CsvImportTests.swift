@@ -72,7 +72,45 @@ final class CsvImportTests: EngineTestCase {
             "Deadlift (Barbell)": "Barbell Deadlift", "Front Squat (Barbell)": "Front Squat",
             "Seated Calf Raise (Machine)": "Seated Calf Raise", "Plank": "Plank",
             "Glute Kickback (Cable)": "Cable Kickback",
+            "Decline Bench Press (Barbell)": "Decline Barbell Bench Press",
+            "Decline Bench Press (Dumbbell)": "Decline Bench Press",
+            "Arnold Press (Dumbbell)": "Arnold Press",
+            "Incline Bench Press (Barbell)": "Incline Barbell Bench Press",
+            "Lunge (Dumbbell)": "Dumbbell Lunge",
+            "Chest Fly (Machine)": "Machine Chest Fly",
+            "Band Pullaparts": "Band Pull Apart",
+            "Rear Delt Reverse Fly (Dumbbell)": "Rear Delt Fly",
+            "Chest Dip": "Chest Dips",
+            "Reverse Curl (Barbell)": "Reverse Curl",
+            "EZ Bar Biceps Curl": "EZ-Bar Curl",
+            "Bench Press - Close Grip (Barbell)": "Close-Grip Bench Press",
+            "Straight Arm Lat Pulldown (Cable)": "Straight-Arm Pulldown",
+            "Bench Press (Smith Machine)": "Smith Machine Bench Press",
+            "Squat (Smith Machine)": "Smith Machine Squat",
+            "Deadlift (Trap bar)": "Hex Bar Deadlift",
+            "Butterfly (Pec Deck)": "Pec Deck",
+            "Skullcrusher (Barbell)": "Skull Crusher",
+            "Crunch": "Crunches",
+            "Sit Up": "Sit-Ups",
+            "V Up": "V Ups",
+            "Step Up": "Step Ups",
+            "Bench Dip": "Bench Dips",
+            "Farmers Walk": "Dumbbell Farmer's Walk",
+            "Triceps Kickback (Dumbbell)": "Dumbbell Tricep Kickback",
+            "Lateral Lunge": "Side Lunge",
+            "Ab Scissors": "Ab Scissors",
+            "Decline Crunch (Weighted)": "Weighted Decline Crunch",
+            "Drag Curl": "Drag Curl",
+            "Pistol Squat": "Pistol Squat",
+            "Calf Raise (Dumbbell)": "Dumbbell Calf Raise",
+            "Preacher Curl (Machine)": "Machine Preacher Curl",
+            "Lateral Raise (Dumbbell)": "Dumbbell Lateral Raise",
+            "Shrug (Dumbbell)": "Dumbbell Shrug",
+            "Single Arm Lat Pulldown": "One-Arm Lat Pulldown",
+            "Seated Cable Row - Bar Wide Grip": "Wide Grip Seated Cable Row",
         ]
+        // Not ours: kept as your own exercise instead of a wrong guess.
+        for n in ["Iso-Lateral Row (Machine)", "Lateral Raise (Machine)", "Belt Squat (Machine)", "Pendulum Squat (Machine)", "Jump Squat", "Reverse Curl (Cable)", "Kettlebell Row", "Running"] { XCTAssertNil(CsvImport.match(n), n) }
         let wrong = cases.filter { CsvImport.match($0.key) != $0.value }.map { "\($0.key) -> \(CsvImport.match($0.key) ?? "nil")" }
         XCTAssertEqual(wrong, [])
         XCTAssertEqual(CsvImport.guessMuscle("Nordic Hamstring Curl"), .hamstrings)
@@ -144,5 +182,34 @@ final class CsvImportTests: EngineTestCase {
         XCTAssertTrue(j.joined)
         XCTAssertEqual(j.slots.count, 2)
         XCTAssertEqual(j.day.title, "Priya's workout")
+    }
+
+    func testJoinMovesEverythingAndUndoPutsItBack() throws {
+        let s = RepWiseStore(fileURL: nil, clock: { 100 * day })
+        XCTAssertNil(s.addCustomExercise(name: "Arnold Press (Dumbbell)", muscle: .shoulders, equip: .dumbbell, compound: true))
+        XCTAssertNil(s.addCustomExercise(name: "My Odd Lift", muscle: .chest, equip: .barbell, compound: true))
+        let mine = s.data.customExercises[0].id
+        s.data.workouts = [Workout(id: 9_001, title: "Push", startedAt: day, finishedAt: day + 1, sets: [
+            WorkoutSet(id: 9_002, exerciseId: mine, order: 0, index: 0, weightKg: 20, reps: 10, rir: 2, completed: true),
+        ], notes: [mine: "note"])]
+        s.addGoal(exerciseId: mine, targetKg: 40, deadline: 200 * day)
+        let before = s.data
+        let cloud = s.backupSnapshot(forUpload: true)
+        XCTAssertEqual(s.joinOffers.map(\.mine.name), ["Arnold Press (Dumbbell)"])
+        s.join([mine])
+        let ours = try XCTUnwrap(ExerciseCatalog.library().first { $0.name == "Arnold Press" }?.id)
+        XCTAssertEqual(s.data.workouts[0].sets[0].exerciseId, ours)
+        XCTAssertEqual(s.data.workouts[0].sets[0].weightKg, 20)
+        XCTAssertEqual(s.data.workouts[0].notes[ours], "note")
+        XCTAssertEqual(s.data.goals.map(\.exerciseId), [ours])
+        XCTAssertEqual(s.data.customExercises.map(\.name), ["My Odd Lift"])
+        // An older backup doesn't bring it back.
+        s.mergeBackup(cloud)
+        XCTAssertEqual(s.data.customExercises.map(\.name), ["My Odd Lift"])
+        s.undoJoin()
+        XCTAssertEqual(s.data.workouts, before.workouts)
+        XCTAssertEqual(s.data.goals, before.goals)
+        XCTAssertEqual(Set(s.data.customExercises.map(\.id)), Set(before.customExercises.map(\.id)))
+        XCTAssertTrue(s.data.joined.isEmpty)
     }
 }
