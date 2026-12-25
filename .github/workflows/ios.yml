@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     container: swift:5.10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Swift version
         run: swift --version
       - name: Run tests
@@ -30,7 +30,7 @@ jobs:
     runs-on: macos-15-intel   # Apple-chip machines are often out of capacity
     needs: core-tests
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate Xcode project
@@ -50,7 +50,7 @@ jobs:
         run: |
           APP=build/Build/Products/Debug-iphonesimulator/Ironcue.app
           ditto -c -k --keepParent "$APP" Ironcue-simulator.zip
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         continue-on-error: true   # a full GitHub storage quota must never fail the build
         with:
           name: Ironcue-simulator
@@ -64,7 +64,7 @@ jobs:
     runs-on: macos-15
     needs: core-tests
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate Xcode project
@@ -86,7 +86,7 @@ jobs:
           cp -R build/Build/Products/Release-iphoneos/Ironcue.app Payload/
           zip -qry Ironcue-unsigned.ipa Payload
           ls -lh Ironcue-unsigned.ipa
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         continue-on-error: true   # a full GitHub storage quota must never fail the build
         with:
           name: Ironcue-ipa
@@ -105,7 +105,7 @@ jobs:
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Check the App Store Connect key is set
         id: key
         run: |
