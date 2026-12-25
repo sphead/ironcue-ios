@@ -291,6 +291,10 @@ struct IronShow: View {
             .onEnded { _ in s.dragEnded() }, including: spin && !still ? .all : .subviews)
         .onAppear { if s.from == nil { s.from = from } }
         .onChange(of: strikes) { _, n in if n > 0 { s.strike(); quick = true } }
+        // The next pieces are read ahead of time, so the change from one to the next never waits.
+        .task(id: act == .cycle && !still) {
+            if act == .cycle, !still { for p in [IronPiece.kettlebell, .dumbbell, .plate] { _ = IronKitMetal.shared?.model(p.key) {} } }
+        }
         .onGeometryChange(for: Bool.self) { $0.frame(in: .global).maxY > 0 } action: { seen = $0 }
         .accessibilityElement()
         .accessibilityLabel(label)
