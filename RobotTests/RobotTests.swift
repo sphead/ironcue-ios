@@ -20,14 +20,21 @@ final class RobotTests: XCTestCase {
             var tapped: [String] = [], seen = Set<String>()
             for _ in 0..<14 {
                 guard app.state == .runningForeground else { break }
-                let keys = app.keyboards.firstMatch.exists ? app.keyboards.firstMatch.frame.insetBy(dx: 0, dy: -60) : .null
-                let buttons = app.buttons.allElementsBoundByIndex.prefix(40).filter { !keys.intersects($0.frame) }
-                // A button not tapped yet; leaving the page is fine, the next look finds what's there.
-                guard let b = buttons.first(where: { !seen.contains($0.label + "|" + $0.identifier) && $0.exists && $0.isEnabled && $0.isHittable }) else { break }
-                let name = b.label, spot = b.frame
-                seen.insert(name + "|" + b.identifier)
-                // Tap the place, not the button: a button that leaves at that moment is no error.
-                app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: spot.midX, dy: spot.midY)).tap()
+                // One picture of the page's buttons, so nothing can go missing while the robot is still choosing.
+                guard let page = try? app.snapshot() else { sleep(1); continue }
+                let screen = page.frame.insetBy(dx: 2, dy: 2)
+                var found: [(String, CGPoint)] = []
+                func look(_ e: XCUIElementSnapshot) {
+                    if e.elementType == .keyboard { return }
+                    let middle = CGPoint(x: e.frame.midX, y: e.frame.midY)
+                    if e.elementType == .button, e.isEnabled, e.frame.width > 4, e.frame.height > 4, screen.contains(middle) { found.append((e.label + "|" + e.identifier, middle)) }
+                    e.children.forEach(look)
+                }
+                look(page)
+                guard let next = found.first(where: { !seen.contains($0.0) }) else { break }
+                let name = String(next.0.prefix { $0 != "|" })
+                seen.insert(next.0)
+                app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: next.1.x, dy: next.1.y)).tap()
                 tapped.append(name)
                 usleep(350_000)
                 if app.state == .runningBackground || app.state == .runningBackgroundSuspended { app.activate(); sleep(1) }
