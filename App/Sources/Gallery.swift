@@ -121,7 +121,7 @@ struct GalleryRoot: View {
         case "crew-pick": return nav(RedPage("Crew") { CrewSizeCard(crew: sample(3, notice: true), openPro: {}) })
         case "crew-smaller": return nav(RedPage("Crew") { CrewSizeCard(crew: sample(3, notice: true, mine: false), openPro: {}) })
         case "crew-paused": return nav(RedPage("Crew") { CrewSizeCard(crew: sample(3, notice: false, mine: false, out: true), openPro: {}) })
-        case "delete": return AnyView(DeleteWorkoutSheet(logged: 5) {})
+        case "delete-workout": return AnyView(DeleteWorkoutSheet(logged: 5) {})
         case "bubble", "bubble-rest", "bubble-gone", "open-close": return AnyView(MainTabs())
         case "crew-manage": return partner.crew.map { nav(CrewManageView(crew: $0)) } ?? AnyView(Text("no crew"))
         case "welcome": return partner.crew.map { AnyView(CrewWelcomeView(crew: $0, myId: partner.myId, share: .constant(true), onStart: {})) } ?? AnyView(Text("no crew"))
