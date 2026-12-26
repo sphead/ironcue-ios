@@ -148,7 +148,6 @@ private struct NumberWell: View {
 }
 
 /// The rest: the orange empties to the left as the iron cools. Tap the time to change it.
-/// One animation for the whole rest (the system draws it), and only the clock's digits change each second.
 struct HeatRestBar: View {
     let endsAt: Date, total: TimeInterval
     var height: CGFloat = 54
@@ -173,33 +172,17 @@ struct HeatRestBar: View {
     }
 }
 
-/// The orange itself, emptying to the left.
+/// The orange itself, emptying to the left. Drawn from the clock, never from a running animation, so it is always right:
+/// also after another app, a locked phone or a minimized workout.
 struct RestHeat: View {
     let endsAt: Date, total: TimeInterval
-    @State private var part: CGFloat = 1
-    @Environment(\.accessibilityReduceMotion) private var still
-    @Environment(\.scenePhase) private var phase
-
-    private func start() {
-        let left = max(0, endsAt.timeIntervalSinceNow)
-        var now = Transaction(); now.disablesAnimations = true
-        withTransaction(now) { part = min(1, left / max(total, 1)) }
-        guard !still else { return }
-        DispatchQueue.main.async { withAnimation(.linear(duration: left)) { part = 0 } }
-    }
-
     var body: some View {
         ZStack(alignment: .leading) {
             Wk.restWell
-            if still {
-                TimelineView(.periodic(from: .now, by: 1)) { c in
-                    Wk.heat.scaleEffect(x: min(1, max(0, endsAt.timeIntervalSince(c.date) / max(total, 1))), anchor: .leading)
-                }
-            } else { Wk.heat.scaleEffect(x: part, anchor: .leading) }
+            TimelineView(.periodic(from: .now, by: 0.25)) { c in
+                Wk.heat.scaleEffect(x: min(1, max(0, endsAt.timeIntervalSince(c.date) / max(total, 1))), anchor: .leading)
+            }
         }
-        .onAppear(perform: start)
-        .onChange(of: endsAt) { _, _ in start() }
-        .onChange(of: phase) { _, p in if p == .active { start() } }
     }
 }
 

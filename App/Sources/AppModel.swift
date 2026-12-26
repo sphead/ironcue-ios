@@ -723,6 +723,9 @@ final class AppModel {
     }
 
     /// "How many more?" answered after the set was logged: kept with it, and the next sets are worked out again.
+    /// The set the workout screen asks "How many more?" about. Kept here so it is still asked after you leave the screen.
+    var askFor: Int64?
+
     func rateSet(_ id: Int64, _ rir: Int) {
         guard let w = active, let s = w.sets.first(where: { $0.id == id && $0.completed }) else { return }
         var rated = s

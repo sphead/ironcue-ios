@@ -76,7 +76,6 @@ struct FocusWorkout: View {
     @State private var openOrder: Int?
     @State private var pickedId: Int64?     // a set you tapped that isn't done yet
     @State private var fixingId: Int64?     // a done set you're correcting
-    @State private var askFor: Int64?       // "How many more?" about the set just logged
     /// Weights and reps you changed but haven't logged. Dropped when the coach's number changes ("Too heavy today").
     @State private var drafts: [String: SetDraft] = [:]
     @State private var keepOdd: Double?
@@ -113,7 +112,7 @@ struct FocusWorkout: View {
         return CurrentExercise.pick(open: sets.filter { !$0.completed }.map(\.order), on: nil) ?? blocks.last?.order
     }
 
-    private func open(_ o: Int) { withAnimation(still ? nil : .snappy(duration: 0.35)) { openOrder = o; pickedId = nil; fixingId = nil; askFor = nil; showWarmups = false } }
+    private func open(_ o: Int) { withAnimation(still ? nil : .snappy(duration: 0.35)) { openOrder = o; pickedId = nil; fixingId = nil; showWarmups = false } }
     private func key(_ s: WorkoutSet) -> String { "\(s.id):\(s.targetWeightKg ?? -1)" }
     private func draft(_ s: WorkoutSet, _ kind: SetKind) -> SetDraft { drafts[key(s)] ?? SetDraft(kg: startKg(s, kind), reps: kind.startReps(s)) }
     /// No number from the coach yet (first time): the weight you just used.
@@ -335,7 +334,7 @@ struct FocusWorkout: View {
             if n.done == 0, n.current != nil { before(b, n) }
             SetBoxes(block: n.block, kind: n.kind, currentId: n.current?.id, draft: { draft($0, n.kind) }) { s in
                 keepOdd = nil
-                if s.completed { fixingId = fixingId == s.id ? nil : s.id; pickedId = nil } else { pickedId = s.id; fixingId = nil; askFor = nil }
+                if s.completed { fixingId = fixingId == s.id ? nil : s.id; pickedId = nil } else { pickedId = s.id; fixingId = nil }
             }
             .padding(.top, n.done == 0 && n.current != nil ? 10 : 12)
             middle(n, last)
@@ -392,27 +391,38 @@ struct FocusWorkout: View {
         .buttonStyle(.plain)
     }
 
-    /// One line: where you are, or "How many more?" while you rest.
-    @ViewBuilder private func middle(_ n: Now, _ last: (Double, Int)?) -> some View {
-        let asked = askFor.flatMap { id in n.fixing == nil && (resting || n.current == nil) && n.block.contains { $0.id == id && $0.completed } ? id : nil }
+    /// The set you just logged, until you answer "How many more?" or log the next one.
+    private var asked: WorkoutSet? { model.askFor.flatMap { id in sets.first { $0.id == id && $0.completed } } }
+
+    /// "How many more?" with 0 to 3+.
+    private func howMany(_ s: WorkoutSet, _ question: String) -> some View {
         HStack(spacing: 0) {
-            if let asked {
-                Text(tr("How many more?")).font(Typo.jakarta(14, .semibold)).foregroundStyle(Focus.text)
-                Spacer(minLength: 4)
-                ForEach(0..<4, id: \.self) { r in
-                    Button { model.rateSet(asked, r); askFor = nil } label: {
-                        Text(r == 3 ? "3+" : "\(r)").font(Typo.number(18)).foregroundStyle(Focus.text).frame(width: 38, height: 38).background(Wk.pill, in: Circle()).frame(width: 44, height: 44).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain).accessibilityLabel(tr("{0} more", r == 3 ? "3+" : "\(r)"))
+            Text(question).font(Typo.jakarta(14, .semibold)).foregroundStyle(Focus.text).lineLimit(2).minimumScaleFactor(0.85)
+            Spacer(minLength: 4)
+            ForEach(0..<4, id: \.self) { r in
+                Button { model.rateSet(s.id, r); model.askFor = nil } label: {
+                    Text(r == 3 ? "3+" : "\(r)").font(Typo.number(18)).foregroundStyle(Focus.text).frame(width: 38, height: 38).background(Wk.pill, in: Circle()).frame(width: 44, height: 44).contentShape(Rectangle())
                 }
-            } else {
+                .buttonStyle(.plain).accessibilityLabel(tr("{0} more", r == 3 ? "3+" : "\(r)"))
+            }
+        }
+        .padding(.leading, 4).frame(minHeight: 46)
+    }
+
+    /// One line: where you are, or "How many more?" about the set you just did. After the last set of an exercise you may
+    /// already be on the next one: the question comes along, with the name of the exercise it is about.
+    @ViewBuilder private func middle(_ n: Now, _ last: (Double, Int)?) -> some View {
+        let q = n.fixing == nil ? asked : nil, here = q.map { x in n.block.contains { $0.id == x.id } } ?? false
+        if let q, !here { howMany(q, tr("{0}: how many more?", model.exercise(q.exerciseId)?.name ?? tr("Last set"))) }
+        if let q, here { howMany(q, tr("How many more?")) } else {
+            HStack(spacing: 0) {
                 Text(n.fixing != nil ? tr("Fix set {0}", n.at + 1) : n.current == nil ? tr("Nice work") : n.current?.drop == true ? tr("Now: drop set") : tr("Now: set {0}", n.at + 1))
                     .font(Typo.jakarta(16, .bold)).foregroundStyle(Focus.text)
                 Spacer(minLength: 8)
                 Text(last.map { tr("Last time {0}", n.kind.text($0.0, $0.1)) } ?? tr("First time")).font(Typo.jakarta(14)).foregroundStyle(Wk.soft).padding(.trailing, 4)
             }
+            .padding(.leading, 4).frame(minHeight: 46)
         }
-        .padding(.leading, 4).frame(minHeight: 46)
     }
 
     private func tip(_ b: Block, _ n: Now) -> String? {
@@ -446,7 +456,7 @@ struct FocusWorkout: View {
             }
             if let f = n.fixing {
                 HStack(spacing: 8) {
-                    Button { drafts[key(f)] = nil; model.undoSet(f); model.skipRest(); fixingId = nil; askFor = nil } label: {
+                    Button { drafts[key(f)] = nil; model.undoSet(f); model.skipRest(); fixingId = nil; model.askFor = nil } label: {
                         Text(tr("Not done")).font(Typo.jakarta(16, .semibold)).foregroundStyle(Focus.text).frame(maxWidth: .infinity, minHeight: 54).overlay(RoundedRectangle(cornerRadius: 17).stroke(Wk.box)).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -458,7 +468,7 @@ struct FocusWorkout: View {
             } else if melting {
                 MeltKey(then: resting ? Color(hex: 0xD0522A) : Focus.fill) { melting = false }
             } else if resting, let end = model.restEndsAt {
-                HeatRestBar(endsAt: end, total: model.restTotal, onTime: { restSheet = true }) { model.skipRest(); resting = false; askFor = nil }
+                HeatRestBar(endsAt: end, total: model.restTotal, onTime: { restSheet = true }) { model.skipRest(); resting = false }
             } else {
                 MainKey(c.drop == true ? tr("Drop set done") : tr("Set {0} done", n.at + 1), enabled: found == nil) { log(b, n, c, v) }
             }
@@ -479,7 +489,7 @@ struct FocusWorkout: View {
         t.weightKg = v.kg; t.reps = v.reps; t.rir = nil; t.completed = true
         model.logSet(t)
         drafts[key(c)] = nil; keepOdd = nil; pickedId = nil; openOrder = b.order
-        askFor = n.kind.timed ? nil : c.id
+        model.askFor = n.kind.timed ? nil : c.id
         logged += 1; melting = !still
         if let end = model.restEndsAt, end > Date() { resting = true }
         // Back to back: go straight to the partner. Otherwise you stay here until you tap Next.
