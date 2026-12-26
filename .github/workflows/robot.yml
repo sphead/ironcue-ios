@@ -33,7 +33,7 @@ jobs:
           for i in $(seq 30); do curl -sf http://127.0.0.1:8787/test/full >/dev/null && break; sleep 1; done
           export TEST_RUNNER_ROBOT_TOKEN=$(python3 -c "import json;print(json.load(open('scripts/gallery/people.json'))['token'])")
           export TEST_RUNNER_ROBOT_USER=$(python3 -c "import json;print(json.load(open('scripts/gallery/people.json'))['userId'])")
-          xcodebuild test-without-building -project Ironcue.xcodeproj -scheme Robot -destination 'platform=iOS Simulator,name=iPhone 16' -derivedDataPath build > test.log 2>&1; r=$?
-          grep -E "^ROBOT|error:|failed:" test.log | cut -c1-250 | sort -u | head -90
-          ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i "^Ironcue" | head
+          xcodebuild test-without-building -project Ironcue.xcodeproj -scheme Robot -destination 'platform=iOS Simulator,name=iPhone 16' -derivedDataPath build > test.log 2>&1 && r=0 || r=$?
+          (grep -E "ROBOT|error:|failed:|Crash|did not" test.log || tail -40 test.log) | cut -c1-250 | sort -u | head -90
+          ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i "^Ironcue" | head || true
           exit $r
