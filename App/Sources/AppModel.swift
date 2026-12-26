@@ -453,7 +453,12 @@ final class AppModel {
     /// Account → Delete account and all data. Deletes the server account first; returns a message if that failed.
     func deleteAccountAndData() async -> String? {
         if let t = SessionKeychain.token {
-            switch await IroncueAPI.deleteAccount(t) {
+            // Apple confirms it's you and gives a one-time code; the server uses it to end the Apple sign-in for Ironcue.
+            let confirm = await AppleConfirm.ask()
+            if confirm == .cancelled { return tr("Nothing was deleted.") }
+            var code: String?
+            if case .code(let c) = confirm { code = c }
+            switch await IroncueAPI.deleteAccount(t, appleCode: code) {
             case .ok, .rejected(401): break
             case .rejected: return tr("Couldn't delete your Ironcue account. Please try again.")
             case .offline: return tr("Connect to the internet to delete your Ironcue account, then try again. Nothing was deleted.")

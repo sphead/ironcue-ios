@@ -151,7 +151,8 @@ enum IroncueAPI {
     }
 
     static func signOut(_ t: String) async -> Result<Void> { await call("POST", "/v1/auth/signout", t, [:]) { _ in () } }
-    static func deleteAccount(_ t: String) async -> Result<Void> { await call("DELETE", "/v1/account", t, nil) { _ in () } }
+    /// `appleCode`: a fresh one-time code, so the server can end the Apple sign-in too.
+    static func deleteAccount(_ t: String, appleCode: String?) async -> Result<Void> { await call("DELETE", "/v1/account", t, appleCode.map { ["appleCode": $0] }) { _ in () } }
 
     struct ProStatus { let pro: Bool; let expiresAt: Int64? }
 

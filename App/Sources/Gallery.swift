@@ -158,6 +158,13 @@ struct GalleryRoot: View {
         case "new-you": return AnyView(YouView())
         case "new-history": return AnyView(ProgressHub(showHistory: .constant(true)))
         case "new-community": return AnyView(CommunityTab())
+        case "flights": return AnyView(ZStack {
+            Focus.bg.ignoresSafeArea()
+            RestFlood(endsAt: Date().addingTimeInterval(45), total: 90, since: .distantPast).ignoresSafeArea()
+            VStack(spacing: 40) { GoKey {}; SkipRestKey {}; Spacer() }.padding(30)
+            ForEach([0.1, 0.3, 0.46, 0.66, 0.9], id: \.self) { u in FlightView(flight: .drop, since: Date(), key: CGRect(x: 30, y: 230, width: 330, height: 54), box: nil, floor: 760, at: 0.98 * u) }
+            ForEach([0.1, 0.25, 0.4, 0.56], id: \.self) { t in FlightView(flight: .plate(1), since: Date(), key: CGRect(x: 30, y: 560, width: 330, height: 54), box: CGRect(x: 40, y: 380, width: 100, height: 62), floor: 760, at: t) }
+        })
         case "one-set", "rest": return AnyView(WorkoutView(goToCoach: {}))
         case "celebrate": return model.celebration.map { AnyView(CelebrationSheet(celebration: $0)) } ?? AnyView(Text("none"))
         case "signin": return AnyView(SignInView())

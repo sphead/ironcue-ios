@@ -1,8 +1,8 @@
 import SwiftUI
 import RepWiseCore
 
-// The pieces of the workout screen (approved Dec 24): set boxes, two number steppers and the rest bar that empties
-// like cooling iron. Also used to fix past workouts. Same as Android ui/WorkoutKit.kt.
+// The pieces of the workout screen (approved Dec 24): set boxes, and two number steppers
+// (the rest is in RestOrange.swift). Also used to fix past workouts. Same as Android ui/WorkoutKit.kt.
 
 /// The workout screen's own shades, light and dark.
 enum Wk {
@@ -15,10 +15,6 @@ enum Wk {
     static let well = Color(light: 0xF1F0F3, dark: 0x111216)
     static let soft = Color(light: 0x5B616B, dark: 0xB4B8BF)
     static let pill = Color(light: 0xECEBEF, dark: 0x33343D)
-    /// Behind the heat: dark in both looks, so the white words stay readable as it empties.
-    static let restWell = Color(light: 0x4B2B32, dark: 0x111216)
-    static let heat = LinearGradient(stops: [.init(color: Color(hex: 0x7A1B2C), location: 0), .init(color: Color(hex: 0xA8302F), location: 0.55), .init(color: Color(hex: 0xD0522A), location: 1)],
-                                     startPoint: .leading, endPoint: .trailing)
 }
 
 /// How an exercise is logged.
@@ -81,6 +77,7 @@ struct SetBoxes: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(name + ", " + kind.spoken(v.kg, v.reps) + (s.completed ? ", " + tr("Done") : ""))
                 .accessibilityAddTraits(now ? .isSelected : [])
+                .spot("set-\(s.id)")
             }
         }
     }
@@ -147,55 +144,3 @@ private struct NumberWell: View {
     }
 }
 
-/// The rest: the orange empties to the left as the iron cools. Tap the time to change it.
-struct HeatRestBar: View {
-    let endsAt: Date, total: TimeInterval
-    var height: CGFloat = 54
-    var onTime: (() -> Void)? = nil
-    let onSkip: () -> Void
-
-    var body: some View {
-        HStack(spacing: 0) {
-            Button { onTime?() } label: {
-                HStack(spacing: 10) {
-                    Text(tr("Rest")).font(Typo.jakarta(16, .semibold))
-                    Text(timerInterval: Date.now...max(Date.now, endsAt), countsDown: true).font(Typo.number(32)).monospacedDigit().lineLimit(1)
-                    Spacer(minLength: 0)
-                }
-                .foregroundStyle(.white).padding(.leading, 16).frame(minHeight: height).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).disabled(onTime == nil).accessibilityHint(onTime == nil ? "" : tr("Change rest time"))
-            Button(action: onSkip) { Text(tr("Skip")).font(Typo.jakarta(16, .bold)).foregroundStyle(.white).padding(.horizontal, 18).frame(minHeight: 48).contentShape(Rectangle()) }.buttonStyle(.plain)
-        }
-        .background { RestHeat(endsAt: endsAt, total: total) }
-        .clipShape(RoundedRectangle(cornerRadius: 17))
-    }
-}
-
-/// The orange itself, emptying to the left. Drawn from the clock, never from a running animation, so it is always right:
-/// also after another app, a locked phone or a minimized workout.
-struct RestHeat: View {
-    let endsAt: Date, total: TimeInterval
-    var body: some View {
-        ZStack(alignment: .leading) {
-            Wk.restWell
-            TimelineView(.periodic(from: .now, by: 0.25)) { c in
-                Wk.heat.scaleEffect(x: min(1, max(0, endsAt.timeIntervalSince(c.date) / max(total, 1))), anchor: .leading)
-            }
-        }
-    }
-}
-
-/// Runs its content only while the rest is on, and switches off the moment it ends (no redraw every second).
-struct RestWatch: ViewModifier {
-    let endsAt: Date?
-    @Binding var resting: Bool
-    func body(content: Content) -> some View {
-        content.task(id: endsAt) {
-            guard let end = endsAt, end > Date() else { resting = false; return }
-            resting = true
-            try? await Task.sleep(for: .seconds(end.timeIntervalSinceNow))
-            if !Task.isCancelled { resting = false }
-        }
-    }
-}

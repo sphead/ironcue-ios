@@ -55,7 +55,7 @@ private struct NoActiveWorkout: View {
 
 private struct Block: Identifiable {
     let order: Int
-    let sets: [WorkoutSet]
+    var sets: [WorkoutSet]
     var id: Int { order }
 }
 
@@ -80,6 +80,8 @@ struct FocusWorkout: View {
     @State private var drafts: [String: SetDraft] = [:]
     @State private var keepOdd: Double?
     @State private var resting = false
+    /// The superset partner to open once the plate has landed.
+    @State private var afterPlate: Int?
     @State private var logged = 0
     @State private var showPicker = false
     @State private var confirmFinish = false
@@ -99,8 +101,14 @@ struct FocusWorkout: View {
     @State private var moving: WorkoutSet?
     @State private var movingToNew: WorkoutSet?
     @State private var bar: UndoBar?
-    /// "Set done" is melting into the check.
-    @State private var melting = false
+    /// What's in the air: the plate after "Set done", or the last orange when the rest ends. The card waits for it.
+    @State private var flight: Flight?
+    @State private var flightAt = Date.distantPast
+    /// "Let's go" is showing, for a few seconds after the rest.
+    @State private var go = false
+    /// When the orange started to rise.
+    @State private var floodAt = Date.distantPast
+    @Environment(\.scenePhase) private var phase
     @Namespace private var fluid
     @Environment(\.accessibilityReduceMotion) private var still
 
@@ -112,7 +120,19 @@ struct FocusWorkout: View {
         return CurrentExercise.pick(open: sets.filter { !$0.completed }.map(\.order), on: nil) ?? blocks.last?.order
     }
 
-    private func open(_ o: Int) { withAnimation(still ? nil : .snappy(duration: 0.35)) { openOrder = o; pickedId = nil; fixingId = nil; showWarmups = false } }
+    private func open(_ o: Int) { withAnimation(still ? nil : .snappy(duration: 0.35)) { openOrder = o; pickedId = nil; fixingId = nil; go = false; showWarmups = false } }
+    private var landingOn: Int64? { if case .plate(let id) = flight { return id }; return nil }
+    /// The rest as the page shows it: it starts once the plate has landed.
+    private var restOn: Bool { resting && landingOn == nil && model.restEndsAt != nil }
+    private func land(_ f: Flight) {
+        guard flight == f else { return }
+        UIImpactFeedbackGenerator(style: f == .drop ? .heavy : .medium).impactOccurred()
+        if f == .drop { go = true; flight = nil } else {
+            floodAt = Date()
+            withAnimation(.snappy(duration: 0.28)) { flight = nil }
+            if let o = afterPlate { afterPlate = nil; open(o) }
+        }
+    }
     private func key(_ s: WorkoutSet) -> String { "\(s.id):\(s.targetWeightKg ?? -1)" }
     private func draft(_ s: WorkoutSet, _ kind: SetKind) -> SetDraft { drafts[key(s)] ?? SetDraft(kg: startKg(s, kind), reps: kind.startReps(s)) }
     /// No number from the coach yet (first time): the weight you just used.
@@ -131,8 +151,11 @@ struct FocusWorkout: View {
     }
     private func now(_ b: Block) -> Now {
         let ex = model.exercise(b.sets[0].exerciseId)
+        // While the plate is in the air, the set it lands on still looks open. It's already saved.
+        var b = b
+        if case .plate(let id) = flight, let i = b.sets.firstIndex(where: { $0.id == id }) { b.sets[i].completed = false }
         let fixing = b.sets.first { $0.id == fixingId && $0.completed }
-        let current = fixing ?? b.sets.first { $0.id == pickedId && !$0.completed } ?? b.sets.first { !$0.completed }
+        let current = fixing ?? b.sets.first { $0.id == landingOn } ?? b.sets.first { $0.id == pickedId && !$0.completed } ?? b.sets.first { !$0.completed }
         return Now(block: b.sets, ex: ex, kind: SetKind(ex), name: ex?.name ?? tr("Exercise"), fixing: fixing, current: current,
                    at: current.flatMap { c in b.sets.firstIndex { $0.id == c.id } } ?? b.sets.count - 1)
     }
@@ -153,7 +176,7 @@ struct FocusWorkout: View {
                         }
                         Button { showPicker = true } label: {
                             HStack(spacing: 12) { Image(systemName: "plus").font(.system(size: 18, weight: .semibold)).frame(width: 44, height: 44); Text(tr("Add exercise")).font(Typo.jakarta(15, .semibold)); Spacer() }
-                                .foregroundStyle(Focus.accent).padding(.horizontal, 10).frame(minHeight: 60).contentShape(Rectangle())
+                                .foregroundStyle(restOn ? Focus.text : Focus.accent).padding(.horizontal, 10).frame(minHeight: 60).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
@@ -173,10 +196,26 @@ struct FocusWorkout: View {
             ZStack(alignment: .top) {
                 Focus.bg
                 LinearGradient(stops: [.init(color: Wk.top, location: 0), .init(color: Wk.mid, location: 0.55), .init(color: Focus.bg, location: 1)], startPoint: .top, endPoint: .bottom).frame(height: 290)
+                if restOn, let end = model.restEndsAt { RestFlood(endsAt: end, total: model.restTotal, since: floodAt).transition(.opacity) }
             }
             .ignoresSafeArea()
         }
-        .modifier(RestWatch(endsAt: model.restEndsAt, resting: $resting))
+        .overlayPreferenceValue(Spots.self) { spots in
+            GeometryReader { g in
+                if let f = flight, let key = spots["key"].map({ g[$0] }) {
+                    FlightView(flight: f, since: flightAt, key: key, box: landingOn.flatMap { spots["set-\($0)"] }.map { g[$0] }, floor: g.size.height + g.safeAreaInsets.bottom)
+                }
+            }
+            .ignoresSafeArea(edges: .bottom)
+        }
+        .task(id: flight) { if let f = flight { try? await Task.sleep(for: .seconds(f.length)); if !Task.isCancelled { land(f) } } }
+        .task(id: go) { if go { try? await Task.sleep(for: .seconds(3.8)); if !Task.isCancelled { withAnimation(.easeOut(duration: 0.25)) { go = false } } } }
+        .modifier(RestWatch(endsAt: model.restEndsAt, resting: $resting) {
+            guard phase == .active, flight == nil, let b = blocks.first(where: { $0.order == order }) else { return }
+            let n = now(b)
+            guard n.fixing == nil, n.current != nil else { return }
+            if still { go = true; UIImpactFeedbackGenerator(style: .heavy).impactOccurred() } else { flightAt = Date(); flight = .drop }
+        })
         .sensoryFeedback(.success, trigger: logged)
         .onChange(of: model.useLbs) { _, _ in drafts = [:] }
         .modifier(Sheets(host: self))
@@ -232,6 +271,7 @@ struct FocusWorkout: View {
                         SheetOption("minus", tr("15 seconds less"), tr("Remembered for this exercise"), go: {
                             if (host.model.restEndsAt?.timeIntervalSinceNow ?? 0) > 15 { host.model.extendRest(-15) } else { host.model.skipRest() }
                         }),
+                        SheetOption("forward.end", tr("Skip rest"), go: { host.skipRest() }),
                     ])
                 }
                 .sheet(item: host.$why) { w in BottomSheet(tr("Why this weight?")) { Text(plainLanguage(w.name)).font(Typo.body).foregroundStyle(Brand.ink) } }
@@ -273,7 +313,10 @@ struct FocusWorkout: View {
                 Button(action: onMinimize) { Image(systemName: "chevron.down").font(.title3.weight(.semibold)).foregroundStyle(Focus.text).frame(width: 44, height: 44) }
                     .accessibilityLabel(tr("Minimize"))
             } else { Spacer().frame(width: 8) }
-            if model.clockStarted {
+            if restOn, let end = model.restEndsAt {
+                // One clock at a time: the workout's own comes back after the rest.
+                RestClock(endsAt: end) { restSheet = true }
+            } else if model.clockStarted {
                 // The system counts this up; nothing here is redrawn each second.
                 Text(Date(timeIntervalSince1970: Double(workout.startedAt) / 1000), style: .timer)
                     .font(Typo.number(20)).monospacedDigit().foregroundStyle(Focus.muted).padding(.leading, 4)
@@ -294,9 +337,9 @@ struct FocusWorkout: View {
                 Button(role: .destructive) { confirmDiscard = true } label: { Label(tr("Discard workout"), systemImage: "trash") }
             } label: { Image(systemName: "ellipsis").foregroundStyle(Focus.text).frame(width: 44, height: 44) }
                 .accessibilityLabel(tr("More"))
-            Button(action: finish) { Text(tr("Finish")).font(Typo.jakarta(15, .bold)).foregroundStyle(Focus.accent).padding(.horizontal, 8).frame(minHeight: 44) }
+            Button(action: finish) { Text(tr("Finish")).font(Typo.jakarta(15, .bold)).foregroundStyle(restOn ? Focus.text : Focus.accent).padding(.horizontal, 8).frame(minHeight: 44) }
         }
-        .padding(.horizontal, 10).padding(.vertical, 4)
+        .padding(.horizontal, 10).padding(.vertical, 4).frame(minHeight: 60)
     }
 
     // MARK: the other exercises: one calm row each
@@ -309,7 +352,7 @@ struct FocusWorkout: View {
             HStack(spacing: 12) {
                 ExerciseThumb(name: name, size: 44)
                 Text(name).font(Typo.jakarta(15, .semibold)).foregroundStyle(Focus.text).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-                Text([label, state].compactMap { $0 }.joined(separator: " · ")).font(Typo.jakarta(14, .semibold)).foregroundStyle(all ? Focus.accent : Focus.muted)
+                Text([label, state].compactMap { $0 }.joined(separator: " · ")).font(Typo.jakarta(14, .semibold)).foregroundStyle(restOn ? Focus.text : all ? Focus.accent : Focus.muted)
             }
             .padding(.horizontal, 10).padding(.vertical, 6).frame(minHeight: 60).contentShape(Rectangle())
         }
@@ -337,24 +380,34 @@ struct FocusWorkout: View {
                 if s.completed { fixingId = fixingId == s.id ? nil : s.id; pickedId = nil } else { pickedId = s.id; fixingId = nil }
             }
             .padding(.top, n.done == 0 && n.current != nil ? 10 : 12)
+            // While you rest, the question gets the whole card. The weight and reps come back once it's answered.
+            if let q = asked, n.fixing == nil, landingOn == nil, restOn || n.current == nil {
+                BigAsk(about: n.block.contains { $0.id == q.id } ? nil : model.exercise(q.exerciseId)?.name) { r in
+                    if let r { model.rateSet(q.id, r) }
+                    withAnimation(still ? nil : .snappy(duration: 0.28)) { model.askFor = nil }
+                }
+                .id(q.id).transition(.opacity).padding(.bottom, 8)
+                if n.current != nil { SkipRestKey(action: skipRest).spot("key") }
+            } else {
             middle(n, last)
             if let t = tip(b, n) { Text(t).font(Typo.small).foregroundStyle(Wk.soft).padding(.horizontal, 4).padding(.bottom, 10).fixedSize(horizontal: false, vertical: true) }
-            if let c = n.current { numbers(b, n, c, last) } else if melting { MeltKey(then: Focus.fill) { melting = false } } else { MainKey(nextTitle(b)) { goNext(b) } }
+            if let c = n.current { numbers(b, n, c, last) }
+            }
+            if n.current == nil { MainKey(nextTitle(b)) { goNext(b) }.spot("key") }
         }
         .padding(10)
         .background(Wk.card, in: RoundedRectangle(cornerRadius: 22))
         .overlay(RoundedRectangle(cornerRadius: 22).stroke(Wk.cardLine))
     }
 
-    /// "SET 2 OF 3", with the rest left while you're fixing another set.
+    private func skipRest() { withAnimation(still ? nil : .easeOut(duration: 0.3)) { model.skipRest(); resting = false } }
+
+    /// "SET 2 OF 3".
     private func overline(_ n: Now, _ label: String?) -> some View {
-        let state: String? = n.fixing != nil ? (resting ? nil : tr("EDITING")) : n.current == nil ? tr("ALL SETS DONE")
+        let state: String? = n.fixing != nil ? tr("EDITING") : n.current == nil ? tr("ALL SETS DONE")
             : n.current?.drop == true ? tr("DROP SET") : tr("SET {0} OF {1}", n.at + 1, n.block.count)
         let parts = [label, state, n.kind.perHand ? tr("PER DUMBBELL") : nil].compactMap { $0 }.joined(separator: " · ")
-        let rest = resting && (n.fixing != nil || n.current == nil) ? model.restEndsAt : nil
-        return Group {
-            if let rest { Text(parts.isEmpty ? "" : parts + " · ") + Text(tr("REST {0}", "")) + Text(timerInterval: Date.now...max(Date.now, rest), countsDown: true) } else { Text(parts) }
-        }
+        return Text(parts)
         .font(Typo.jakarta(13, .bold)).monospacedDigit().kerning(0.5).foregroundStyle(Focus.accent)
     }
 
@@ -412,7 +465,7 @@ struct FocusWorkout: View {
     /// One line: where you are, or "How many more?" about the set you just did. After the last set of an exercise you may
     /// already be on the next one: the question comes along, with the name of the exercise it is about.
     @ViewBuilder private func middle(_ n: Now, _ last: (Double, Int)?) -> some View {
-        let q = n.fixing == nil ? asked : nil, here = q.map { x in n.block.contains { $0.id == x.id } } ?? false
+        let q = n.fixing == nil && landingOn == nil ? asked : nil, here = q.map { x in n.block.contains { $0.id == x.id } } ?? false
         if let q, !here { howMany(q, tr("{0}: how many more?", model.exercise(q.exerciseId)?.name ?? tr("Last set"))) }
         if let q, here { howMany(q, tr("How many more?")) } else {
             HStack(spacing: 0) {
@@ -427,7 +480,7 @@ struct FocusWorkout: View {
 
     private func tip(_ b: Block, _ n: Now) -> String? {
         guard n.fixing == nil, let c = n.current else { return nil }
-        if resting, let a = model.adjustNote, a.order == b.order { return a.text }
+        if restOn, let a = model.adjustNote, a.order == b.order { return a.text }
         if n.done == 0, (c.targetWeightKg ?? 0) > 0, model.isFindingWeight(b.sets[0].exerciseId) { return tr("Set light on purpose. This set finds your weight.") }
         if let g = b.sets[0].supersetGroup, let p = sets.first(where: { $0.supersetGroup == g && $0.order != b.order }).flatMap({ model.exercise($0.exerciseId)?.name }) { return tr("Back to back with {0}. Rest after both.", p) }
         return nil
@@ -465,12 +518,14 @@ struct FocusWorkout: View {
                         model.updateSet(t); drafts[key(f)] = nil; fixingId = nil
                     }
                 }
-            } else if melting {
-                MeltKey(then: resting ? Color(hex: 0xD0522A) : Focus.fill) { melting = false }
-            } else if resting, let end = model.restEndsAt {
-                HeatRestBar(endsAt: end, total: model.restTotal, onTime: { restSheet = true }) { model.skipRest(); resting = false }
             } else {
-                MainKey(c.drop == true ? tr("Drop set done") : tr("Set {0} done", n.at + 1), enabled: found == nil) { log(b, n, c, v) }
+                Group {
+                    if flight != nil { Color.clear.frame(height: 54) }
+                    else if restOn { SkipRestKey(action: skipRest) }
+                    else if go { GoKey { withAnimation(.easeOut(duration: 0.2)) { go = false } } }
+                    else { MainKey(c.drop == true ? tr("Drop set done") : tr("Set {0} done", n.at + 1), enabled: found == nil) { log(b, n, c, v) } }
+                }
+                .spot("key")
             }
         }
     }
@@ -490,10 +545,11 @@ struct FocusWorkout: View {
         model.logSet(t)
         drafts[key(c)] = nil; keepOdd = nil; pickedId = nil; openOrder = b.order
         model.askFor = n.kind.timed ? nil : c.id
-        logged += 1; melting = !still
+        logged += 1; go = false; floodAt = Date()
         if let end = model.restEndsAt, end > Date() { resting = true }
+        if !still { flightAt = Date(); flight = .plate(c.id) }
         // Back to back: go straight to the partner. Otherwise you stay here until you tap Next.
-        if let after, after.order != b.order, let g = c.supersetGroup, after.supersetGroup == g { open(after.order) }
+        if let after, after.order != b.order, let g = c.supersetGroup, after.supersetGroup == g { if still { open(after.order) } else { afterPlate = after.order } }
     }
 
     private func nextBlock(_ b: Block) -> Block? {

@@ -53,41 +53,6 @@ private struct Rolling: ViewModifier {
 
 // MARK: - Small shapes that move once
 
-/// "Set done" draws together into a check, then opens into what comes next.
-struct MeltKey: View {
-    let then: Color
-    let onEnd: () -> Void
-    @State private var t = 0.0
-    var body: some View {
-        Melting(t: t, fill: Focus.fill, then: then).frame(maxWidth: .infinity).frame(height: 54)
-            .onAppear { withAnimation(.linear(duration: 0.62)) { t = 1 } }
-            .task { try? await Task.sleep(for: .seconds(0.62)); onEnd() }
-            .accessibilityHidden(true)
-    }
-}
-
-private struct Melting: View, Animatable {
-    var t: Double
-    let fill: Color, then: Color
-    var animatableData: Double { get { t } set { t = newValue } }
-    private func ease(_ v: Double) -> Double { let x = min(1, max(0, v)); return x * x * (3 - 2 * x) }
-    var body: some View {
-        let shut = ease(t / 0.38), open = ease((t - 0.7) / 0.3), k = shut - open
-        let tick = min(1, max(0, (t - 0.26) / 0.2)) * (1 - open), good = Color(hex: 0x2F8F5B)
-        Canvas { c, s in
-            let q = CGFloat(k), w = s.width + (s.height - s.width) * q, r = 17 + (s.height / 2 - 17) * q
-            let shape = Path(roundedRect: CGRect(x: (s.width - w) / 2, y: 0, width: w, height: s.height), cornerRadius: r)
-            c.fill(shape, with: .color(open > 0 ? then : fill))
-            c.fill(shape, with: .color(good.opacity(open > 0 ? 1 - open : shut)))
-            if tick > 0 {
-                let m = CGPoint(x: s.width / 2, y: s.height / 2), u = CGFloat(9 * tick)
-                var p = Path(); p.move(to: CGPoint(x: m.x - u, y: m.y)); p.addLine(to: CGPoint(x: m.x - u * 0.25, y: m.y + u * 0.75)); p.addLine(to: CGPoint(x: m.x + u * 1.1, y: m.y - u * 0.8))
-                c.stroke(p, with: .color(.white.opacity(tick)), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-            }
-        }
-    }
-}
-
 /// A picture that turns over when it becomes another exercise.
 struct TurnsOver<C: View>: View {
     let name: String
