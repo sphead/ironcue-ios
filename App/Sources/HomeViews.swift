@@ -333,8 +333,7 @@ struct TrainView: View {
                 .accessibilityLabel(it.exercise.name).accessibilityHint(tr("How to do it"))
             }
             if items.count > 4 {
-                Text("+\(items.count - 3)").font(Typo.number(26)).foregroundStyle(Brand.link)
-                    .frame(maxWidth: .infinity).aspectRatio(1, contentMode: .fit)
+                Color.clear.aspectRatio(1, contentMode: .fit).overlay { Text("+\(items.count - 3)").font(Typo.number(26)).foregroundStyle(Brand.link) }
                     .background(Brand.card, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line))
             }
             // Fewer than four: the pictures keep their size.
