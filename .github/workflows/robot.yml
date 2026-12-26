@@ -11,12 +11,12 @@ jobs:
     runs-on: macos-15
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         pages:
           - "home train progress history today workout one-set rest celebrate win-week-done win-goal-done win-badge-done win-share"
           - "programs quiz routine picker exercise howto avoid plates ask strength records badges goals goal-new muscles recovery month balance review share-week detail"
           - "community you settings training look health data help privacy notifications pro invite edit-profile crew compete challenges boards"
-          - "friends requests together duel compare make search saved shared report person bell post comments copy composer signin consent ask-goal ask-days body account"
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5

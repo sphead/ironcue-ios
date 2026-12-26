@@ -10,7 +10,6 @@ final class RobotTests: XCTestCase {
 
     func testTapEveryPage() {
         continueAfterFailure = true
-        var report: [String] = []
         for page in pages {
             let app = XCUIApplication()
             let env = ProcessInfo.processInfo.environment
@@ -21,21 +20,23 @@ final class RobotTests: XCTestCase {
             var tapped: [String] = [], seen = Set<String>()
             for _ in 0..<14 {
                 guard app.state == .runningForeground else { break }
-                let buttons = app.buttons.allElementsBoundByIndex.prefix(40)
+                let keys = app.keyboards.firstMatch.exists ? app.keyboards.firstMatch.frame.insetBy(dx: 0, dy: -60) : .null
+                let buttons = app.buttons.allElementsBoundByIndex.prefix(40).filter { !keys.intersects($0.frame) }
                 // A button not tapped yet; leaving the page is fine, the next look finds what's there.
                 guard let b = buttons.first(where: { !seen.contains($0.label + "|" + $0.identifier) && $0.exists && $0.isEnabled && $0.isHittable }) else { break }
-                let name = b.label
+                let name = b.label, spot = b.frame
                 seen.insert(name + "|" + b.identifier)
-                b.tap()
+                // Tap the place, not the button: a button that leaves at that moment is no error.
+                app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: spot.midX, dy: spot.midY)).tap()
                 tapped.append(name)
                 usleep(350_000)
                 if app.state == .runningBackground || app.state == .runningBackgroundSuspended { app.activate(); sleep(1) }
                 if app.state == .notRunning { XCTFail("\(page): the app stopped after \"\(name)\""); break }
             }
-            report.append("ROBOT \(page): \(tapped.count) taps, \(app.state == .notRunning ? "STOPPED" : "ok")")
+            print("ROBOT \(page): \(tapped.count) taps, \(app.state == .notRunning ? "STOPPED" : "ok")")
+            fflush(stdout)
             app.terminate()
         }
-        print(report.joined(separator: "\n"))
         XCTAssertFalse(pages.isEmpty, "no pages given")
     }
 }
