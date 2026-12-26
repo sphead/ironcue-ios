@@ -17,7 +17,7 @@
 "PUSH_FOLLOW_BODY" = "Toca para ver su perfil.";
 "PUSH_ANNOUNCE_TITLE" = "Ironcue";
 "PUSH_ANNOUNCE_BODY" = "Hay novedades. Toca para leer.";
-"PUSH_CREW_CHEER_TITLE" = "%@ animó a tu grupo";
+"PUSH_CREW_CHEER_TITLE" = "%@ animó a tu equipo";
 "PUSH_CREW_CHEER_BODY" = "Mira cómo fue su semana juntos.";
 "PUSH_CREW_PICK_TITLE" = "Tu Pro ha terminado";
 "PUSH_CREW_PICK_BODY" = "En 7 días tu equipo vuelve a 3 personas. Elige quién sigue activo contigo.";
