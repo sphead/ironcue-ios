@@ -251,16 +251,35 @@ final class SlabFx {
 
     private func shatter(_ art: SlabArt) {
         let nx = 5, ny = 8, w = art.size.width, h = art.size.height
-        let pts = (0...ny).map { j in (0...nx).map { i in
-            CGPoint(x: (CGFloat(i) + (i > 0 && i < nx ? (r() - 0.5) * 0.7 : 0)) * w / CGFloat(nx), y: (CGFloat(j) + (j > 0 && j < ny ? (r() - 0.5) * 0.7 : 0)) * h / CGFloat(ny))
-        } }
+        let stepX: CGFloat = w / CGFloat(nx), stepY: CGFloat = h / CGFloat(ny)
+        var pts: [[CGPoint]] = []
+        for j in 0...ny {
+            var row: [CGPoint] = []
+            for i in 0...nx {
+                // The outer edge stays straight; the rest is uneven.
+                let offX: CGFloat = i > 0 && i < nx ? (r() - 0.5) * 0.7 : 0
+                let offY: CGFloat = j > 0 && j < ny ? (r() - 0.5) * 0.7 : 0
+                row.append(CGPoint(x: (CGFloat(i) + offX) * stepX, y: (CGFloat(j) + offY) * stepY))
+            }
+            pts.append(row)
+        }
         pieces = []
-        for j in 0..<ny { for i in 0..<nx {
-            let q = [pts[j][i], pts[j][i + 1], pts[j + 1][i + 1], pts[j + 1][i]]
-            let cx = q.map(\.x).reduce(0, +) / 4, cy = q.map(\.y).reduce(0, +) / 4, d = max(1, hypot(cx - at.x, cy - at.y))
-            var s = Path(); s.addLines(q.map { CGPoint(x: $0.x - cx, y: $0.y - cy) }); s.closeSubpath()
-            pieces.append(Piece(shape: s, x: cx, y: cy, vx: (cx - at.x) / d * (120 + r() * 200), vy: (cy - at.y) / d * 160 - 160 - r() * 160, spin: (r() - 0.5) * 5, wait: d / 2600))
-        } }
+        for j in 0..<ny {
+            for i in 0..<nx {
+                let q: [CGPoint] = [pts[j][i], pts[j][i + 1], pts[j + 1][i + 1], pts[j + 1][i]]
+                let cx: CGFloat = (q[0].x + q[1].x + q[2].x + q[3].x) / 4
+                let cy: CGFloat = (q[0].y + q[1].y + q[2].y + q[3].y) / 4
+                let dx: CGFloat = cx - at.x, dy: CGFloat = cy - at.y
+                let d: CGFloat = max(1, hypot(dx, dy))
+                var s = Path()
+                s.addLines(q.map { CGPoint(x: $0.x - cx, y: $0.y - cy) })
+                s.closeSubpath()
+                let vx: CGFloat = dx / d * (120 + r() * 200)
+                let vy: CGFloat = dy / d * 160 - 160 - r() * 160
+                let spin: CGFloat = (r() - 0.5) * 5
+                pieces.append(Piece(shape: s, x: cx, y: cy, vx: vx, vy: vy, spin: spin, wait: d / 2600))
+            }
+        }
     }
 
     private func rub(_ p: CGPoint, from: CGPoint, _ art: SlabArt) {
@@ -269,7 +288,12 @@ final class SlabFx {
         let n = max(1, Int((hypot(p.x - from.x, p.y - from.y) / 20).rounded(.up))), tall = art.bottom - art.top, w = art.size.width
         for i in 0...n {
             let u = CGFloat(i) / CGFloat(n), a = from.x + (p.x - from.x) * u, b = from.y + (p.y - from.y) * u
-            for cx in 0..<8 { for cy in 0..<10 where hypot((CGFloat(cx) + 0.5) * w / 8 - a, art.top + (CGFloat(cy) + 0.5) * tall / 10 - b) < 46 { cells.insert(cx * 10 + cy) } }
+            for cx in 0..<8 {
+                for cy in 0..<10 {
+                    let mx: CGFloat = (CGFloat(cx) + 0.5) * w / 8, my: CGFloat = art.top + (CGFloat(cy) + 0.5) * tall / 10
+                    if hypot(mx - a, my - b) < 46 { cells.insert(cx * 10 + cy) }
+                }
+            }
         }
         part = min(1, CGFloat(cells.count) / 80 / 0.62)
         let dir = atan2(p.y - from.y, p.x - from.x) + .pi
@@ -315,7 +339,8 @@ final class SlabFx {
         if !cracks.isEmpty { paintCracks(g, done ? max(0.15, 1 - t * 1.2) : 1) }
         var add = g; add.blendMode = .plusLighter
         if done {
-            var k = (still ? 0.4 : 0.42 + 1.1 * exp(-t * 2.2)) * (kind == .week ? 0.8 : kind == .strength ? 1 : 0.5)
+            let heat: CGFloat = still ? 0.4 : 0.42 + 1.1 * exp(-t * 2.2), much: CGFloat = kind == .week ? 0.8 : kind == .strength ? 1 : 0.5
+            var k: CGFloat = heat * much
             while k > 0 { add.opacity = Double(min(1, k)); add.draw(a.glow, in: a.box); k -= 1 }
             g.draw(a.hot, in: a.box)
             if t < 0.5, !still { add.opacity = Double((1 - t * 2) * 0.55); add.fill(Path(a.box), with: .color(kind == .badge ? c(0xCFD6E4) : c(0xFF8A4A))) }
@@ -330,7 +355,10 @@ final class SlabFx {
 
     private func pour(_ g: GraphicsContext, _ a: SlabArt) {
         let w = a.size.width, h = a.size.height, y0 = level(a), k = clock
-        func wave(_ x: CGFloat) -> CGFloat { let u = x / w; return y0 + sin(u * 9 + k * 5.9) * 5 + sin(u * 17 - k * 4.2) * 3 }
+        func wave(_ x: CGFloat) -> CGFloat {
+            let u: CGFloat = x / w, slow: CGFloat = sin(u * 9 + k * 5.9) * 5, fast: CGFloat = sin(u * 17 - k * 4.2) * 3
+            return y0 + slow + fast
+        }
         var add = g; add.blendMode = .plusLighter
         add.fill(Path(CGRect(x: 0, y: y0 - 70, width: w, height: h - y0 + 70)), with: .linearGradient(
             Gradient(stops: [.init(color: c(0xFF781E).opacity(0), location: 0), .init(color: c(0xFF781E).opacity(0.34), location: 0.25), .init(color: c(0xFF5014).opacity(0.1), location: 1)]),
@@ -343,8 +371,10 @@ final class SlabFx {
         shine.stroke(top, with: .color(c(0xFFFBE0)), lineWidth: 12)
         guard holding || auto else { return }
         let stream = Path { $0.move(to: CGPoint(x: at.x + sin(k * 5) * 4, y: -20)); $0.addQuadCurve(to: CGPoint(x: at.x, y: y0), control: CGPoint(x: at.x + sin(k * 7.7) * 5, y: y0 / 2)) }
-        for (wide, color) in [(CGFloat(34), c(0xFF6E14).opacity(0.25)), (15, c(0xFF9A2A)), (6, c(0xFFF2B8))] {
-            g.stroke(stream, with: .color(color), style: StrokeStyle(lineWidth: wide * (1 + sin(k * 16) * 0.08), lineCap: .round))
+        let beat: CGFloat = 1 + sin(k * 16) * 0.08
+        let layers: [(CGFloat, Color)] = [(34, c(0xFF6E14).opacity(0.25)), (15, c(0xFF9A2A)), (6, c(0xFFF2B8))]
+        for (wide, color) in layers {
+            g.stroke(stream, with: .color(color), style: StrokeStyle(lineWidth: wide * beat, lineCap: .round))
         }
     }
 
@@ -369,7 +399,8 @@ final class SlabFx {
             guard n >= 2 else { return nil }
             var p = Path(); p.addLines(Array(k.points[..<n])); return (k.width, p)
         }
-        for (wide, color, alpha) in [(CGFloat(5), c(0xFF5A1E), CGFloat(0.22)), (1.5, c(0xFF7A2C), 0.95), (0.6, c(0xFFEDB0), 1)] {
+        let layers: [(CGFloat, Color, CGFloat)] = [(5, c(0xFF5A1E), 0.22), (1.5, c(0xFF7A2C), 0.95), (0.6, c(0xFFEDB0), 1)]
+        for (wide, color, alpha) in layers {
             g.opacity = Double(alpha * strength)
             for (w, p) in shown { g.stroke(p, with: .color(color), style: StrokeStyle(lineWidth: w * wide, lineCap: .butt, lineJoin: .round)) }
         }
