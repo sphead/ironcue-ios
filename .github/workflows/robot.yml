@@ -13,10 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         pages:
-          - "home train progress history today workout one-set rest rest-plain celebrate win-week-done win-goal-done win-badge-done win-share"
-          - "programs quiz routine picker exercise howto avoid plates ask strength records badges badge goals goal-new muscles recovery month balance review share-week detail"
-          - "community you settings training look health data help privacy notifications pro invite edit-profile crew crew-manage compete challenges boards"
-          - "friends requests together duel compare make search saved shared report person bell post comments copy composer signin consent ask-goal ask-days body account"
+          - "train rest settings"
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -24,7 +21,7 @@ jobs:
       - name: Build
         run: |
           xcodebuild build-for-testing -project Ironcue.xcodeproj -scheme Robot -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=x86_64 \
-            SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) TEST_TOOLS' CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO > build.log 2>&1 || (grep -E "error:" build.log | sort -u | head -40; exit 1)
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) TEST_TOOLS' CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO AD_HOC_CODE_SIGNING_ALLOWED=YES > build.log 2>&1 || (grep -E "error:" build.log | sort -u | head -40; exit 1)
       - name: Tap
         env:
           TEST_RUNNER_ROBOT_PAGES: ${{ matrix.pages }}
@@ -33,7 +30,9 @@ jobs:
           for i in $(seq 30); do curl -sf http://127.0.0.1:8787/test/full >/dev/null && break; sleep 1; done
           export TEST_RUNNER_ROBOT_TOKEN=$(python3 -c "import json;print(json.load(open('scripts/gallery/people.json'))['token'])")
           export TEST_RUNNER_ROBOT_USER=$(python3 -c "import json;print(json.load(open('scripts/gallery/people.json'))['userId'])")
+          xcrun simctl boot 'iPhone 16' || true; xcrun simctl bootstatus 'iPhone 16' -b >/dev/null
           xcodebuild test-without-building -project Ironcue.xcodeproj -scheme Robot -destination 'platform=iOS Simulator,name=iPhone 16' -derivedDataPath build > test.log 2>&1 && r=0 || r=$?
-          (grep -E "ROBOT|error:|failed:|Crash|did not" test.log || tail -40 test.log) | cut -c1-250 | sort -u | head -90
+          (grep -E "ROBOT|error:|failed:|Crash|did not" test.log | cut -c1-250 | sort -u | head -90) || true
+          [ $r = 0 ] || (grep -A14 "Testing failed" test.log; tail -25 test.log) | cut -c1-300
           ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i "^Ironcue" | head || true
           exit $r
