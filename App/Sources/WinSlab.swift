@@ -69,9 +69,11 @@ enum Slab {
             let text = c.hide ? c.win.hiddenLines : c.win.lines
             let sizes = text.map { 100 * room / max(1, width($0, number(100))) }
             let gap: CGFloat = 16, cap: CGFloat = 0.7
-            let tall = sizes.reduce(0, +) * cap + gap * CGFloat(text.count - 1), space = bottom - top - 84, q = min(1, space / tall)
+            // Capitals with an accent (TERMINÉE) need room above them.
+            let above = text.enumerated().map { i, t in i > 0 && t != t.folding(options: .diacriticInsensitive, locale: nil) ? sizes[i] * 0.2 : CGFloat(0) }
+            let tall = sizes.reduce(0, +) * cap + gap * CGFloat(text.count - 1) + above.reduce(0, +), space = bottom - top - 84, q = min(1, space / tall)
             var y = top + 44 + (space - tall * q) / 2
-            for (i, t) in text.enumerated() { y += sizes[i] * q * cap; lines.append(Line(text: t, y: y, size: sizes[i] * q, big: true)); y += gap * q }
+            for (i, t) in text.enumerated() { y += (sizes[i] * cap + above[i]) * q; lines.append(Line(text: t, y: y, size: sizes[i] * q, big: true)); y += gap * q }
             words(c.win.top, top + 20, 17); words(c.hide ? c.win.hiddenSub : c.win.sub, y - gap * q + 32, 21)
         case .badges:
             words(tr("My badges"), top + 28, 30)
