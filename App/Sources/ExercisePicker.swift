@@ -23,6 +23,7 @@ struct ExercisePicker: View {
     @State private var myGym = true
     @State private var picked: [Int64] = []
     @State private var details: ExerciseInfo?
+    @Namespace private var fluid
     @State private var trends: [Int64: ExerciseTrend] = [:]
     @State private var offers = 0
     @State private var joining = false
@@ -90,7 +91,7 @@ struct ExercisePicker: View {
         .task { trends = model.exerciseTrends(); offers = model.joinOffers.count }
         .sheet(isPresented: $joining, onDismiss: { offers = model.joinOffers.count; trends = model.exerciseTrends() }) { JoinExercisesView() }
         .sheet(item: $details) { e in
-            ExercisePage(exercise: e, onAdd: { toggle(e); details = nil }, added: picked.contains(e.id))
+            ExercisePage(exercise: e, onAdd: { toggle(e); details = nil }, added: picked.contains(e.id)).fluidPage("pick-\(e.id)", fluid)
         }
     }
 
@@ -186,7 +187,7 @@ struct ExercisePicker: View {
         return HStack(spacing: 12) {
             Button { details = e } label: {
                 HStack(spacing: 12) {
-                    LiftPic(name: e.name, size: 48)
+                    LiftPic(name: e.name, size: 48).fluidSource("pick-\(e.id)", fluid)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(e.name + (e.id >= 100_000 ? " " + tr("(yours)") : "")).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(2).multilineTextAlignment(.leading)
                         Small(e.muscle.label + " · " + (last ?? e.gear.label))

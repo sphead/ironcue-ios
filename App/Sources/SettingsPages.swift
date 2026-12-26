@@ -306,7 +306,7 @@ struct AccountView: View {
             Line("sparkles", tr("Your plan"), model.pro ? tr("Pro is on") : tr("Free")) { showPro = true }.any(),
             Line("heart", tr("Retake health check"), tr("Update your answers if your health has changed")) { healthCheck = true }.any(),
         ])
-        if model.account != nil { BigButton(tr("Sign out"), quiet: true) { signingOut = true } } else { BigButton(tr("Sign in with Apple")) { model.signOut() } }
+        if model.account != nil { BigButton(tr("Sign out"), quiet: true) { signingOut = true }; SignOutOthers() } else { BigButton(tr("Sign in with Apple")) { model.signOut() } }
         if BuildInfo.isTestBuild { testing }
         danger
     }
@@ -749,5 +749,30 @@ struct DuelSettingSection: View {
             })
         }
         .task { await model.loadDuels() }
+    }
+}
+
+/// "Sign out on other phones": asks first, then says how many were signed out.
+private struct SignOutOthers: View {
+    @Environment(AppModel.self) private var model
+    @State private var ask = false
+    @State private var busy = false
+    @State private var said: String?
+    var body: some View {
+        VStack(spacing: 8) {
+            BigButton(tr("Sign out on other phones"), enabled: !busy, quiet: true) { ask = true }
+            if let said { Small(said, center: true) }
+        }
+        .alert(tr("Sign out on other phones?"), isPresented: $ask) {
+            Button(tr("Cancel"), role: .cancel) {}
+            Button(tr("Sign out")) {
+                busy = true
+                Task {
+                    let n = await model.signOutOthers()
+                    busy = false
+                    said = n == nil ? tr("Couldn't do that. Check your connection and try again.") : n == 0 ? tr("No other phone was signed in.") : n == 1 ? tr("1 other phone was signed out.") : tr("{0} other phones were signed out.", n ?? 0)
+                }
+            }
+        } message: { Text(tr("Use this if you lost a phone or signed in on someone else's. This phone stays signed in.")) }
     }
 }

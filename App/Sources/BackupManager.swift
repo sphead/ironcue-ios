@@ -33,7 +33,7 @@ enum Gzip {
         guard b.count >= 18, b[0] == 0x1F, b[1] == 0x8B, b[2] == 8 else { return nil }
         let flags = b[3]
         var i = 10
-        if flags & 0x04 != 0 { guard i + 2 <= b.count else { return nil }; i += 2 + Int(b[i]) | (Int(b[i + 1]) << 8) }
+        if flags & 0x04 != 0 { guard i + 2 <= b.count else { return nil }; i += 2 + (Int(b[i]) | (Int(b[i + 1]) << 8)) }
         if flags & 0x08 != 0 { while i < b.count && b[i] != 0 { i += 1 }; i += 1 }
         if flags & 0x10 != 0 { while i < b.count && b[i] != 0 { i += 1 }; i += 1 }
         if flags & 0x02 != 0 { i += 2 }

@@ -47,6 +47,8 @@ struct Segments<T: Hashable>: View {
     let options: [(T, String)]
     let selected: T?
     let onSelect: (T) -> Void
+    @Namespace private var mark
+    @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
         HStack(spacing: 4) {
             ForEach(options, id: \.0) { v, label in
@@ -55,14 +57,17 @@ struct Segments<T: Hashable>: View {
                     Text(label).font(Typo.bodyBold).foregroundStyle(on ? Brand.blueInk : Brand.muted)
                         .multilineTextAlignment(.center).lineLimit(label.contains(" ") ? 2 : 1).minimumScaleFactor(0.65)
                         .frame(maxWidth: .infinity, minHeight: 46)
-                        .background(on ? Brand.blueSoft : .clear, in: RoundedRectangle(cornerRadius: 12))
-                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(on ? Brand.blueBorder : .clear))
+                        .background {
+                            // One mark that slides to what you pick.
+                            if on { RoundedRectangle(cornerRadius: 12).fill(Brand.blueSoft).overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.blueBorder)).matchedGeometryEffect(id: "mark", in: mark) }
+                        }
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
+        .animation(still ? nil : .snappy(duration: 0.28), value: selected)
         .padding(4)
         .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
         .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))

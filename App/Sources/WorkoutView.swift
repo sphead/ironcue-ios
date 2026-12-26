@@ -100,6 +100,10 @@ struct FocusWorkout: View {
     @State private var moving: WorkoutSet?
     @State private var movingToNew: WorkoutSet?
     @State private var bar: UndoBar?
+    /// "Set done" is melting into the check.
+    @State private var melting = false
+    @Namespace private var fluid
+    @Environment(\.accessibilityReduceMotion) private var still
 
     /// All sets in display order (block, then set index).
     private var sets: [WorkoutSet] { workout.blocks.flatMap(\.sets) }
@@ -109,7 +113,7 @@ struct FocusWorkout: View {
         return CurrentExercise.pick(open: sets.filter { !$0.completed }.map(\.order), on: nil) ?? blocks.last?.order
     }
 
-    private func open(_ o: Int) { withAnimation(.easeOut(duration: 0.2)) { openOrder = o; pickedId = nil; fixingId = nil; askFor = nil; showWarmups = false } }
+    private func open(_ o: Int) { withAnimation(still ? nil : .snappy(duration: 0.35)) { openOrder = o; pickedId = nil; fixingId = nil; askFor = nil; showWarmups = false } }
     private func key(_ s: WorkoutSet) -> String { "\(s.id):\(s.targetWeightKg ?? -1)" }
     private func draft(_ s: WorkoutSet, _ kind: SetKind) -> SetDraft { drafts[key(s)] ?? SetDraft(kg: startKg(s, kind), reps: kind.startReps(s)) }
     /// No number from the coach yet (first time): the weight you just used.
@@ -146,7 +150,7 @@ struct FocusWorkout: View {
                             Text(tr("Add an exercise to start. I'll fill in the weights from your history.")).font(Typo.body).foregroundStyle(Focus.muted).padding(.vertical, 16)
                         }
                         ForEach(blocks) { b in
-                            if b.order == order { card(b, now(b), labels[b.order]).padding(.vertical, 4).id(b.order) } else { row(b, labels[b.order]).id(b.order) }
+                            if b.order == order { card(b, now(b), labels[b.order]).padding(.vertical, 4).id(b.order).transition(.opacity) } else { row(b, labels[b.order]).id(b.order).transition(.opacity) }
                         }
                         Button { showPicker = true } label: {
                             HStack(spacing: 12) { Image(systemName: "plus").font(.system(size: 18, weight: .semibold)).frame(width: 44, height: 44); Text(tr("Add exercise")).font(Typo.jakarta(15, .semibold)); Spacer() }
@@ -193,7 +197,7 @@ struct FocusWorkout: View {
         .sheet(isPresented: $showSafety) { SafetySheet() }
         .sheet(isPresented: $inviting) { TrainTogetherSheet(onStarted: {}) }
         .sheet(item: $howTo) { h in
-            if let ex = model.exercises.first(where: { $0.name == h.name }) { ExercisePage(exercise: ex) } else { HowToSheet(name: h.name) }
+            Group { if let ex = model.exercises.first(where: { $0.name == h.name }) { ExercisePage(exercise: ex) } else { HowToSheet(name: h.name) } }.fluidPage(h.name, fluid)
         }
         .sheet(item: $platesFor) { PlatesSheet(weightKg: $0.kg) }
         .sheet(isPresented: $showCustom) {
@@ -213,12 +217,8 @@ struct FocusWorkout: View {
             FinishSheet(done: sets.filter(\.completed).count, total: sets.count,
                         left: blocks.compactMap { b in let n = b.sets.filter { !$0.completed }.count; return n > 0 ? (model.exercise(b.sets[0].exerciseId)?.name ?? tr("Exercise"), n) : nil }, finish: { workoutsSeen += 1; model.finishWorkout(); onFinished() }, discard: { confirmDiscard = true })
         }
-        .alert(tr("Discard this workout?"), isPresented: $confirmDiscard) {
-            Button(tr("Cancel"), role: .cancel) {}
-            Button(tr("Discard"), role: .destructive) { model.discardWorkout() }
-        } message: {
-            Text(tr("Everything logged in this session will be deleted."))
-        }
+        // Hold to delete; it can be restored for 24 hours.
+        .sheet(isPresented: $confirmDiscard) { DeleteWorkoutSheet(logged: sets.filter(\.completed).count) { model.discardWorkout() } }
     }
 
     /// The sheets of the open card (kept apart so the compiler can follow).
@@ -323,7 +323,7 @@ struct FocusWorkout: View {
         let id = b.sets[0].exerciseId, last = model.lastSet(of: id)
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
-                Button { howTo = HowToName(name: n.name) } label: { ExerciseThumb(name: n.name, size: 48) }.buttonStyle(.plain).accessibilityLabel(tr("How to do {0}", n.name))
+                Button { howTo = HowToName(name: n.name) } label: { TurnsOver(name: n.name) { ExerciseThumb(name: $0, size: 48) }.fluidSource(n.name, fluid) }.buttonStyle(.plain).accessibilityLabel(tr("How to do {0}", n.name))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(n.name).font(Typo.jakarta(19, .bold)).foregroundStyle(Focus.text).fixedSize(horizontal: false, vertical: true)
                     overline(n, label)
@@ -340,7 +340,7 @@ struct FocusWorkout: View {
             .padding(.top, n.done == 0 && n.current != nil ? 10 : 12)
             middle(n, last)
             if let t = tip(b, n) { Text(t).font(Typo.small).foregroundStyle(Wk.soft).padding(.horizontal, 4).padding(.bottom, 10).fixedSize(horizontal: false, vertical: true) }
-            if let c = n.current { numbers(b, n, c, last) } else { MainKey(nextTitle(b)) { goNext(b) } }
+            if let c = n.current { numbers(b, n, c, last) } else if melting { MeltKey(then: Focus.fill) { melting = false } } else { MainKey(nextTitle(b)) { goNext(b) } }
         }
         .padding(10)
         .background(Wk.card, in: RoundedRectangle(cornerRadius: 22))
@@ -455,6 +455,8 @@ struct FocusWorkout: View {
                         model.updateSet(t); drafts[key(f)] = nil; fixingId = nil
                     }
                 }
+            } else if melting {
+                MeltKey(then: resting ? Color(hex: 0xD0522A) : Focus.fill) { melting = false }
             } else if resting, let end = model.restEndsAt {
                 HeatRestBar(endsAt: end, total: model.restTotal, onTime: { restSheet = true }) { model.skipRest(); resting = false; askFor = nil }
             } else {
@@ -478,7 +480,7 @@ struct FocusWorkout: View {
         model.logSet(t)
         drafts[key(c)] = nil; keepOdd = nil; pickedId = nil; openOrder = b.order
         askFor = n.kind.timed ? nil : c.id
-        logged += 1
+        logged += 1; melting = !still
         if let end = model.restEndsAt, end > Date() { resting = true }
         // Back to back: go straight to the partner. Otherwise you stay here until you tap Next.
         if let after, after.order != b.order, let g = c.supersetGroup, after.supersetGroup == g { open(after.order) }

@@ -85,6 +85,51 @@ final class StoreTests: EngineTestCase {
         XCTAssertEqual(1, s.stats().totalWorkouts)
     }
 
+    func testDeletedWorkoutComesBackWithEverySetFor24Hours() {
+        let s = makeStore()
+        onboard(s)
+        XCTAssertTrue(s.startProgram(ProgramCatalog.byId("push_pull_legs")!, daysPerWeek: 3, pro: false))
+        var o = SessionOptions(); o.programDay = s.programDayToday(pro: false)
+        s.startFromPlan(s.generatePlan(o)!)
+        var set = s.activeWorkout!.sets[0]
+        set.weightKg = 42.5; set.reps = 7; set.completed = true
+        s.updateSet(set)
+        let before = s.activeWorkout!
+        s.discardActiveWorkout()
+        XCTAssertNil(s.activeWorkout)
+        // It survives closing the app; the clock goes on from where it was.
+        now += 3_600_000
+        let again = makeStore()
+        XCTAssertNotNil(again.deletedWorkout())
+        XCTAssertTrue(again.restoreDeleted())
+        XCTAssertEqual(before.sets, again.activeWorkout?.sets)
+        XCTAssertEqual(before.startedAt + 3_600_000, again.activeWorkout?.startedAt)
+        XCTAssertNil(again.deletedWorkout())
+        // It still counts for the program.
+        again.finishWorkout()
+        XCTAssertEqual(1, again.data.program?.completed)
+        XCTAssertFalse(again.restoreDeleted())
+    }
+
+    func testDeletedWorkoutIsGoneAfter24HoursAndNeverReplacesAnOpenOne() {
+        let s = makeStore()
+        onboard(s)
+        let ex = s.exercises[0].id
+        s.startEmpty(); s.addExercise(ex)
+        s.discardActiveWorkout()
+        s.startEmpty()
+        XCTAssertFalse(s.restoreDeleted())
+        XCTAssertTrue(s.activeWorkout!.sets.isEmpty)
+        s.discardActiveWorkout()   // empty: nothing to keep, the older one stays
+        XCTAssertNotNil(s.deletedWorkout())
+        now += 86_400_000
+        XCTAssertNil(s.deletedWorkout())
+        XCTAssertNil(s.data.trash)
+        // Signing out erases it too.
+        s.startEmpty(); s.addExercise(ex); s.discardActiveWorkout(); s.signOut()
+        XCTAssertNil(s.deletedWorkout())
+    }
+
     func testProgramAdvancesOnlyWhenItsWorkoutIsFinished() {
         let s = makeStore()
         onboard(s)

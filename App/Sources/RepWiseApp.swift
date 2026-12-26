@@ -277,35 +277,43 @@ struct MainTabs: View {
     @State private var showAccount = false
     /// The new-terms prompt steps aside while someone exports or deletes their data.
     @State private var termsPaused = false
-    /// The live workout is full screen, not a tab. Minimize hides it; the bar above the tabs brings it back.
+    /// The live workout is full screen, not a tab. Minimize hides it; the bubble on Home brings it back.
     @State private var showWorkout = false
+    /// What the workout grows out of, and what it goes back into.
+    @State private var workoutFrom: (id: String, tab: MainTab) = ("start", .home)
     @State private var showPrograms = false
+    @Namespace private var homeSpace
+    @Namespace private var trainSpace
+    @Namespace private var progressSpace
+    @Namespace private var togetherSpace
+    @Namespace private var youSpace
 
     var body: some View {
         TabView(selection: $tab) {
-            HomeView(goToWorkout: { showWorkout = true }, openYou: { tab = .you }, openCommunity: { tab = .together })
-                .safeAreaInset(edge: .bottom) { resumeBar }
+            HomeView(goToWorkout: { openWorkout("start") }, openYou: { tab = .you }, openCommunity: { tab = .together })
+                .safeAreaInset(edge: .bottom, spacing: 0) { WorkoutBubbles(on: tab == .home && !showWorkout) { openWorkout("bubble") } }
+                .environment(\.fluidSpace, homeSpace)
                 .tabItem { Label(tr("Home"), systemImage: "house") }
                 .tag(MainTab.home)
-            TrainView(goToWorkout: { showWorkout = true })
-                .safeAreaInset(edge: .bottom) { resumeBar }
+            TrainView(goToWorkout: { openWorkout("start") })
+                .environment(\.fluidSpace, trainSpace)
                 .tabItem { Label(tr("Train"), systemImage: "figure.strengthtraining.traditional") }
                 .tag(MainTab.train)
-            ProgressHub(showHistory: $showHistory, goToWorkout: { showWorkout = true })
-                .safeAreaInset(edge: .bottom) { resumeBar }
+            ProgressHub(showHistory: $showHistory, goToWorkout: { openWorkout("start") })
+                .environment(\.fluidSpace, progressSpace)
                 .tabItem { Label(tr("Progress"), systemImage: "chart.line.uptrend.xyaxis") }
                 .tag(MainTab.progress)
-            CommunityTab(goToWorkout: { showWorkout = true }, openPro: { showPro = true }, openPrograms: { showPrograms = true })
-                .safeAreaInset(edge: .bottom) { resumeBar }
+            CommunityTab(goToWorkout: { openWorkout("start") }, openPro: { showPro = true }, openPrograms: { showPrograms = true })
+                .environment(\.fluidSpace, togetherSpace)
                 .tabItem { Label(tr("Community"), systemImage: "person.2.fill") }
                 .tag(MainTab.together)
-            YouView(goToWorkout: { showWorkout = true })
-                .safeAreaInset(edge: .bottom) { resumeBar }
+            YouView(goToWorkout: { openWorkout("start") })
+                .environment(\.fluidSpace, youSpace)
                 .tabItem { Label { Text(tr("You")) } icon: { Image(uiImage: InitialTabIcon.image(InitialTabIcon.letter(model))) } }
                 .tag(MainTab.you)
         }
         // Tab switch: a light tick (the system tab bar can't animate its icons).
-        .sensoryFeedback(.selection, trigger: tab)
+        .sensoryFeedback(trigger: tab) { _, _ in showWorkout ? nil : .selection }
         // The tab bar shrinks while you scroll down and comes back when you scroll up.
         .steadyTabBar()
         // Your profile is loaded at start, so You, Home and the coach show your name straight away.
@@ -322,6 +330,12 @@ struct MainTabs: View {
                         onFinished: { showWorkout = false; showHistory = true; tab = .progress },
                         onMinimize: { showWorkout = false })
                 .environment(\.openAccount, { showWorkout = false; tab = .you })
+                .fluidPage(workoutFrom.id, space(workoutFrom.tab))
+                .task {
+                    // Once it's open: Home waits behind it, so minimizing goes into the bubble there.
+                    try? await Task.sleep(for: .seconds(0.8))
+                    if showWorkout, model.active != nil { tab = .home; workoutFrom = ("bubble", .home) }
+                }
         }
         .sheet(isPresented: $showPrograms) { ProgramsTab(onStarted: { showPrograms = false }, showsDone: true) }
         // New terms for someone who accepted before: ask here, not by restarting setup.
@@ -349,14 +363,18 @@ struct MainTabs: View {
         .sheet(isPresented: $showPro) { NavigationStack { ProView() } }
         .sheet(isPresented: $showAccount, onDismiss: { termsPaused = false }) { AccountSheet() }
         .sheet(isPresented: Binding(get: { friends.showFriends && model.celebration == nil }, set: { friends.showFriends = $0 })) {
-            FriendsView(goToWorkout: { friends.showFriends = false; showWorkout = true },
+            FriendsView(goToWorkout: { friends.showFriends = false; openWorkout("start") },
                         findPeople: { tab = .together; model.requestCommunitySearch() })
         }
         .sheet(isPresented: Binding(get: { friends.showRequests && model.celebration == nil }, set: { friends.showRequests = $0 })) {
             RequestsView()
         }
-        .sheet(isPresented: $showActivity) { ActivityInboxView(openChallenges: { showActivity = false; tab = .together }) }
+        .sheet(isPresented: $showActivity) { ActivityInboxView(openChallenges: { showActivity = false; tab = .together }).fluidPage("bell", space(tab)) }
         .modifier(ActivityBannerHost())
+        #if TEST_TOOLS && targetEnvironment(simulator)
+        // Picture tour only: opens the workout and minimizes it again.
+        .task { if Gallery.name == "open-close" { try? await Task.sleep(for: .seconds(1)); openWorkout("start"); try? await Task.sleep(for: .seconds(3)); showWorkout = false } }
+        #endif
         // A notification (push, banner or Activity row) opens one post or profile.
         .modifier(OpenTargetHost(close: { showActivity = false }))
         .environment(\.openActivity, { showActivity = true })
@@ -370,10 +388,11 @@ struct MainTabs: View {
         }
     }
 
-    @ViewBuilder private var resumeBar: some View {
-        if model.active != nil && !showWorkout {
-            MiniWorkoutBar { showWorkout = true }
-        }
+    /// The place on each tab that the workout and the notifications grow out of.
+    private func space(_ t: MainTab) -> Namespace.ID {
+        switch t { case .home: homeSpace; case .train: trainSpace; case .progress: progressSpace; case .together: togetherSpace; case .you: youSpace }
     }
+
+    private func openWorkout(_ from: String) { workoutFrom = (from, tab); showWorkout = true }
 }
 

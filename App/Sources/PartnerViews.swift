@@ -504,10 +504,10 @@ struct CrewHomeRow: View {
 
     var body: some View {
         if let crew = pm.crew, crew.members.count > 1 {
-            let others = crew.members.filter { $0.id != pm.myId }
+            let others = crew.active.filter { $0.id != pm.myId }
             let now = Int64(Date().timeIntervalSince1970 * 1000)
             let p = CrewGoals.compute(pm.feed.map { PairSession(userId: $0.userId, startedAt: $0.startedAt) },
-                                      members: crew.members.map(\.id), weeklyGoal: crew.weeklyGoal, now: now, since: crew.createdAt)
+                                      members: crew.active.map(\.id), weeklyGoal: crew.weeklyGoal, now: now, since: crew.createdAt)
             let latest = pm.feed.filter { $0.userId != pm.myId && now - $0.startedAt < 7 * 86_400_000 }.max { $0.startedAt < $1.startedAt }
             let who = latest.flatMap { l in crew.members.first { $0.id == l.userId } }.map { homeFirstName($0.name) }
             Button(action: onOpen) {
@@ -523,7 +523,8 @@ struct CrewHomeRow: View {
                             return tr("{0} trained {1}", who ?? "", day)
                         } ?? (others.count == 1 ? tr("You and {0}", homeFirstName(others.first!.name)) : tr("Your crew")))
                             .font(Typo.bodyBold).foregroundStyle(Brand.ink)
-                        Text(tr("{0} of {1} together this week", p.total, p.weeklyGoal)).font(Typo.small).foregroundStyle(Brand.muted)
+                        Text(crew.paused(pm.myId) ? tr("You're paused in this crew") : crew.shrinkAt.map { tr("Back to 3 people on {0}", shortDay($0)) } ?? tr("{0} of {1} together this week", p.total, p.weeklyGoal))
+                            .font(Typo.small).foregroundStyle(crew.shrinkAt != nil ? Brand.link : Brand.muted)
                     }
                     Spacer()
                     Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Brand.muted)
@@ -544,9 +545,9 @@ func crewColor(_ index: Int) -> Color {
     index % 6 == 0 ? Brand.blue : [Color(hex: 0xEC4899), Color(hex: 0x14B8A6), Color(hex: 0xF59E0B), Color(hex: 0x8B5CF6), Color(hex: 0x22C55E)][(index % 6) - 1]
 }
 
-/// Members with me first (the order used for colours everywhere on the page).
+/// The active members with me first (the order used for colours everywhere on the page).
 func crewOrder(_ crew: IroncueAPI.Crew, _ myId: String?) -> [IroncueAPI.Member] {
-    crew.members.filter { $0.id == myId } + crew.members.filter { $0.id != myId }
+    crew.active.filter { $0.id == myId } + crew.active.filter { $0.id != myId }
 }
 
 func firstName(_ name: String) -> String { String(name.split(separator: " ").first ?? Substring(name)) }
@@ -564,6 +565,86 @@ struct CrewAvatar: View {
 }
 
 private func homeFirstName(_ name: String) -> String { name.split(separator: " ").first.map(String.init) ?? name }
+
+/// After the owner's Pro ended: the notice, the owner's choice, a free place, or "you're paused". Nothing otherwise.
+struct CrewSizeCard: View {
+    let crew: IroncueAPI.Crew
+    let openPro: () -> Void
+    @Environment(PartnerModel.self) private var pm
+    @State private var leaving = false
+
+    var body: some View {
+        let others = crew.members.filter { $0.id != crew.ownerId }, free = 3 - crew.active.count
+        Group {
+            if crew.paused(pm.myId) {
+                RedCard(hot: true) {
+                    head(tr("You're paused in this crew"), tr("You can still see the crew. Your workouts are saved for you, but don't count here for now."))
+                    BigButton(tr("Start my own crew"), enabled: !pm.busy) { pm.startOwn() }
+                    BigButton(tr("Leave this crew"), quiet: true) { leaving = true }
+                }
+            } else if let at = crew.shrinkAt, pm.isOwner {
+                PickCard(title: tr("Your Pro has ended"), text: tr("On {0} your crew goes back to 3 people. Pick 2 to stay active with you.", shortDay(at)), all: crew.members.count, people: others,
+                         start: Set(others.filter(\.keep).map(\.id)), max: 2, off: tr("Paused on {0}", shortDay(at)), openPro: openPro) { pm.keep($0) }.id(crew.shrinkAt)
+            } else if let at = crew.shrinkAt {
+                RedCard(hot: true) { head(tr("Your crew is getting smaller"), tr("From {0}, 3 people can be active. The crew owner picks who.", shortDay(at))) }
+            } else if crew.shrunk, pm.isOwner, free > 0, others.contains(where: \.paused) {
+                PickCard(title: tr("There's a free place"), text: tr("Pick who becomes active again."), all: crew.members.count, people: others.filter(\.paused), start: [], max: free, off: tr("Paused"), openPro: openPro) { ids in
+                    pm.keep(others.filter { !$0.paused }.map(\.id) + ids)
+                }
+            }
+        }
+        .alert(tr("Leave the crew?"), isPresented: $leaving) {
+            Button(tr("Cancel"), role: .cancel) {}
+            Button(tr("Leave"), role: .destructive) { pm.leaveCrew() }
+        }
+    }
+
+    @ViewBuilder private func head(_ t: String, _ s: String) -> some View {
+        Text(t).font(Typo.title).foregroundStyle(Brand.ink)
+        Text(s).font(Typo.body).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct PickCard: View {
+    let title: String, text: String, all: Int
+    let people: [IroncueAPI.Member]
+    let start: Set<String>, max: Int, off: String
+    let openPro: () -> Void
+    let save: ([String]) -> Void
+    @Environment(PartnerModel.self) private var pm
+    @State private var picked: [String]
+    init(title: String, text: String, all: Int, people: [IroncueAPI.Member], start: Set<String>, max: Int, off: String, openPro: @escaping () -> Void, save: @escaping ([String]) -> Void) {
+        self.title = title; self.text = text; self.all = all; self.people = people; self.start = start; self.max = max; self.off = off; self.openPro = openPro; self.save = save
+        _picked = State(initialValue: people.map(\.id).filter { start.contains($0) })
+    }
+    var body: some View {
+        RedCard(hot: true) {
+            Text(title).font(Typo.title).foregroundStyle(Brand.ink)
+            Text(text).font(Typo.body).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: 0) {
+                ForEach(Array(people.enumerated()), id: \.element.id) { i, m in
+                    let on = picked.contains(m.id)
+                    Button {
+                        if on { picked.removeAll { $0 == m.id } } else { if picked.count >= max { picked.removeFirst() }; picked.append(m.id) }
+                    } label: {
+                        HStack(spacing: 12) {
+                            CrewAvatar(name: m.name, color: crewColor(i + 1), size: 40)
+                            Text(m.name).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                            Spacer(minLength: 0)
+                            if on { Image(systemName: "checkmark").font(.system(size: 13, weight: .heavy)).foregroundStyle(Brand.link) }
+                            Text(on ? tr("Stays active") : off).font(Typo.small).foregroundStyle(on ? Brand.link : Brand.muted)
+                        }
+                        .frame(minHeight: 56).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            BigButton(tr("Save my choice"), enabled: !pm.busy && !picked.isEmpty && Set(picked) != start) { save(picked) }
+            BigButton(tr("Keep all {0} with Pro", all), quiet: true, action: openPro)
+            Small(tr("If you don't pick, the people who have been here longest stay."))
+        }
+    }
+}
 
 /// This week together: one ring filling toward the goal (a colour per person), who trained each day, streak and challenge.
 struct CrewHeroCard: View {

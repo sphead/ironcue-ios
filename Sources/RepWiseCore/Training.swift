@@ -134,7 +134,9 @@ public enum Programs {
         let recent = stableSorted(sessions) { $0.timestamp > $1.timestamp }.prefix(3)
         guard let best = recent.map(ProgressionEngine.bestE1rm).max(), best > 0 else { return nil }
         let step = ProgressionEngine.stepOf(ex)
-        return max(step, (best / (1 + 4 / 30.0) / step).rounded(.down) * step)
+        // High-rep sets make big guesses: never more than about 20% above what you really lifted lately.
+        let lifted = recent.flatMap(\.sets).map(\.weightKg).max() ?? 0
+        return max(step, (min(best / (1 + 4 / 30.0), max(lifted * 1.2, lifted + step)) / step).rounded(.down) * step)
     }
 }
 

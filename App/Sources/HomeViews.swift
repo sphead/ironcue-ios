@@ -206,6 +206,7 @@ struct HomeView: View {
                 if model.active == nil { model.startPlannedWorkout() }
                 goToWorkout()
             }
+            .fluidSource("start")
             .padding(.top, 14)
             if !(model.plan?.items.isEmpty ?? true) {
                 HStack {
@@ -240,6 +241,8 @@ struct TrainView: View {
     @State private var picked: ExerciseInfo?
     @State private var page: ExerciseInfo?
     @State private var recent: Int64?
+    @State private var fromTrain = false
+    @Environment(\.fluidSpace) private var space
 
     var body: some View {
         NavigationStack {
@@ -271,7 +274,7 @@ struct TrainView: View {
             .sheet(isPresented: $browse, onDismiss: { if let p = picked { picked = nil; page = p } }) {
                 ExercisePicker(exercises: model.exercises, onPick: { picked = $0 }, equipment: model.profile?.equipment, title: tr("Exercises"))
             }
-            .sheet(item: $page) { ExercisePage(exercise: $0) }
+            .sheet(item: $page, onDismiss: { fromTrain = false }) { ExercisePage(exercise: $0).fluidPage(fromTrain ? "train-" + $0.name : nil, space) }
         }
     }
 
@@ -322,14 +325,15 @@ struct TrainView: View {
                 let at = min(part, items.count - 1), it = items[at]
                 WorkoutStrip(minutes: items.map { max(1, Int(SessionPlanner.estimateMinutes([$0]).rounded())) }, selected: $part, names: items.map(\.exercise.name))
                 HStack(spacing: 12) {
-                    ExerciseThumb(name: it.exercise.name, size: 48)
+                    TurnsOver(name: it.exercise.name) { ExerciseThumb(name: $0, size: 48) }.fluidSource("train-" + it.exercise.name)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(it.exercise.name).font(Typo.bodyBold).foregroundStyle(Brand.ink)
                         Small(partLine(it))
                     }
                     Spacer(minLength: 0)
                 }
-                .accessibilityElement(children: .combine)
+                .contentShape(Rectangle()).onTapGesture { fromTrain = true; page = it.exercise }
+                .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton).accessibilityHint(tr("How to do it"))
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(label).font(Typo.small.weight(.heavy)).foregroundStyle(Brand.link)
@@ -351,6 +355,7 @@ struct TrainView: View {
                     if !running { model.startPlannedWorkout() }
                     goToWorkout()
                 }
+                .fluidSource("start")
             }
         }
     }

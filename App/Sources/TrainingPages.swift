@@ -73,6 +73,7 @@ struct CoachView: View {
     @State private var open: PlannedExercise?
     @State private var swapFor: PlannedExercise?
     @State private var about: ExerciseInfo?
+    @Namespace private var fluid
 
     private var editable: Bool { model.active == nil }
     private var minutes: Int? { model.profile?.sessionMinutes }
@@ -95,7 +96,7 @@ struct CoachView: View {
             .sheet(isPresented: $asking) { AskCoachSheet() }
             .sheet(isPresented: $adjusting) { AdjustTodaySheet(openAvoid: { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { avoiding = true } }) }
             .sheet(isPresented: $avoiding) { AvoidSheet(initial: model.choices.avoid) { model.choices.avoid = $0 } }
-            .sheet(item: $about) { ExercisePage(exercise: $0) }
+            .sheet(item: $about) { ExercisePage(exercise: $0).fluidPage($0.name, fluid) }
             .sheet(item: $open) { item in
                 PlanItemSheet(item: item, editable: editable, swap: { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { swapFor = item } }, about: { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { about = item.exercise } })
             }
@@ -184,7 +185,9 @@ struct CoachView: View {
     private func row(_ item: PlannedExercise) -> some View {
         Button { open = item } label: {
             HStack(spacing: 14) {
-                LiftPic(name: item.exercise.name, size: 46)
+                // The picture opens how to do it; the rest of the row says why the coach picked it.
+                TurnsOver(name: item.exercise.name) { LiftPic(name: $0, size: 46) }.fluidSource(item.exercise.name, fluid)
+                    .highPriorityGesture(TapGesture().onEnded { about = item.exercise })
                 VStack(alignment: .leading, spacing: 2) {
                     if let g = item.supersetGroup { Text(tr("BACK TO BACK · PAIR {0}", String(UnicodeScalar(UInt8(64 + min(max(g, 1), 26)))))).font(Typo.caps).foregroundStyle(Brand.link) }
                     Text(item.exercise.name).font(Typo.bodyBold).foregroundStyle(Brand.ink).multilineTextAlignment(.leading)
@@ -196,7 +199,7 @@ struct CoachView: View {
             }
             .padding(.vertical, 8).frame(minHeight: 66).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).accessibilityElement(children: .combine)
+        .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityAction(named: tr("How to do it")) { about = item.exercise }
     }
 }
 
@@ -606,6 +609,7 @@ struct RoutineEditor: View {
     @State private var error: String?
     @State private var deleting = false
     @State private var editing: Cell?
+    @Environment(\.accessibilityReduceMotion) private var still
     struct Cell: Identifiable { let index: Int, sets: Bool; var id: String { "\(index)\(sets)" } }
     init(initial: Routine) { _routine = State(initialValue: initial) }
     private func name(_ i: Int) -> String { routine.items.indices.contains(i) ? model.exercise(routine.items[i].exerciseId)?.name ?? tr("Exercise") : "" }
@@ -615,7 +619,7 @@ struct RoutineEditor: View {
             Caption(tr("Name"))
             TextField(tr("e.g. Push day"), text: $routine.name).box().onChange(of: routine.name) { _, n in if n.count > 40 { routine.name = String(n.prefix(40)) }; error = nil }
             if let error { Small(error, Brand.down) }
-            ForEach(Array(routine.items.enumerated()), id: \.offset) { i, item in row(i, item) }
+            ForEach(slots, id: \.id) { s in row(s.at, s.item) }
             if routine.items.count < Routine.maxItems { BigButton("+ " + tr("Add exercise"), quiet: true) { picking = true } }
             Small(tr("The coach fills in the weights from your history when you start."))
             if routine.id != 0 { Button { deleting = true } label: { Text(tr("Delete routine")).font(Typo.bodyBold).foregroundStyle(Brand.down).frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.plain) }
@@ -630,20 +634,27 @@ struct RoutineEditor: View {
         } message: { Text(tr("Workouts you already did with it stay in your history.")) }
     }
 
+    /// Each exercise keeps its own card, so moving one glides past the others.
+    private var slots: [(id: String, at: Int, item: RoutineItem)] {
+        var seen: [Int64: Int] = [:]
+        return routine.items.enumerated().map { i, it in seen[it.exerciseId, default: 0] += 1; return ("\(it.exerciseId)-\(seen[it.exerciseId]!)", i, it) }
+    }
+    private func glide(_ f: () -> Void) { withAnimation(still ? nil : .snappy(duration: 0.3), f) }
+
     private func add(_ l: [ExerciseInfo]) { routine.items += l.prefix(Routine.maxItems - routine.items.count).map { RoutineItem(exerciseId: $0.id) }; picking = false }
 
     private func row(_ i: Int, _ item: RoutineItem) -> some View {
         RedCard {
             HStack(spacing: 8) {
                 VStack(spacing: 0) {
-                    Button { routine.items.swapAt(i, i - 1) } label: { Image(systemName: "chevron.up").frame(width: 40, height: 28) }.disabled(i == 0).accessibilityLabel(tr("Move {0} up", name(i)))
-                    Button { routine.items.swapAt(i, i + 1) } label: { Image(systemName: "chevron.down").frame(width: 40, height: 28) }.disabled(i >= routine.items.count - 1).accessibilityLabel(tr("Move {0} down", name(i)))
+                    Button { glide { routine.items.swapAt(i, i - 1) } } label: { Image(systemName: "chevron.up").frame(width: 40, height: 28) }.disabled(i == 0).accessibilityLabel(tr("Move {0} up", name(i)))
+                    Button { glide { routine.items.swapAt(i, i + 1) } } label: { Image(systemName: "chevron.down").frame(width: 40, height: 28) }.disabled(i >= routine.items.count - 1).accessibilityLabel(tr("Move {0} down", name(i)))
                 }
                 .tint(Brand.muted)
                 LiftPic(name: name(i))
                 Text(name(i)).font(Typo.bodyBold).foregroundStyle(Brand.ink).padding(.leading, 4)
                 Spacer(minLength: 0)
-                Button { routine.items.remove(at: i) } label: { Image(systemName: "xmark").foregroundStyle(Brand.muted).frame(width: 44, height: 44) }.accessibilityLabel(tr("Remove {0}", name(i)))
+                Button { glide { if routine.items.indices.contains(i) { routine.items.remove(at: i) } } } label: { Image(systemName: "xmark").foregroundStyle(Brand.muted).frame(width: 44, height: 44) }.accessibilityLabel(tr("Remove {0}", name(i)))
             }
             HStack(spacing: 10) { cell(tr("Sets"), item.sets) { editing = Cell(index: i, sets: true) }; cell(tr("Reps"), item.reps) { editing = Cell(index: i, sets: false) } }
         }

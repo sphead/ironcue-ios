@@ -220,6 +220,29 @@ final class PartnerModel {
         }
     }
 
+    /// After Pro ends: who stays active (the owner's choice).
+    func keep(_ ids: [String]) {
+        act { t in
+            switch await IroncueAPI.keepInCrew(t, ids: ids) {
+            case .ok(let c): if let c { self.crew = c }; await self.refresh()
+            case .rejected(409): await self.refresh()
+            case .rejected: self.failed()
+            case .offline: self.offline()
+            }
+        }
+    }
+
+    /// Paused in someone's crew: leave it and start your own.
+    func startOwn() {
+        act { t in
+            if case .offline = await IroncueAPI.leaveCrew(t) { self.offline(); return }
+            self.leave(end: false); self.crew = nil; self.invite = nil; self.feed = []; self.scores = []; self.liveAvailable = nil
+            self.notifySync()
+            if case .ok(let i) = await IroncueAPI.createInvite(t, fresh: false) { self.invite = i }
+            await self.refresh()
+        }
+    }
+
     func removeMember(_ id: String) {
         act { t in
             switch await IroncueAPI.removeMember(t, id: id) {

@@ -19,3 +19,9 @@
 "PUSH_ANNOUNCE_BODY" = "There is news. Tap to read it.";
 "PUSH_CREW_CHEER_TITLE" = "%@ cheered your crew";
 "PUSH_CREW_CHEER_BODY" = "See how your week went together.";
+"PUSH_CREW_PICK_TITLE" = "Your Pro has ended";
+"PUSH_CREW_PICK_BODY" = "In 7 days your crew goes back to 3 people. Pick who stays active with you.";
+"PUSH_CREW_PICK_SOON_TITLE" = "2 days left for your crew";
+"PUSH_CREW_PICK_SOON_BODY" = "Pick who stays active with you, or keep everyone with Pro.";
+"PUSH_CREW_SMALLER_TITLE" = "Your crew is getting smaller";
+"PUSH_CREW_SMALLER_BODY" = "In 7 days, 3 people can be active. The crew owner picks who.";

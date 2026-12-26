@@ -377,12 +377,13 @@ private func kindTitle(_ k: BadgeKind) -> String {
     }
 }
 
-struct BadgeRef: Identifiable { let badge: EarnedBadge; var id: String { badge.def.id } }
+struct BadgeRef: Identifiable { let badge: EarnedBadge; var from = ""; var id: String { badge.def.id } }
 
 struct BadgesView: View {
     @Environment(AppModel.self) private var model
     @AppStorage(TrophyBar.key) private var chosen = ""
     @State private var open: BadgeRef?
+    @Namespace private var fluid
     private let surprises: Set<BadgeKind> = [.comeback, .chinUp, .year, .easyWeek, .finisher]
 
     var body: some View {
@@ -395,7 +396,7 @@ struct BadgesView: View {
                     Spacer(minLength: 0)
                 }
                 ShelfRow {
-                    ForEach(top, id: \.def.id) { b in Button { open = BadgeRef(badge: b) } label: { HexMedal(text: b.def.medal(), tier: b.def.tier, size: 70) }.buttonStyle(.plain).frame(maxWidth: .infinity).accessibilityLabel(b.def.title()) }
+                    ForEach(top, id: \.def.id) { b in Button { open = BadgeRef(badge: b, from: "top-") } label: { HexMedal(text: b.def.medal(), tier: b.def.tier, size: 70) }.buttonStyle(.plain).fluidSource("top-" + b.def.id, fluid).frame(maxWidth: .infinity).accessibilityLabel(b.def.title()) }
                     if top.isEmpty { Color.clear.frame(height: 60) }
                 }
             }
@@ -415,7 +416,7 @@ struct BadgesView: View {
             ForEach(families(t.earned), id: \.0) { title, defs in family(title, defs, t.earned) }
             FullBodyBadgeCard()
         }
-        .sheet(item: $open) { r in BadgeSheet(b: r.badge, earned: Set(t.earned.map(\.def.id))) }
+        .sheet(item: $open) { r in BadgeSheet(b: r.badge, earned: Set(t.earned.map(\.def.id))).fluidPage(r.from + r.badge.def.id, fluid) }
     }
 
     /// Families in the order badges are listed. Surprise badges only show once you have them.
@@ -458,7 +459,7 @@ struct BadgesView: View {
                     let e = by[d.id]
                     Button { if let e { open = BadgeRef(badge: e) } } label: {
                         VStack(spacing: 4) {
-                            HexMedal(text: d.medal(), tier: d.tier, earned: e != nil, size: 92)
+                            HexMedal(text: d.medal(), tier: d.tier, earned: e != nil, size: 92).fluidSource(d.id, fluid)
                             Text(d.title()).font(Typo.jakarta(12, .semibold)).foregroundStyle(e != nil ? Brand.ink : Brand.muted).multilineTextAlignment(.center).lineLimit(2)
                             Small(e.map { shortDay($0.earnedAt) } ?? tr("Not yet"))
                         }

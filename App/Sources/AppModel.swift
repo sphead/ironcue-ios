@@ -67,6 +67,8 @@ final class AppModel {
     /// Shown on the Today screen until the first plan of this launch is ready.
     let planPreview: PlanPreview? = PlanPreview.load()
     private(set) var active: Workout?
+    /// The workout deleted in the last 24 hours, while no other one is open.
+    private(set) var deleted: DeletedWorkout?
     private(set) var history: [HistoryItem] = []
     private(set) var stats = StatsState()
     var choices = SessionChoices() { didSet { if choices != oldValue { replan() } } }
@@ -158,6 +160,7 @@ final class AppModel {
     func refreshServerPro() {
         guard let t = SessionKeychain.token else { return }
         Task {
+            for p in await purchases.proofs() { _ = await IroncueAPI.linkApplePurchase(t, transaction: p) }
             switch await IroncueAPI.proStatus(t) {
             case .ok(let s):
                 let until = s.pro ? Double(s.expiresAt ?? 0) / 1000 : 0
@@ -255,6 +258,7 @@ final class AppModel {
     init(store: RepWiseStore = RepWiseStore(fileURL: RepWiseStore.defaultURL())) {
         self.store = store
         backup.model = self
+        purchases.onChange = { [weak self] in self?.refreshServerPro() }
         // First frame fast: the light state now, history, stats and today's plan right after.
         refresh(light: true)
         Task { @MainActor in
@@ -317,6 +321,7 @@ final class AppModel {
         Units.lbs = d.profile?.useLbs == true
         stage = store.stage()
         active = store.activeWorkout
+        deleted = active == nil ? store.deletedWorkout() : nil
         inviteWatch()
         friendsWatch()
         testPro = d.pro
@@ -1009,6 +1014,16 @@ final class AppModel {
         restEndsAt = nil
         cancelRestNotification()
         refresh()
+    }
+
+    /// Brings back the workout you deleted in the last 24 hours.
+    func restoreWorkout() { if store.restoreDeleted() { refresh() } }
+
+    /// Signs every other phone out of this account. How many, or nil when it didn't work.
+    func signOutOthers() async -> Int? {
+        guard let t = SessionKeychain.token, case .ok(let n) = await IroncueAPI.signOutOthers(t) else { return nil }
+        Push.register()   // notifications stay on here
+        return n
     }
 
     // MARK: training now with friends

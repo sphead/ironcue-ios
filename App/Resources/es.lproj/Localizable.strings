@@ -19,3 +19,9 @@
 "PUSH_ANNOUNCE_BODY" = "Hay novedades. Toca para leer.";
 "PUSH_CREW_CHEER_TITLE" = "%@ animó a tu grupo";
 "PUSH_CREW_CHEER_BODY" = "Mira cómo fue su semana juntos.";
+"PUSH_CREW_PICK_TITLE" = "Tu Pro ha terminado";
+"PUSH_CREW_PICK_BODY" = "En 7 días tu equipo vuelve a 3 personas. Elige quién sigue activo contigo.";
+"PUSH_CREW_PICK_SOON_TITLE" = "Quedan 2 días para tu equipo";
+"PUSH_CREW_PICK_SOON_BODY" = "Elige quién sigue activo contigo o mantén a todos con Pro.";
+"PUSH_CREW_SMALLER_TITLE" = "Tu equipo se hace más pequeño";
+"PUSH_CREW_SMALLER_BODY" = "En 7 días podrán estar activas 3 personas. El responsable del equipo elige quién.";

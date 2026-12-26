@@ -148,12 +148,21 @@ struct Meter: View {
     let part: Double
     var color: Color = Brand.blue
     var height: CGFloat = 8
+    /// Fills up once when it appears; nil = already full (Reduce Motion, share pictures).
+    @State private var shown: Double?
+    @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
         GeometryReader { g in
             Capsule().fill(Brand.track)
-            Capsule().fill(color).frame(width: g.size.width * CGFloat(min(1, max(0, part))))
+            Capsule().fill(color).frame(width: g.size.width * CGFloat(min(1, max(0, shown ?? part))))
         }
         .frame(height: height).accessibilityHidden(true)
+        .onAppear {
+            guard !still, shown == nil else { return }
+            shown = 0
+            DispatchQueue.main.async { withAnimation(.easeOut(duration: 0.5)) { shown = part } }
+        }
+        .onChange(of: part) { _, p in if shown != nil { withAnimation(.easeOut(duration: 0.4)) { shown = p } } }
     }
 }
 
