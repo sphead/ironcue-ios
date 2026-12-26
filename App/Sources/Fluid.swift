@@ -75,12 +75,12 @@ private struct Melting: View, Animatable {
         let shut = ease(t / 0.38), open = ease((t - 0.7) / 0.3), k = shut - open
         let tick = min(1, max(0, (t - 0.26) / 0.2)) * (1 - open), good = Color(hex: 0x2F8F5B)
         Canvas { c, s in
-            let w = s.width + (s.height - s.width) * k, r = 17 + (s.height / 2 - 17) * k
+            let q = CGFloat(k), w = s.width + (s.height - s.width) * q, r = 17 + (s.height / 2 - 17) * q
             let shape = Path(roundedRect: CGRect(x: (s.width - w) / 2, y: 0, width: w, height: s.height), cornerRadius: r)
             c.fill(shape, with: .color(open > 0 ? then : fill))
             c.fill(shape, with: .color(good.opacity(open > 0 ? 1 - open : shut)))
             if tick > 0 {
-                let m = CGPoint(x: s.width / 2, y: s.height / 2), u = 9 * tick
+                let m = CGPoint(x: s.width / 2, y: s.height / 2), u = CGFloat(9 * tick)
                 var p = Path(); p.move(to: CGPoint(x: m.x - u, y: m.y)); p.addLine(to: CGPoint(x: m.x - u * 0.25, y: m.y + u * 0.75)); p.addLine(to: CGPoint(x: m.x + u * 1.1, y: m.y - u * 0.8))
                 c.stroke(p, with: .color(.white.opacity(tick)), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
             }
@@ -134,7 +134,7 @@ private struct SplashDrops: View, Animatable {
             guard t < 1 else { return }
             for i in 0..<7 {
                 let a = Double(i) / 7 * 2 * .pi - 0.4, d = 12 + 28 * t * (i % 2 == 0 ? 1 : 0.75), r = (i % 2 == 0 ? 4.0 : 3.0) * (1 - t)
-                let p = CGPoint(x: s.width / 2 + d * cos(a), y: s.height / 2 + d * sin(a))
+                let p = CGPoint(x: Double(s.width) / 2 + d * cos(a), y: Double(s.height) / 2 + d * sin(a))
                 c.fill(Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r)), with: .color(color))
             }
         }
