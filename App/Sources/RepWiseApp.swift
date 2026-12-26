@@ -282,6 +282,9 @@ struct MainTabs: View {
     /// What the workout grows out of, and what it goes back into.
     @State private var workoutFrom: (id: String, tab: MainTab) = ("start", .home)
     @State private var showPrograms = false
+    /// The opening animation is over and Home is on the screen.
+    @State private var atHome = false
+    @Environment(\.splashUp) private var splashUp
     @Namespace private var homeSpace
     @Namespace private var trainSpace
     @Namespace private var progressSpace
@@ -338,9 +341,11 @@ struct MainTabs: View {
                 }
         }
         .sheet(isPresented: $showPrograms) { ProgramsTab(onStarted: { showPrograms = false }, showsDone: true) }
+        // Not on top of the opening animation: a moment after Home is there.
+        .task(id: splashUp) { if !splashUp { try? await Task.sleep(for: .seconds(0.7)); if !Task.isCancelled { atHome = true } } }
         // New terms for someone who accepted before: ask here, not by restarting setup.
         // Hidden only while they're in settings to export or delete their data instead.
-        .sheet(isPresented: Binding(get: { !model.legal.termsAccepted && !termsPaused && !showWorkout }, set: { _ in })) {
+        .sheet(isPresented: Binding(get: { !model.legal.termsAccepted && atHome && !termsPaused && !showWorkout }, set: { _ in })) {
             TermsUpdateSheet(manageData: {
                 termsPaused = true
                 // Let this sheet close before Account opens (one sheet at a time).
