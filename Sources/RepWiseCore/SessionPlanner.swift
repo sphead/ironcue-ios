@@ -39,6 +39,14 @@ public enum SessionPlanner {
         return warmupMin + sec / 60.0
     }
 
+    /// Minutes for each exercise, in order, without the warm-up: together with one warm-up they make `estimateMinutes`.
+    public static func minutesEach(_ items: [PlannedExercise]) -> [Double] {
+        items.map { p in
+            let group = p.supersetGroup == nil ? [p] : items.filter { $0.supersetGroup == p.supersetGroup }
+            return (estimateMinutes(group) - warmupMin) / Double(group.count)
+        }
+    }
+
     /// Fits a plan to `budgetMin` minutes, in both directions (see SessionPlanner.kt for the order).
     public static func fitToTime(_ items: [PlannedExercise], _ budgetMin: Int) -> ([PlannedExercise], [String]) {
         if items.isEmpty { return (items, []) }

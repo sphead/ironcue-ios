@@ -30,7 +30,7 @@ struct WorkoutBubbles: View {
         ZStack { if model.active != nil || model.deleted != nil || falling { bubbles } }
             .onAppear { settle() }
             .onChange(of: model.active?.id) { _, _ in settle() }
-            .modifier(RestWatch(endsAt: model.restEndsAt, resting: $resting))
+            .modifier(RestWatch(endsAt: model.restEndsAt, resting: $resting) {})
             .sensoryFeedback(.success, trigger: thrown)
             .sureToDelete($ask) { throwAway() }
             .task(id: hint) { if hint != nil { try? await Task.sleep(for: .seconds(2.6)); if !Task.isCancelled { hint = nil } } }

@@ -197,6 +197,8 @@ public struct Celebration: Sendable {
     public var facts: WorkoutFacts? = nil
     /// Set when this workout finished a program: the piece that goes on your shelf.
     public var finished: ShelfPiece? = nil
+    /// What you earned, in the order it is shown after the summary: your week, strength goals, your best new badge.
+    public var wins: [Win] = []
 }
 
 public struct GoalView: Identifiable, Sendable {
@@ -785,7 +787,12 @@ public final class RepWiseStore {
         let badges = Achievements.newlyEarned(before: Achievements.compute(before, infos: infos, weeklyGoal: goal, facts: factsBefore),
                                               after: Achievements.compute(before + logged, infos: infos, weeklyGoal: goal, facts: badgeCounts))
         let facts = WorkoutSummary.compute(workout: logged, history: before, infos: infos, records: records.count)
-        return Celebration(records: records, share: summary, badges: badges, facts: facts, finished: finishedPiece)
+        var wins = [Wins.week(history: before, logged: logged, daysPerWeek: goal)].compactMap { $0 }
+        wins += data.goals.compactMap { g in
+            Wins.strength(g, name: names[g.exerciseId] ?? tr("Exercise"), before: goalPoints(before, g.exerciseId), today: goalPoints(logged, g.exerciseId).first, now: now)
+        }
+        if let b = badges.max(by: { $0.def.tier < $1.def.tier }) { wins.append(Wins.badge(b)) }
+        return Celebration(records: records, share: summary, badges: badges, facts: facts, finished: finishedPiece, wins: wins)
     }
 
     // MARK: past workouts (edit after the fact)
@@ -966,18 +973,22 @@ public final class RepWiseStore {
         let rows = completedSets
         return data.goals.map { g in
             let name = exercise(g.exerciseId)?.name ?? tr("Exercise")
-            var order: [Int64] = []
-            var byW: [Int64: [LoggedSet]] = [:]
-            for r in rows where r.exerciseId == g.exerciseId {
-                if byW[r.workoutId] == nil { order.append(r.workoutId) }
-                byW[r.workoutId, default: []].append(r)
-            }
-            let pts = order.map { wid -> E1rmPoint in
-                let r = byW[wid]!
-                return E1rmPoint(r[0].startedAt, r.map { ProgressionEngine.e1rm($0.weightKg, $0.reps, $0.rir) }.max()!)
-            }.filter { $0.value > 0 }
-            return GoalView(goal: g, name: name, status: Goals.status(g, name: name, points: pts, now: clock()))
+            return GoalView(goal: g, name: name, status: Goals.status(g, name: name, points: goalPoints(rows, g.exerciseId), now: clock()))
         }
+    }
+
+    /// The best estimated max of each workout with this exercise.
+    private func goalPoints(_ rows: [LoggedSet], _ exerciseId: Int64) -> [E1rmPoint] {
+        var order: [Int64] = []
+        var byW: [Int64: [LoggedSet]] = [:]
+        for r in rows where r.exerciseId == exerciseId {
+            if byW[r.workoutId] == nil { order.append(r.workoutId) }
+            byW[r.workoutId, default: []].append(r)
+        }
+        return order.map { wid -> E1rmPoint in
+            let r = byW[wid]!
+            return E1rmPoint(r[0].startedAt, r.map { ProgressionEngine.e1rm($0.weightKg, $0.reps, $0.rir) }.max()!)
+        }.filter { $0.value > 0 }
     }
 
     public func streak() -> Streak? {

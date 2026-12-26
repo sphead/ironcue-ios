@@ -27,7 +27,24 @@ enum ShareVideo {
         } else {
             parts = Parts(back: back, face: pic(PlateLayer(grooves: plate.grooves, face: true, big: "", small: ""), 3), top: pic(PlateLayer(grooves: [], face: false, big: plate.big, small: plate.unit), 3), old: nil, new: nil)
         }
-        return await Task.detached(priority: .userInitiated) { await write(parts) }.value
+        return await Task.detached(priority: .userInitiated) {
+            await write(frames, picture: { _ in nil }) { c, _, i in
+                c.draw(parts.back, in: CGRect(origin: .zero, size: size))
+                draw(c, parts, i)
+            }
+        }.value
+    }
+
+    /// The slab of iron playing by itself: the metal runs in, the crust breaks, or the steel is polished.
+    @MainActor static func slab(_ content: SlabContent) async -> URL? {
+        let art = Slab.build(content, size: CGSize(width: 360, height: 640), scale: 3, insetTop: 24, insetBottom: 48), fx = SlabFx(content.win.kind, still: false)
+        fx.play(art)
+        let picture: @MainActor (Int) -> CGImage? = { _ in
+            fx.step(1 / CGFloat(fps), art)
+            let r = ImageRenderer(content: Canvas(opaque: true) { g, _ in fx.draw(&g, art) }.frame(width: 360, height: 640)); r.scale = 3
+            return r.cgImage
+        }
+        return await write(frames, picture: picture) { c, i, _ in if let i { c.draw(i, in: CGRect(origin: .zero, size: size)) } }
     }
 
     private struct PlateLayer: View {
@@ -75,7 +92,8 @@ enum ShareVideo {
         } } }
     }
 
-    private static func write(_ parts: Parts) async -> URL? {
+    /// `picture` is made first (on the main thread), then `paint` puts it on the frame.
+    private static func write(_ frames: Int, picture: @MainActor (Int) -> CGImage?, paint: (CGContext, CGImage?, Int) -> Void) async -> URL? {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("Ironcue.mp4")
         try? FileManager.default.removeItem(at: url)
         guard let w = try? AVAssetWriter(outputURL: url, fileType: .mp4) else { return nil }
@@ -99,18 +117,18 @@ enum ShareVideo {
                 if tries > 600 || w.status != .writing { w.cancelWriting(); return nil }
                 try? await Task.sleep(for: .milliseconds(10))
             }
+            let made = await picture(i)
             let ok: Bool = autoreleasepool {
                 guard let pool = adaptor.pixelBufferPool else { return false }
-                var made: CVPixelBuffer?
-                CVPixelBufferPoolCreatePixelBuffer(nil, pool, &made)
-                guard let b = made else { return false }
+                var buffer: CVPixelBuffer?
+                CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
+                guard let b = buffer else { return false }
                 CVPixelBufferLockBaseAddress(b, [])
                 defer { CVPixelBufferUnlockBaseAddress(b, []) }
                 guard let c = CGContext(data: CVPixelBufferGetBaseAddress(b), width: W, height: H, bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(b),
                                         space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return false }
                 c.interpolationQuality = .high
-                c.draw(parts.back, in: CGRect(x: 0, y: 0, width: W, height: H))
-                draw(c, parts, i)
+                paint(c, made, i)
                 return adaptor.append(b, withPresentationTime: CMTime(value: CMTimeValue(i), timescale: fps))
             }
             if !ok { w.cancelWriting(); return nil }

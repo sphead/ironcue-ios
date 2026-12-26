@@ -39,15 +39,15 @@ struct GalleryRoot: View {
                 if ["workout", "one-set"].contains(Gallery.name ?? "") && model.active == nil { model.startPlannedWorkout() }
                 let n = Gallery.name ?? ""
                 if n == "bubble-gone" { if model.active == nil { model.startPlannedWorkout() }; model.discardWorkout() }
-                if ["one-set", "rest", "celebrate", "bubble", "bubble-rest", "open-close"].contains(n) {
+                if ["one-set", "rest", "rest-plain", "celebrate", "bubble", "bubble-rest", "open-close"].contains(n) {
                     if model.active == nil { model.startPlannedWorkout() }
                     let sets = (model.active?.sets ?? []).sorted { ($0.order, $0.index) < ($1.order, $1.index) }
                     for (i, s) in sets.prefix(n == "celebrate" ? sets.count : sets.count / 2).enumerated() where !s.completed {
                         var t = s; t.weightKg = (s.targetWeightKg ?? 20) + (i == 0 ? 2.5 : 0); t.reps = s.targetReps ?? 8; model.logSet(t)
                     }
                     if ["one-set", "bubble", "open-close"].contains(n) { model.skipRest() }
-                    if ["rest", "bubble-rest"].contains(n), var t = model.active?.sets.sorted(by: { ($0.order, $0.index) < ($1.order, $1.index) }).first(where: { !$0.completed }) {
-                        t.weightKg = t.targetWeightKg ?? 20; t.reps = t.targetReps ?? 8; model.logSet(t)
+                    if ["rest", "rest-plain", "bubble-rest"].contains(n), var t = model.active?.sets.sorted(by: { ($0.order, $0.index) < ($1.order, $1.index) }).first(where: { !$0.completed }) {
+                        t.weightKg = t.targetWeightKg ?? 20; t.reps = t.targetReps ?? 8; model.logSet(t); if n == "rest" { model.askFor = t.id }
                     }
                     if n == "celebrate" { model.finishWorkout() }
                 }
@@ -96,6 +96,12 @@ struct GalleryRoot: View {
         case "records": return nav(RecordsView(open: { _ in }))
         case "badges": return nav(BadgesView())
         case "badge": return AnyView(BadgeSheet(b: badge))
+        case "win-week", "win-week-half", "win-week-done", "win-goal", "win-goal-half", "win-goal-done", "win-badge", "win-badge-half", "win-badge-done", "win-share":
+            let win: Win = n.contains("week") ? Win(kind: .week, lines: [tr("WEEK {0}", 8), tr("DONE")], top: "Mon  Wed  Fri  Sat", sub: tr("{0} of {1} workouts", 4, 4))
+                : n.contains("badge") ? Wins.badge(badge) : Win(kind: .strength, lines: Wins.split(ex.name) + ["225"], top: tr("Goal reached"), sub: tr("{0} estimated max", "lb"))
+            let half: CGFloat = n.contains("week") ? 1.3 : n.contains("goal") ? 1.1 : 0.7
+            return AnyView(WinView(wins: [win], startAt: n.contains("half") ? half : n.contains("done") || n.contains("share") ? 9 : nil, share: n.contains("share")) {})
+        case "win-picture": return Slab.picture(SlabContent(win: Win(kind: .week, lines: ["WEEK 8", "DONE"], top: "Mon  Wed  Fri  Sat", sub: "4 of 4 workouts"), page: .win, hide: false, badges: [], records: [])).map { AnyView(Image(uiImage: $0).resizable().scaledToFit()) } ?? AnyView(Text("none"))
         case "level": return AnyView(LevelUpView(level: Xp.level(5000)))
         case "founder": return AnyView(FounderCelebrationView(number: 12))
         case "goals": return nav(GoalsPage())
@@ -152,7 +158,14 @@ struct GalleryRoot: View {
         case "new-you": return AnyView(YouView())
         case "new-history": return AnyView(ProgressHub(showHistory: .constant(true)))
         case "new-community": return AnyView(CommunityTab())
-        case "one-set", "rest": return AnyView(WorkoutView(goToCoach: {}))
+        case "flights": return AnyView(ZStack {
+            Focus.bg.ignoresSafeArea()
+            RestFlood(endsAt: Date().addingTimeInterval(45), total: 90, since: .distantPast).ignoresSafeArea()
+            VStack(spacing: 40) { GoKey {}; SkipRestKey {}; Spacer() }.padding(30)
+            ForEach([0.1, 0.3, 0.46, 0.66, 0.9], id: \.self) { u in FlightView(flight: .drop, since: Date(), key: CGRect(x: 30, y: 230, width: 330, height: 54), box: nil, floor: 760, at: 0.98 * u) }
+            ForEach([0.1, 0.25, 0.4, 0.56], id: \.self) { t in FlightView(flight: .plate(1), since: Date(), key: CGRect(x: 30, y: 560, width: 330, height: 54), box: CGRect(x: 40, y: 380, width: 100, height: 62), floor: 760, at: t) }
+        })
+        case "one-set", "rest", "rest-plain": return AnyView(WorkoutView(goToCoach: {}))
         case "celebrate": return model.celebration.map { AnyView(CelebrationSheet(celebration: $0)) } ?? AnyView(Text("none"))
         case "signin": return AnyView(SignInView())
         case "consent": return AnyView(ConsentView())

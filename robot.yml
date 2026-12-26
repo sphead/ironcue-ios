@@ -1,0 +1,28 @@
+# The project plus a robot that opens every page and taps its buttons (test data, simulator only). Never used for the App Store.
+#   xcodegen generate --spec robot.yml
+include:
+  - project.yml
+targets:
+  Ironcue:
+    info:
+      properties:
+        NSAppTransportSecurity: { NSAllowsLocalNetworking: true }   # the pretend server on the same computer
+  IroncueRobot:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [RobotTests]
+    dependencies:
+      - target: Ironcue
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ironcue.app.robot
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Ironcue
+schemes:
+  Robot:
+    build:
+      targets:
+        Ironcue: [test]
+        IroncueRobot: [test]
+    test:
+      targets: [IroncueRobot]
