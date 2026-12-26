@@ -39,15 +39,15 @@ struct GalleryRoot: View {
                 if ["workout", "one-set"].contains(Gallery.name ?? "") && model.active == nil { model.startPlannedWorkout() }
                 let n = Gallery.name ?? ""
                 if n == "bubble-gone" { if model.active == nil { model.startPlannedWorkout() }; model.discardWorkout() }
-                if ["one-set", "rest", "celebrate", "bubble", "bubble-rest", "open-close"].contains(n) {
+                if ["one-set", "rest", "rest-plain", "celebrate", "bubble", "bubble-rest", "open-close"].contains(n) {
                     if model.active == nil { model.startPlannedWorkout() }
                     let sets = (model.active?.sets ?? []).sorted { ($0.order, $0.index) < ($1.order, $1.index) }
                     for (i, s) in sets.prefix(n == "celebrate" ? sets.count : sets.count / 2).enumerated() where !s.completed {
                         var t = s; t.weightKg = (s.targetWeightKg ?? 20) + (i == 0 ? 2.5 : 0); t.reps = s.targetReps ?? 8; model.logSet(t)
                     }
                     if ["one-set", "bubble", "open-close"].contains(n) { model.skipRest() }
-                    if ["rest", "bubble-rest"].contains(n), var t = model.active?.sets.sorted(by: { ($0.order, $0.index) < ($1.order, $1.index) }).first(where: { !$0.completed }) {
-                        t.weightKg = t.targetWeightKg ?? 20; t.reps = t.targetReps ?? 8; model.logSet(t)
+                    if ["rest", "rest-plain", "bubble-rest"].contains(n), var t = model.active?.sets.sorted(by: { ($0.order, $0.index) < ($1.order, $1.index) }).first(where: { !$0.completed }) {
+                        t.weightKg = t.targetWeightKg ?? 20; t.reps = t.targetReps ?? 8; model.logSet(t); if n == "rest" { model.askFor = t.id }
                     }
                     if n == "celebrate" { model.finishWorkout() }
                 }
@@ -165,7 +165,7 @@ struct GalleryRoot: View {
             ForEach([0.1, 0.3, 0.46, 0.66, 0.9], id: \.self) { u in FlightView(flight: .drop, since: Date(), key: CGRect(x: 30, y: 230, width: 330, height: 54), box: nil, floor: 760, at: 0.98 * u) }
             ForEach([0.1, 0.25, 0.4, 0.56], id: \.self) { t in FlightView(flight: .plate(1), since: Date(), key: CGRect(x: 30, y: 560, width: 330, height: 54), box: CGRect(x: 40, y: 380, width: 100, height: 62), floor: 760, at: t) }
         })
-        case "one-set", "rest": return AnyView(WorkoutView(goToCoach: {}))
+        case "one-set", "rest", "rest-plain": return AnyView(WorkoutView(goToCoach: {}))
         case "celebrate": return model.celebration.map { AnyView(CelebrationSheet(celebration: $0)) } ?? AnyView(Text("none"))
         case "signin": return AnyView(SignInView())
         case "consent": return AnyView(ConsentView())
