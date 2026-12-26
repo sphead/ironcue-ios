@@ -105,7 +105,7 @@ struct SetNumbers: View {
                 NumberWell(value: none ? "BW" : Units.num(v.kg), unit: none ? "" : Units.label, less: tr("Less weight"), more: tr("More weight"),
                            onLess: { set(kg: v.kg - kind.step) }, onMore: { set(kg: v.kg + kind.step) }, onType: { typing = HowToName(name: "kg") })
             }
-            NumberWell(value: "\(v.reps)", unit: kind.timed ? tr("s") : tr("reps"), less: kind.timed ? tr("5 seconds less") : tr("Fewer reps"), more: kind.timed ? tr("5 seconds more") : tr("More reps"),
+            NumberWell(value: "\(v.reps)", unit: kind.timed ? tr("s") : I18n.shortReps, less: kind.timed ? tr("5 seconds less") : tr("Fewer reps"), more: kind.timed ? tr("5 seconds more") : tr("More reps"),
                        onLess: { set(reps: v.reps - (kind.timed ? 5 : 1)) }, onMore: { set(reps: v.reps + (kind.timed ? 5 : 1)) }, onType: { typing = HowToName(name: "reps") })
         }
         .sheet(item: $typing) { f in

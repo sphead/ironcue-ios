@@ -67,7 +67,7 @@ struct GalleryRoot: View {
     private func nav<V: View>(_ v: V) -> AnyView { AnyView(NavigationStack { v }) }
 
     private func page(_ n: String) -> AnyView {
-        let ex = model.exercises.first { $0.name == "Barbell Bench Press" } ?? model.exercises[0]
+        let ex = model.exercises.first { I18n.english($0.name) == "Barbell Bench Press" } ?? model.exercises[0]
         let badge = EarnedBadge(def: Achievements.all[4], earnedAt: nowMillis())
         switch n {
         case "home": return AnyView(MainTabs())
