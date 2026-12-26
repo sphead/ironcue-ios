@@ -54,19 +54,19 @@ struct MiddleTitle: View {
 
 /// How the crew is doing this week.
 @MainActor func crewWeek(_ pm: PartnerModel, _ crew: IroncueAPI.Crew) -> CrewProgress {
-    CrewGoals.compute(pm.feed.map { PairSession(userId: $0.userId, startedAt: $0.startedAt) }, members: crew.members.map(\.id), weeklyGoal: crew.weeklyGoal, now: nowMillis(), since: crew.createdAt)
+    CrewGoals.compute(pm.feed.map { PairSession(userId: $0.userId, startedAt: $0.startedAt) }, members: crew.active.map(\.id), weeklyGoal: crew.weeklyGoal, now: nowMillis(), since: crew.createdAt)
 }
 
 /// Each person's part of the crew plate, 0 to 1: their own weekly target when they show it, else an equal share of the goal.
 func crewParts(_ crew: IroncueAPI.Crew, _ myId: String?, _ done: [String: Int]) -> [Double] {
-    let share = max(1, Int((Double(crew.weeklyGoal) / Double(max(crew.members.count, 1))).rounded(.up)))
+    let share = max(1, Int((Double(crew.weeklyGoal) / Double(max(crew.active.count, 1))).rounded(.up)))
     return crewOrder(crew, myId).map { m in min(1, Double(done[m.id] ?? 0) / Double(max(1, m.target ?? share))) }
 }
 /// The crew's last finished weeks, oldest first, as parts of a plate (only weeks someone trained).
 @MainActor func crewPastWeeks(_ pm: PartnerModel, _ crew: IroncueAPI.Crew) -> [(ago: Int, parts: [Double])] {
     let list = pm.feed.map { PairSession(userId: $0.userId, startedAt: $0.startedAt) }
     return (1...4).reversed().compactMap { w in
-        let p = CrewGoals.compute(list, members: crew.members.map(\.id), weeklyGoal: crew.weeklyGoal, now: nowMillis() - Int64(w) * 604_800_000, since: crew.createdAt)
+        let p = CrewGoals.compute(list, members: crew.active.map(\.id), weeklyGoal: crew.weeklyGoal, now: nowMillis() - Int64(w) * 604_800_000, since: crew.createdAt)
         let parts = crewParts(crew, pm.myId, p.perMember)
         return parts.contains { $0 > 0 } ? (w, parts) : nil
     }
@@ -996,6 +996,7 @@ struct TogetherView: View {
 
     @ViewBuilder private func crewPage(_ crew: IroncueAPI.Crew) -> some View {
         let p = crewWeek(pm, crew)
+        CrewSizeCard(crew: crew, openPro: openPro)
         // Only while someone in the crew is training.
         if pm.liveAvailable != nil && pm.live?.id != pm.liveAvailable?.id { JoinLiveCard(goToWorkout: goToWorkout) }
         else if pm.live != nil {
@@ -1132,8 +1133,9 @@ struct CrewManageView: View {
         let c = pm.crew ?? crew
         RedPage(tr("Manage crew")) {
             if let m = pm.message { Small(m, Brand.down) }
-            Caption(tr("Members · {0} of {1}", c.members.count, c.maxMembers))
-            Rows(Array(crewOrder(c, pm.myId).enumerated()).map { i, m in member(c, i, m).any() })
+            let out = c.members.filter(\.paused)
+            Caption(!out.isEmpty ? tr("Members · {0} active, {1} paused", c.active.count, out.count) : c.members.count > c.maxMembers ? tr("Members · {0}", c.members.count) : tr("Members · {0} of {1}", c.members.count, c.maxMembers))
+            Rows(Array((crewOrder(c, pm.myId) + out).enumerated()).map { i, m in member(c, i, m).any() })
             if let invite = pm.invite, pm.hasRoom { InviteSection(invite: invite) }
             else if pm.hasRoom { BigButton(tr("Invite someone"), enabled: !pm.busy) { pm.createInvite() } }
             else if pm.isOwner && !model.pro { Button(tr("Want a bigger crew? Pro lets you have up to 6 people."), action: openPro).font(Typo.label).foregroundStyle(Brand.link).buttonStyle(.plain).frame(minHeight: 44) }
@@ -1167,7 +1169,7 @@ struct CrewManageView: View {
             CrewAvatar(name: m.name, color: crewColor(i), size: 44)
             VStack(alignment: .leading, spacing: 2) {
                 Text(m.id == pm.myId ? tr("{0} (you)", m.name) : m.name).font(Typo.bodyBold).foregroundStyle(Brand.ink)
-                Small(m.id == c.ownerId ? tr("Owner") : tr("Joined {0}", shortDay(m.since)))
+                Small(m.paused ? tr("Paused") : m.id == c.ownerId ? tr("Owner") : tr("Joined {0}", shortDay(m.since)))
             }
             Spacer(minLength: 0)
             if pm.isOwner && m.id != pm.myId { SmallButton(tr("Remove"), quiet: true) { removing = m } }
@@ -1319,7 +1321,7 @@ struct CrewRecapView: View {
         } actions: {
             ShareLink(item: tr("Our crew did {0} workouts together this week.", r.total) + " " + tr("Tracked with Ironcue · ironcue.app")) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel(tr("Share"))
         } bottom: {
-            BigButton(sent ? tr("Cheer sent") : tr("Send a cheer to everyone"), enabled: !sent) { sent = true; Task { sent = await pm.cheerCrew() } }
+            BigButton(sent ? tr("Cheer sent") : tr("Send a cheer to everyone"), enabled: !sent) { sent = true; Task { sent = await pm.cheerCrew() } }.overlay { Splash(trigger: sent ? 1 : 0) }
             BigButton(tr("Same goal next week"), quiet: true) { dismiss() }
         }
         .onAppear { model.noteCrewWeeks(r.streakWeeks) }

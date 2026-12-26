@@ -33,7 +33,7 @@ struct BellButton: View {
                         }
                     }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.plain).fluidSource("bell")
             .accessibilityLabel(n > 0 ? tr("Activity, {0} new", n) : tr("Activity"))
         }
     }

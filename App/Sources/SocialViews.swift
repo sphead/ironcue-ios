@@ -15,7 +15,7 @@ struct LevelCard: View {
                 Spacer()
                 Text(gained.map { tr("+{0} XP", $0) } ?? tr("{0} XP", level.total)).font(Typo.label).foregroundStyle(Brand.link)
             }
-            ProgressView(value: level.fraction).tint(Brand.blue)
+            Meter(part: level.fraction)
             Text(tr("{0} XP to level {1}", level.needed - level.into, level.level + 1)).font(Typo.small).foregroundStyle(Brand.muted)
         }
     }
@@ -560,6 +560,7 @@ struct ReactionRow: View {
                         .keyframeAnimator(initialValue: 1.0, trigger: bumps[k] ?? 0) { v, s in v.scaleEffect(s) } keyframes: { _ in
                             SpringKeyframe(1.3, duration: 0.12); SpringKeyframe(1.0, duration: 0.3)
                         }
+                        .background { Splash(trigger: bumps[k] ?? 0) }
                         .overlay(alignment: .top) {
                             Text(emoji).font(.title3)
                                 .keyframeAnimator(initialValue: FloatUp(), trigger: bumps[k] ?? 0) { v, f in v.offset(y: f.y).opacity(f.o) } keyframes: { _ in
@@ -911,6 +912,7 @@ struct UserPageView: View {
     @State private var copying: SocialAPI.Post?
     @State private var grid = true
     @State private var opened: SocialAPI.Post?
+    @Namespace private var fluid
     @State private var duelWith = false
     @State private var comparing = false
     @State private var menu = false
@@ -1000,7 +1002,7 @@ struct UserPageView: View {
                         // Profile grid (approved Dec 14): one tile per workout; tap to open it.
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                             ForEach(p.posts.filter { $0.id != p.pinned?.id && $0.kind == "workout" }) { post in
-                                Button { opened = post } label: { PostTile(post: post) }.buttonStyle(.plain)
+                                Button { opened = post } label: { PostTile(post: post) }.buttonStyle(.plain).fluidSource(post.id, fluid)
                             }
                         }
                         
@@ -1028,7 +1030,7 @@ struct UserPageView: View {
                 }
             }
             .sheet(item: $copying) { p in CopyWorkoutSheet(post: p, goToWorkout: { dismiss(); goToWorkout() }) }
-            .sheet(item: $opened) { p in PostDetailView(post: p, onCopy: { opened = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { copying = p } }, onChanged: { reload += 1 }) }
+            .sheet(item: $opened) { p in PostDetailView(post: p, onCopy: { opened = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { copying = p } }, onChanged: { reload += 1 }).fluidPage(p.id, fluid) }
     }
 
     /// You can pin any one of your own posts (a second tap unpins).

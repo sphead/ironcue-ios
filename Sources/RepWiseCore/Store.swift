@@ -75,6 +75,16 @@ public struct Workout: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
+/// The workout you deleted last, kept on this phone for 24 hours so a mistake can be undone.
+public struct DeletedWorkout: Codable, Hashable, Sendable {
+    public var at: Int64
+    public var workout: Workout
+    /// It came from your program (restoring it counts for the program again).
+    public var program: Bool
+    public static let keep: Int64 = 86_400_000
+    public func open(_ now: Int64) -> Bool { now >= at && now - at < Self.keep }
+}
+
 public struct Account: Codable, Hashable, Sendable {
     public var userId: String
     public var name: String?
@@ -135,11 +145,13 @@ public struct AppData: Codable, Sendable {
     public var shelf: [ShelfPiece] = []
     /// Your own exercises that were joined with ours, with what it takes to undo it.
     public var joined: [JoinedExercise] = []
+    /// The last deleted workout, for 24 hours.
+    public var trash: DeletedWorkout?
     public init() {}
 
     enum CodingKeys: String, CodingKey {
         case profile, workouts, feedback, account, signInSkipped, legal, nextId, customExercises, block, goals, pro, routines, body
-        case program, programWorkoutId, deleted, trial, upNext, badgeFacts, shelf, joined
+        case program, programWorkoutId, deleted, trial, upNext, badgeFacts, shelf, joined, trash
     }
 
     public init(from decoder: Decoder) throws {
@@ -158,6 +170,7 @@ public struct AppData: Codable, Sendable {
         routines = try c.decodeIfPresent([Routine].self, forKey: .routines) ?? []
         body = try c.decodeIfPresent([BodyEntry].self, forKey: .body) ?? []
         program = try c.decodeIfPresent(ActiveProgram.self, forKey: .program)
+        trash = (try? c.decodeIfPresent(DeletedWorkout.self, forKey: .trash)) ?? nil
         programWorkoutId = try c.decodeIfPresent(Int64.self, forKey: .programWorkoutId)
         deleted = try c.decodeIfPresent(Set<String>.self, forKey: .deleted) ?? []
         trial = try c.decodeIfPresent(ProgramTrial.self, forKey: .trial)
@@ -270,7 +283,7 @@ public final class RepWiseStore {
     public func signedIn(_ account: Account) { data.account = account; data.signInSkipped = false; save() }
     public func skipSignIn() { data.signInSkipped = true; save() }
     /// Sign out / back to step 1. Data on the phone is kept.
-    public func signOut() { data.account = nil; data.signInSkipped = false; save() }
+    public func signOut() { data.account = nil; data.trash = nil; data.signInSkipped = false; save() }
     public func acceptTerms() { data.legal.acceptedVersion = LegalText.version; data.legal.acceptedAt = clock(); save() }
     public func completeHealthCheck(clearanceAdvised: Bool) {
         data.legal.healthDone = true
@@ -1026,9 +1039,35 @@ public final class RepWiseStore {
     }
 
     public func discardActiveWorkout() {
-        if let id = activeWorkout?.id {
-            if data.programWorkoutId == id { data.programWorkoutId = nil }
-            deleteWorkout(id)
+        if let w = activeWorkout {
+            // Kept for 24 hours: a mistake must never cost a workout.
+            if !w.sets.isEmpty { data.trash = DeletedWorkout(at: clock(), workout: w, program: data.programWorkoutId == w.id) }
+            if data.programWorkoutId == w.id { data.programWorkoutId = nil }
+            deleteWorkout(w.id)
         }
+    }
+
+    /// The deleted workout you can still bring back. After 24 hours the copy is erased.
+    public func deletedWorkout() -> DeletedWorkout? {
+        guard let t = data.trash else { return nil }
+        if t.open(clock()) { return t }
+        data.trash = nil; save()
+        return nil
+    }
+
+    /// Puts it back as the open workout (never over another one). The clock goes on from where it was.
+    @discardableResult
+    public func restoreDeleted() -> Bool {
+        guard activeWorkout == nil, let t = deletedWorkout() else { return false }
+        var w = t.workout
+        if data.workouts.contains(where: { $0.id == w.id }) { w.id = newId() }
+        w.finishedAt = nil
+        w.startedAt += max(0, clock() - t.at)
+        w.sets = w.sets.filter { exercise($0.exerciseId) != nil }
+        data.workouts.append(w)
+        if t.program, data.program != nil { data.programWorkoutId = w.id }
+        data.trash = nil
+        save()
+        return true
     }
 }

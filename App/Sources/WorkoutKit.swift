@@ -135,7 +135,7 @@ private struct NumberWell: View {
             key("−", less, onLess)
             Button(action: onType) {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(value).font(Typo.number(32)).monospacedDigit().foregroundStyle(Focus.text)
+                    Text(value).font(Typo.number(32)).monospacedDigit().foregroundStyle(Focus.text).rolling(Double(value) ?? 0)
                     if !unit.isEmpty { Text(unit).font(Typo.number(16)).foregroundStyle(Wk.soft) }
                 }
                 .lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity, minHeight: 58).contentShape(Rectangle())
@@ -200,27 +200,6 @@ struct RestHeat: View {
         .onAppear(perform: start)
         .onChange(of: endsAt) { _, _ in start() }
         .onChange(of: phase) { _, p in if p == .active { start() } }
-    }
-}
-
-/// The workout you minimized, above the tabs. While you rest, it empties like the big one.
-struct MiniWorkoutBar: View {
-    @Environment(AppModel.self) private var model
-    let open: () -> Void
-    @State private var resting = false
-    var body: some View {
-        Button(action: open) {
-            HStack {
-                if resting, let end = model.restEndsAt { (Text(tr("Rest")) + Text("  ") + Text(timerInterval: Date.now...max(Date.now, end), countsDown: true)).font(Typo.bodyBold).monospacedDigit() }
-                else { Text(tr("Workout in progress")).font(Typo.bodyBold) }
-                Spacer()
-                Text(tr("Resume")).font(Typo.headline)
-            }
-            .foregroundStyle(.white).padding(.horizontal, 16).frame(minHeight: 48)
-            .background { if resting, let end = model.restEndsAt { RestHeat(endsAt: end, total: model.restTotal) } else { Brand.blue } }
-        }
-        .buttonStyle(.plain)
-        .modifier(RestWatch(endsAt: model.restEndsAt, resting: $resting))
     }
 }
 

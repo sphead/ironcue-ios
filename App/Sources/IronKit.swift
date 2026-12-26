@@ -493,7 +493,30 @@ struct ShelfRow<C: View>: View {
 /// The crew's plate this week: one part each. A part is rough and small until its owner has done their week.
 struct CrewPlateView: View {
     let parts: [Double]
+    /// The slices fill up from what they were (once, when it appears or someone trains).
+    @State private var from: [Double]?
+    @State private var t = 1.0
+    @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
+        CrewPlateDrawing(from: from ?? parts, to: parts, t: t)
+            .aspectRatio(1, contentMode: .fit)
+            .accessibilityElement().accessibilityLabel(tr("Crew plate: {0} of {1} parts finished", parts.filter { $0 >= 1 }.count, parts.count))
+            .onAppear { if from == nil { fill(parts.map { _ in 0 }) } }
+            .onChange(of: parts) { old, new in if old.count == new.count { fill(old) } else { from = new } }
+    }
+    private func fill(_ old: [Double]) {
+        guard !still else { from = parts; return }
+        from = old; t = 0
+        DispatchQueue.main.async { withAnimation(.easeInOut(duration: 0.6)) { t = 1 } }
+    }
+}
+
+private struct CrewPlateDrawing: View, Animatable {
+    let from: [Double], to: [Double]
+    var t: Double
+    var animatableData: Double { get { t } set { t = newValue } }
+    var body: some View {
+        let parts = to.enumerated().map { i, v in i < from.count ? from[i] + (v - from[i]) * t : v }
         Canvas { c, s in
             let n = max(1, min(parts.count, 8)), R = min(s.width, s.height) / 2 * 0.97, o = CGPoint(x: s.width / 2, y: s.height / 2)
             for i in 0..<n {
@@ -517,8 +540,6 @@ struct CrewPlateView: View {
                 }
             }
         }
-        .aspectRatio(1, contentMode: .fit)
-        .accessibilityElement().accessibilityLabel(tr("Crew plate: {0} of {1} parts finished", parts.filter { $0 >= 1 }.count, parts.count))
     }
 }
 

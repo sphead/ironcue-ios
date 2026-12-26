@@ -106,8 +106,7 @@ struct ExercisePage: View {
     @State private var range = 1   // 0 = 1M, 1 = 3M, 2 = 1Y, 3 = All
     @State private var metric: ProgressMetric?
     @State private var next: PlannedExercise?
-
-    @State private var how = false
+    @Environment(\.accessibilityReduceMotion) private var still
 
     private var perHand: Bool { ExerciseCatalog.perHand(exercise.name, exercise.equipType) }
 
@@ -116,6 +115,8 @@ struct ExercisePage: View {
         let weighted = !st.bodyweightOnly && !exercise.repsOnly && !exercise.timed
         let m = metric ?? (weighted ? .estMax : .reps)
         FullPage(exercise.name) {
+            // How to do it first: the picture you tapped is the video here. Your own exercises start with the coach.
+            if ExerciseMedia.video(exercise.name, dark: true) != nil || ExerciseHowTo.forName(exercise.name) != nil { HowToCards(name: exercise.name) }
             if let n = next { nextCard(n) }
             works
             climb(st, weighted: weighted)
@@ -128,7 +129,6 @@ struct ExercisePage: View {
             if let onAdd { BigButton(added ? tr("Remove from workout") : tr("Add to workout"), quiet: added, action: onAdd) }
         }
         .task { next = model.coachNext(exercise.id) }
-        .sheet(isPresented: $how) { HowToSheet(name: exercise.name) }
     }
 
     /// The climb: the heaviest set of each of the last 12 workouts, with a flag on the best.
@@ -144,7 +144,7 @@ struct ExercisePage: View {
         }
     }
 
-    /// What it works, and how to do it.
+    /// What it works.
     private var works: some View {
         RedCard {
             HStack(spacing: 14) {
@@ -153,7 +153,6 @@ struct ExercisePage: View {
                     Caption(tr("Works mostly"), Brand.link)
                     Text(exercise.muscle.label).font(Typo.title).foregroundStyle(Brand.ink)
                     Small(exercise.gear.label + (exercise.timed ? " · " + tr("Logged in seconds") : ""))
-                    SmallButton(tr("How to"), quiet: true) { how = true }
                 }
             }
             if perHand { Small(tr("Log it: the weight of one dumbbell. Two 35s = 35.")) }
@@ -203,7 +202,7 @@ struct ExercisePage: View {
                 let month = Date(timeIntervalSince1970: Double(first.timestamp) / 1000)
                     .formatted(Date.FormatStyle(locale: Locale(identifier: I18n.lang)).month(.abbreviated))
                 HStack(alignment: .lastTextBaseline, spacing: 8) {
-                    Text(fmt(last.value, m)).font(Typo.number(30)).foregroundStyle(Brand.ink)
+                    Text(fmt(last.value, m)).font(Typo.number(30)).foregroundStyle(Brand.ink).rolling(last.value)
                     Text((diff >= 0 ? "+" : "−") + fmt(abs(diff), m) + " " + tr("since {0}", month))
                         .font(Typo.label).foregroundStyle(diff >= 0 ? Brand.up : Brand.muted)
                 }
@@ -230,6 +229,7 @@ struct ExercisePage: View {
                 .chartYScale(domain: .automatic(includesZero: false))
                 .chartYAxis(.hidden)
                 .frame(height: 130)
+                .animation(still ? nil : .snappy(duration: 0.4), value: "\(m)-\(range)")
                 .accessibilityLabel(tr("Progress chart, from {0} to {1}", fmt(first.value, m), fmt(last.value, m)))
                 if m == .estMax {
                     if let b = ahead(pts, m)?.1 {

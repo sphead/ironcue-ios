@@ -38,14 +38,15 @@ struct GalleryRoot: View {
                 if case .ok(let l) = await SocialAPI.feed(discover: false) { post = l.first { $0.kind == "workout" } ?? l.first }
                 if ["workout", "one-set"].contains(Gallery.name ?? "") && model.active == nil { model.startPlannedWorkout() }
                 let n = Gallery.name ?? ""
-                if ["one-set", "rest", "celebrate"].contains(n) {
+                if n == "bubble-gone" { if model.active == nil { model.startPlannedWorkout() }; model.discardWorkout() }
+                if ["one-set", "rest", "celebrate", "bubble", "bubble-rest", "open-close"].contains(n) {
                     if model.active == nil { model.startPlannedWorkout() }
                     let sets = (model.active?.sets ?? []).sorted { ($0.order, $0.index) < ($1.order, $1.index) }
                     for (i, s) in sets.prefix(n == "celebrate" ? sets.count : sets.count / 2).enumerated() where !s.completed {
                         var t = s; t.weightKg = (s.targetWeightKg ?? 20) + (i == 0 ? 2.5 : 0); t.reps = s.targetReps ?? 8; model.logSet(t)
                     }
-                    if n == "one-set" { model.skipRest() }
-                    if n == "rest", var t = model.active?.sets.sorted(by: { ($0.order, $0.index) < ($1.order, $1.index) }).first(where: { !$0.completed }) {
+                    if ["one-set", "bubble", "open-close"].contains(n) { model.skipRest() }
+                    if ["rest", "bubble-rest"].contains(n), var t = model.active?.sets.sorted(by: { ($0.order, $0.index) < ($1.order, $1.index) }).first(where: { !$0.completed }) {
                         t.weightKg = t.targetWeightKg ?? 20; t.reps = t.targetReps ?? 8; model.logSet(t)
                     }
                     if n == "celebrate" { model.finishWorkout() }
@@ -53,6 +54,14 @@ struct GalleryRoot: View {
                 StepsLine.sample = [2100, 6600, 2500, 2050, 2650, 1900, 936]
                 ready = true; Gallery.shown(Date())
             }
+    }
+
+    /// A made-up crew of 5 after the owner's Pro ended.
+    private func sample(_ active: Int, notice: Bool, mine: Bool = true, out: Bool = false) -> IroncueAPI.Crew {
+        let me = partner.myId ?? "me", names = ["Maya", "Alex", "Jo", "Kim"], now = nowMillis()
+        let others = names.enumerated().map { i, n in IroncueAPI.Member(id: "p\(i)", name: n, since: now, paused: !notice && i >= active - 1, keep: notice && i < 2) }
+        let you = IroncueAPI.Member(id: me, name: "Sam", since: now, paused: out)
+        return IroncueAPI.Crew(id: "c", ownerId: mine ? me : "p0", createdAt: now, weeklyGoal: 9, sync: nil, members: [you] + others, maxMembers: 3, shrinkAt: notice ? now + 7 * 86_400_000 : nil, shrunk: !notice)
     }
 
     private func nav<V: View>(_ v: V) -> AnyView { AnyView(NavigationStack { v }) }
@@ -109,6 +118,11 @@ struct GalleryRoot: View {
         case "invite": return nav(InviteView())
         case "edit-profile": return nav(ProfileEditor(asPage: true))
         case "crew": return AnyView(TogetherView())
+        case "crew-pick": return nav(RedPage("Crew") { CrewSizeCard(crew: sample(3, notice: true), openPro: {}) })
+        case "crew-smaller": return nav(RedPage("Crew") { CrewSizeCard(crew: sample(3, notice: true, mine: false), openPro: {}) })
+        case "crew-paused": return nav(RedPage("Crew") { CrewSizeCard(crew: sample(3, notice: false, mine: false, out: true), openPro: {}) })
+        case "delete": return AnyView(DeleteWorkoutSheet(logged: 5) {})
+        case "bubble", "bubble-rest", "bubble-gone", "open-close": return AnyView(MainTabs())
         case "crew-manage": return partner.crew.map { nav(CrewManageView(crew: $0)) } ?? AnyView(Text("no crew"))
         case "welcome": return partner.crew.map { AnyView(CrewWelcomeView(crew: $0, myId: partner.myId, share: .constant(true), onStart: {})) } ?? AnyView(Text("no crew"))
         case "recap": return partner.crew.map { c in

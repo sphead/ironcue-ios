@@ -411,6 +411,7 @@ struct FeedSection: View {
     @State private var reload = 0
     @State private var copying: SocialAPI.Post?
     @State private var opened: SocialAPI.Post?
+    @Namespace private var fluid
 
     var body: some View {
         ScrollView {
@@ -438,7 +439,7 @@ struct FeedSection: View {
                         BigButton(tr("Find people"), action: openSearch)
                     }
                 }
-                ForEach(posts) { p in StoryPostRow(post: p, onUser: { openUser(p.username) }, onChanged: { reload += 1 }, onCopy: { copying = p }, onOpen: { opened = p }) }
+                ForEach(posts) { p in StoryPostRow(post: p, onUser: { openUser(p.username) }, onChanged: { reload += 1 }, onCopy: { copying = p }, onOpen: { opened = p }).fluidSource(p.id, fluid) }
             }
             .padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 28)
         }
@@ -447,7 +448,7 @@ struct FeedSection: View {
         .refreshable { reload += 1 }
         .sheet(item: $copying) { p in CopyWorkoutSheet(post: p, goToWorkout: goToWorkout) }
         .sheet(item: $opened) { p in
-            PostDetailView(post: p, onUser: { opened = nil; after { openUser(p.username) } }, onCopy: { opened = nil; after { copying = p } }, onChanged: { reload += 1 })
+            PostDetailView(post: p, onUser: { opened = nil; after { openUser(p.username) } }, onCopy: { opened = nil; after { copying = p } }, onChanged: { reload += 1 }).fluidPage(p.id, fluid)
         }
     }
 

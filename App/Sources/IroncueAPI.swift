@@ -23,7 +23,9 @@ enum IroncueAPI {
     /// The Ironcue program a crew follows together.
     struct CrewProgram: Hashable { let id: String; let daysPerWeek: Int; let startedAt: Int64; let by: String? }
     /// `target`, `back`: only for people who chose to show them to the crew.
-    struct Member: Hashable, Identifiable { let id: String; let name: String; let since: Int64; var target: Int? = nil; var back = false }
+    struct Member: Hashable, Identifiable { let id: String; let name: String; let since: Int64; var target: Int? = nil; var back = false
+        /// Paused (the owner's Pro ended); `keep`: the owner picked them to stay, only the owner sees it.
+        var paused = false; var keep = false }
     /// A training partner is a crew of two; with a Pro owner a crew can have up to 6.
     struct Crew: Hashable, Identifiable {
         let id: String; let ownerId: String; let createdAt: Int64
@@ -33,6 +35,11 @@ enum IroncueAPI {
         var program: CrewProgram? = nil
         /// The owner has Pro (bigger crew): members can follow Pro programs together.
         var ownerPro: Bool = false
+        /// During the 7 days' notice: when the crew goes back to 3 active people. `shrunk`: that has happened.
+        var shrinkAt: Int64? = nil; var shrunk = false
+        /// The people whose workouts count.
+        var active: [Member] { members.filter { !$0.paused } }
+        func paused(_ me: String?) -> Bool { members.contains { $0.id == me && $0.paused } }
 
         func others(_ me: String?) -> [Member] { members.filter { $0.id != me } }
         /// "Priya" for a pair, "Priya, Alex and Sam" for a crew.
@@ -169,7 +176,8 @@ enum IroncueAPI {
         let members = (o["members"] as? [[String: Any]] ?? []).compactMap { m -> Member? in
             guard let mid = m["id"] as? String else { return nil }
             return Member(id: mid, name: m["name"] as? String ?? "", since: (m["since"] as? NSNumber)?.int64Value ?? 0,
-                          target: (m["target"] as? NSNumber).map(\.intValue).flatMap { (1...7).contains($0) ? $0 : nil }, back: m["back"] as? Bool ?? false)
+                          target: (m["target"] as? NSNumber).map(\.intValue).flatMap { (1...7).contains($0) ? $0 : nil }, back: m["back"] as? Bool ?? false,
+                          paused: m["paused"] as? Bool ?? false, keep: m["keep"] as? Bool ?? false)
         }
         var program: CrewProgram?
         if let p = o["program"] as? [String: Any], let pid = p["id"] as? String {
@@ -180,7 +188,8 @@ enum IroncueAPI {
                     weeklyGoal: (o["weeklyGoal"] as? NSNumber)?.intValue ?? 6, sync: sync,
                     members: members, maxMembers: (o["maxMembers"] as? NSNumber)?.intValue ?? 3, program: program,
                     // Older servers didn't send ownerPro: free crews were 2 then.
-                    ownerPro: (o["ownerPro"] as? Bool) ?? (((o["maxMembers"] as? NSNumber)?.intValue ?? 2) > 2))
+                    ownerPro: (o["ownerPro"] as? Bool) ?? (((o["maxMembers"] as? NSNumber)?.intValue ?? 2) > 2),
+                    shrinkAt: (o["shrinkAt"] as? NSNumber)?.int64Value, shrunk: o["shrunk"] as? Bool ?? false)
     }
 
     /// programId nil stops following a program together.
@@ -218,6 +227,14 @@ enum IroncueAPI {
     /// Cheers the whole crew (once a day; the server decides).
     static func cheerCrew(_ t: String) async -> Result<Void> { await call("POST", "/v1/crew/cheer", t, [:]) { _ in () } }
     static func leaveCrew(_ t: String) async -> Result<Void> { await call("POST", "/v1/crew/leave", t, [:]) { _ in () } }
+
+    /// Owner only: who stays active after Pro ended.
+    static func keepInCrew(_ t: String, ids: [String]) async -> Result<Crew?> {
+        await call("PUT", "/v1/crew/keep", t, ["ids": ids]) { o -> Crew?? in .some((o["crew"] as? [String: Any]).flatMap(crew)) }
+    }
+
+    /// Every other phone is signed out; returns how many.
+    static func signOutOthers(_ t: String) async -> Result<Int> { await call("POST", "/v1/auth/signout-others", t, [:]) { ($0["ended"] as? NSNumber)?.intValue ?? 0 } }
 
     /// Owner only.
     static func removeMember(_ t: String, id: String) async -> Result<Void> { await call("DELETE", "/v1/crew/members/\(id)", t, nil) { _ in () } }
