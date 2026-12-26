@@ -957,6 +957,8 @@ final class AppModel {
         let finishingId = active?.id
         celebration = store.finishWorkout(warmedUp: warmedUp, trainedLive: !togetherWith.isEmpty)
         warmedUp = false
+        // Strength goals are part of Pro.
+        if !pro { celebration?.wins.removeAll { $0.kind == .strength } }
         if let c = celebration {
             celebrationStory = Self.story(c.facts, togetherWith: togetherWith)
             if var s = summary {

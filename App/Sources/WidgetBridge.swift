@@ -33,7 +33,7 @@ enum WidgetBridge {
         }
         if let goal { s.workouts = goal.workouts; s.target = goal.target }
         s.weekText = tr("this week")
-        s.minutes = plan.map { $0.items.prefix(12).map { max(1, Int(SessionPlanner.estimateMinutes([$0]).rounded())) } }
+        s.minutes = plan.map { SessionPlanner.minutesEach($0.items).prefix(12).map { max(1, Int($0.rounded())) } }
         s.piece = piece.flatMap { Bundle.main.url(forResource: "iron_" + $0, withExtension: "webp") }.flatMap { try? Data(contentsOf: $0) }
         s.grooves = grooves
         d.set(try? JSONEncoder().encode(s), forKey: key)

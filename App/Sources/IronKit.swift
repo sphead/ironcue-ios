@@ -281,32 +281,6 @@ struct HeatFill: View {
 
 // MARK: - Workout and progress
 
-/// Today's workout as one bar: longer parts take more minutes.
-struct WorkoutStrip: View {
-    let minutes: [Int]
-    @Binding var selected: Int
-    let names: [String]
-    var body: some View {
-        GeometryReader { g in
-            let gap: CGFloat = 4, weights = minutes.enumerated().map { CGFloat(max($0.element, 1)) * ($0.offset == selected ? 1.25 : 1) }
-            let unit = (g.size.width - gap * CGFloat(max(0, minutes.count - 1))) / max(weights.reduce(0, +), 1)
-            HStack(spacing: gap) {
-                ForEach(Array(minutes.enumerated()), id: \.offset) { i, m in
-                    let on = i == selected
-                    Button { withAnimation(.easeOut(duration: 0.25)) { selected = i } } label: {
-                        Text("\(m)").font(Typo.jakarta(14, .heavy)).foregroundStyle(on ? .white : Brand.blueInk).lineLimit(1).minimumScaleFactor(0.5)
-                            .frame(width: max(2, unit * weights[i]), height: g.size.height)
-                            .background(on ? Brand.blue : Brand.blueBorder.opacity(0.75), in: RoundedRectangle(cornerRadius: min(12, unit * weights[i] / 3)))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel((i < names.count ? names[i] + ", " : "") + tr("{0} min", m)).accessibilityAddTraits(on ? .isSelected : [])
-                }
-            }
-        }
-        .frame(height: 104)
-    }
-}
-
 /// A lift a month ago and today, on the way to a goal.
 struct RaceLane: View {
     let name: String, then: Double, now: Double, goal: Double

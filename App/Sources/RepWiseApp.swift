@@ -49,9 +49,9 @@ struct RepWiseApp: App {
 
 /// App lifecycle: Splash → 1 Sign in → 2 Health & safety → 3 Health check → 4 Your details → Main.
 struct RootView: View {
-    @State private var pendingBadge: EarnedBadge?
+    @State private var pendingWins: [Win] = []
     @State private var pendingLevel: Xp.Level?
-    @State private var wonBadge: BadgeRef?
+    @State private var wins: WinBatch?
     @State private var levelUp = false
     @State private var recap: RecapRef?
     @AppStorage("crew_recap_week") private var recapSeen = ""
@@ -69,7 +69,7 @@ struct RootView: View {
     @Environment(\.requestReview) private var requestReview
 
     private func offerRecap() {
-        guard splashDone, recap == nil, model.active == nil, model.celebration == nil, wonBadge == nil, !levelUp, let r = partner.weekRecap() else { return }
+        guard splashDone, recap == nil, model.active == nil, model.celebration == nil, wins == nil, !levelUp, let r = partner.weekRecap() else { return }
         let ref = RecapRef(recap: r)
         if ref.id != recapSeen { recap = ref }
     }
@@ -145,24 +145,24 @@ struct RootView: View {
         }
         .onChange(of: partner.events.count) { _, _ in model.liveEventsChanged() }
         .onChange(of: partner.liveConnected) { _, _ in model.liveEventsChanged() }
-        // Your best new badge first, then the new level, once the summary is closed.
+        // What you earned first (your week, a strength goal, your best new badge), then the new level, once the summary is closed.
         .onChange(of: model.celebration == nil) { _, closed in
-            if !closed, let c = model.celebration { pendingBadge = c.badges.max { $0.def.tier < $1.def.tier }; pendingLevel = c.facts.flatMap { $0.leveledUp ? $0.levelAfter : nil } }
-            else if closed { DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { if let b = pendingBadge { pendingBadge = nil; wonBadge = BadgeRef(badge: b) } else if pendingLevel != nil { levelUp = true } } }
+            if !closed, let c = model.celebration { pendingWins = c.wins; pendingLevel = c.facts.flatMap { $0.leveledUp ? $0.levelAfter : nil } }
+            else if closed { DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { if !pendingWins.isEmpty { wins = WinBatch(wins: pendingWins); pendingWins = [] } else if pendingLevel != nil { levelUp = true } } }
         }
-        .sheet(item: $wonBadge, onDismiss: { if pendingLevel != nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { levelUp = true } } }) { r in BadgeSheet(b: r.badge) }
+        .fullScreenCover(item: $wins, onDismiss: { if pendingLevel != nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { levelUp = true } } }) { b in WinView(wins: b.wins) { wins = nil } }
         .sheet(isPresented: $levelUp, onDismiss: { pendingLevel = nil }) { if let l = pendingLevel { LevelUpView(level: l) } }
         // The crew's week, once, from Sunday evening to Tuesday, when nothing else is on the screen.
         .onChange(of: partner.feed.count) { _, _ in offerRecap() }
         .onChange(of: scenePhase) { _, p in if p == .active { offerRecap() } }
         .sheet(item: $recap, onDismiss: {}) { r in CrewRecapView(r: r.recap).onDisappear { recapSeen = r.id } }
         // Founding member: shown once, after the workout's own celebration is closed.
-        .sheet(isPresented: Binding(get: { model.founderCelebration != nil && model.celebration == nil },
+        .sheet(isPresented: Binding(get: { model.founderCelebration != nil && model.celebration == nil && wins == nil && pendingWins.isEmpty },
                                     set: { if !$0 { model.founderCelebration = nil } })) {
             if let n = model.founderCelebration { FounderCelebrationView(number: n) }
         }
-        // The rating prompt waits until the celebration is closed.
-        .onChange(of: model.askReview && model.celebration == nil && model.founderCelebration == nil) { _, ready in
+        // The rating prompt waits until the summary and your wins are closed.
+        .onChange(of: model.askReview && model.celebration == nil && model.founderCelebration == nil && wins == nil && pendingWins.isEmpty) { _, ready in
             if ready { model.askReview = false; requestReview() }
         }
         .tint(Brand.blue)

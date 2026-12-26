@@ -96,6 +96,12 @@ struct GalleryRoot: View {
         case "records": return nav(RecordsView(open: { _ in }))
         case "badges": return nav(BadgesView())
         case "badge": return AnyView(BadgeSheet(b: badge))
+        case "win-week", "win-week-half", "win-week-done", "win-goal", "win-goal-half", "win-goal-done", "win-badge", "win-badge-half", "win-badge-done", "win-share":
+            let win: Win = n.contains("week") ? Win(kind: .week, lines: [tr("WEEK {0}", 8), tr("DONE")], top: "Mon  Wed  Fri  Sat", sub: tr("{0} of {1} workouts", 4, 4))
+                : n.contains("badge") ? Wins.badge(badge) : Win(kind: .strength, lines: Wins.split(ex.name) + ["225"], top: tr("Goal reached"), sub: tr("{0} estimated max", "lb"))
+            let half: CGFloat = n.contains("week") ? 1.3 : n.contains("goal") ? 1.1 : 0.7
+            return AnyView(WinView(wins: [win], startAt: n.contains("half") ? half : n.contains("done") || n.contains("share") ? 9 : nil, share: n.contains("share")) {})
+        case "win-picture": return Slab.picture(SlabContent(win: Win(kind: .week, lines: ["WEEK 8", "DONE"], top: "Mon  Wed  Fri  Sat", sub: "4 of 4 workouts"), page: .win, hide: false, badges: [], records: [])).map { AnyView(Image(uiImage: $0).resizable().scaledToFit()) } ?? AnyView(Text("none"))
         case "level": return AnyView(LevelUpView(level: Xp.level(5000)))
         case "founder": return AnyView(FounderCelebrationView(number: 12))
         case "goals": return nav(GoalsPage())

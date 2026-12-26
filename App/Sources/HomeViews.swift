@@ -234,7 +234,6 @@ struct HomeView: View {
 struct TrainView: View {
     @Environment(AppModel.self) private var model
     let goToWorkout: () -> Void
-    @State private var part = 0
     @State private var programs = false
     @State private var routines = false
     @State private var browse = false
@@ -242,6 +241,8 @@ struct TrainView: View {
     @State private var page: ExerciseInfo?
     @State private var recent: Int64?
     @State private var fromTrain = false
+    @State private var days = false
+    @State private var time = false
     @Environment(\.fluidSpace) private var space
 
     var body: some View {
@@ -249,15 +250,8 @@ struct TrainView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(tr("Train")).font(Typo.jakarta(28, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink).padding(.top, 14)
-                    dayPills
                     todayCard
-                    HStack(spacing: 8) {
-                        tile("list.bullet", tr("Routines")) { routines = true }
-                        tile("book", tr("Programs")) { programs = true }
-                        tile("plus", tr("Empty"), enabled: model.active == nil, label: tr("Empty workout")) { model.startEmptyWorkout(); goToWorkout() }
-                        tile("magnifyingglass", tr("Exercises")) { browse = true }
-                    }
-                    beatCard
+                    links
                     if !model.history.isEmpty {
                         Text(tr("RECENT")).font(Typo.caps).foregroundStyle(Brand.muted).padding(.top, 6)
                         ForEach(model.history.prefix(2)) { h in recentRow(h) }
@@ -268,6 +262,8 @@ struct TrainView: View {
             .tabPage()
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $recent) { id in WorkoutDetailView(workoutId: id) }
+            .sheet(isPresented: $days) { daySheet }
+            .sheet(isPresented: $time) { timeSheet }
             .sheet(isPresented: $programs) { ProgramsTab(onStarted: { programs = false }, startOnRoutines: false, showsDone: true, single: true) }
             .sheet(isPresented: $routines) { ProgramsTab(onStarted: { routines = false; goToWorkout() }, startOnRoutines: true, showsDone: true, single: true) }
             // Exercises: browse the library; picking one opens its page (pictures, how-to, your progress).
@@ -278,38 +274,7 @@ struct TrainView: View {
         }
     }
 
-    /// This week's days: today is lit; a later one can be done today instead (they swap places).
-    @ViewBuilder private var dayPills: some View {
-        let week = model.programWeek
-        if week.count > 1, model.active == nil {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(week, id: \.position) { d in
-                        Button { if d.state == .later { model.swapProgramDay(d.position) } } label: {
-                            VStack(spacing: 2) {
-                                Text(d.state == .done ? tr("Done") + " ✓" : d.state == .today ? tr("Today") : tr("Later")).font(Typo.small.weight(.semibold))
-                                    .foregroundStyle(d.state == .done ? Brand.up : d.state == .today ? Brand.link : Brand.muted)
-                                Text(d.day.title).font(Typo.bodyBold).foregroundStyle(d.state == .done ? Brand.muted : Brand.ink)
-                            }
-                            .padding(.horizontal, 16).padding(.vertical, 10)
-                            .background(d.state == .today ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 20))
-                            .overlay(RoundedRectangle(cornerRadius: 20).stroke(d.state == .today ? Brand.blueBorder : Brand.line))
-                        }
-                        .buttonStyle(.plain).disabled(d.state == .done)
-                        .accessibilityAddTraits(d.state == .today ? .isSelected : [])
-                    }
-                }
-            }
-        }
-    }
-
-    private func partLine(_ item: PlannedExercise) -> String {
-        guard let s = item.sets.first else { return "" }
-        let w = (s.weightKg ?? 0) > 0 ? " · " + Units.w(s.weightKg ?? 0) : ""
-        return (item.exercise.timed ? tr("{0} × {1} s", item.sets.count, s.reps) : "\(item.sets.count) × \(s.reps)") + w + " · " + tr("about {0} min", max(1, Int(SessionPlanner.estimateMinutes([item]).rounded())))
-    }
-
-    /// Today's workout: one bar of its exercises, how long you have, and Start.
+    /// Today's workout on one card: which program, its exercises as pictures, how long you have, and Start.
     private var todayCard: some View {
         let p = model.plan
         let running = model.active != nil
@@ -320,34 +285,30 @@ struct TrainView: View {
             return tr("PICKED BY THE COACH")
         }()
         return RedCard(hot: true) {
-            // The workout as one bar: longer parts take more minutes. Tap one to see it.
-            if !rest, !running, let items = p?.items, !items.isEmpty {
-                let at = min(part, items.count - 1), it = items[at]
-                WorkoutStrip(minutes: items.map { max(1, Int(SessionPlanner.estimateMinutes([$0]).rounded())) }, selected: $part, names: items.map(\.exercise.name))
-                HStack(spacing: 12) {
-                    TurnsOver(name: it.exercise.name) { ExerciseThumb(name: $0, size: 48) }.fluidSource("train-" + it.exercise.name)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(it.exercise.name).font(Typo.bodyBold).foregroundStyle(Brand.ink)
-                        Small(partLine(it))
-                    }
-                    Spacer(minLength: 0)
-                }
-                .contentShape(Rectangle()).onTapGesture { fromTrain = true; page = it.exercise }
-                .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton).accessibilityHint(tr("How to do it"))
-            }
             VStack(alignment: .leading, spacing: 2) {
-                Text(label).font(Typo.small.weight(.heavy)).foregroundStyle(Brand.link)
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(label).font(Typo.small.weight(.heavy)).foregroundStyle(Brand.link).frame(maxWidth: .infinity, alignment: .leading)
+                    if !running, model.programWeek.contains(where: { $0.state == .later }) {
+                        Button(tr("Change day")) { days = true }.font(Typo.label).foregroundStyle(Brand.link).buttonStyle(.plain).frame(minHeight: 44)
+                    }
+                }
                 Text(rest ? (p == nil ? tr("Updating today's plan…") : tr("Rest day")) : model.active?.title ?? p?.title ?? "")
                     .font(Typo.jakarta(28, .heavy, relativeTo: .title)).foregroundStyle(Brand.ink)
-                if !rest, !running, let p {
-                    Text((p.items.count == 1 ? tr("1 exercise") : tr("{0} exercises", p.items.count)) + " · " + tr("about {0} min", p.estimatedMinutes))
-                        .font(Typo.body).foregroundStyle(Brand.muted)
-                }
             }
-            if !running && !rest {
-                HStack(spacing: 12) {
-                    Text(tr("Minutes")).font(Typo.bodyBold).foregroundStyle(Brand.ink)
-                    Segments(options: [(30, "30"), (45, "45"), (60, "60"), (0, tr("Full"))], selected: model.profile?.sessionMinutes ?? 0) { model.setSessionMinutes($0 > 0 ? $0 : nil) }
+            if !rest, !running, let p {
+                pictures(p.items)
+                HStack(spacing: 10) {
+                    Text(p.items.count == 1 ? tr("1 exercise") : tr("{0} exercises", p.items.count)).font(Typo.body).foregroundStyle(Brand.muted).frame(maxWidth: .infinity, alignment: .leading)
+                    Button { time = true } label: {
+                        HStack(spacing: 6) {
+                            Text(tr("{0} min", p.estimatedMinutes)).font(Typo.bodyBold)
+                            Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(Brand.muted)
+                        }
+                        .foregroundStyle(Brand.ink).padding(.horizontal, 16).frame(minHeight: 44)
+                        .background(Brand.card, in: Capsule()).overlay(Capsule().stroke(Brand.line)).contentShape(Capsule())
+                    }
+                    .buttonStyle(SquishStyle())
+                    .accessibilityLabel(tr("about {0} min", p.estimatedMinutes)).accessibilityHint(tr("How long do you have?"))
                 }
             }
             if !rest {
@@ -360,41 +321,76 @@ struct TrainView: View {
         }
     }
 
-    @ViewBuilder private var beatCard: some View {
-        let rows: [(String, (Double, Int), (Double, Int))] = model.active != nil ? [] : Array((model.plan?.items ?? []).compactMap { i -> (String, (Double, Int), (Double, Int))? in
-            guard let last = model.lastSet(of: i.exercise.id), last.0 > 0, let goal = i.sets.first, let kg = goal.weightKg, kg > 0 else { return nil }
-            return (i.exercise.name, last, (kg, goal.reps))
-        }.prefix(3))
-        if !rows.isEmpty {
-            RedCard {
-                Text(tr("Try to beat last time")).font(Typo.title).foregroundStyle(Brand.ink)
-                ForEach(Array(rows.enumerated()), id: \.offset) { _, x in
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(x.0).font(Typo.bodyBold).foregroundStyle(Brand.ink)
-                            Text(tr("Last time {0}", "\(Units.w(x.1.0)) × \(x.1.1)")).font(Typo.small).foregroundStyle(Brand.muted)
-                        }
-                        Spacer()
-                        Text("\(Units.num(x.2.0)) × \(x.2.1)").font(Typo.number(28)).foregroundStyle(Brand.ink)
-                    }
+    /// Up to four pictures; with more exercises, three and "+2". A picture opens how to do it.
+    private func pictures(_ items: [PlannedExercise]) -> some View {
+        let shown = Array(items.prefix(items.count > 4 ? 3 : 4))
+        return HStack(spacing: 8) {
+            ForEach(Array(shown.enumerated()), id: \.offset) { _, it in
+                Button { fromTrain = true; page = it.exercise } label: {
+                    GeometryReader { g in ExerciseThumb(name: it.exercise.name, size: g.size.width) }.aspectRatio(1, contentMode: .fit).contentShape(Rectangle())
                 }
-                Text(tr("Suggestions only. You decide what to lift.")).font(Typo.small).foregroundStyle(Brand.muted)
+                .buttonStyle(SquishStyle()).fluidSource("train-" + it.exercise.name)
+                .accessibilityLabel(it.exercise.name).accessibilityHint(tr("How to do it"))
+            }
+            if items.count > 4 {
+                Text("+\(items.count - 3)").font(Typo.number(26)).foregroundStyle(Brand.link)
+                    .frame(maxWidth: .infinity).aspectRatio(1, contentMode: .fit)
+                    .background(Brand.card, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line))
+            }
+            // Fewer than four: the pictures keep their size.
+            ForEach(0..<max(0, 4 - items.count), id: \.self) { _ in Color.clear.aspectRatio(1, contentMode: .fit) }
+        }
+    }
+
+    /// Everything else you can start or look up, one line each.
+    private var links: some View {
+        VStack(spacing: 0) {
+            link("list.bullet", tr("My routines")) { routines = true }
+            Divider().overlay(Brand.line)
+            link("book", tr("Programs")) { programs = true }
+            Divider().overlay(Brand.line)
+            link("magnifyingglass", tr("All exercises")) { browse = true }
+            if model.active == nil {
+                Divider().overlay(Brand.line)
+                link("plus", tr("Start an empty workout")) { model.startEmptyWorkout(); goToWorkout() }
+            }
+        }
+        .padding(.horizontal, 16)
+        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+    }
+
+    private func link(_ icon: String, _ title: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: icon).font(.system(size: 18, weight: .semibold)).foregroundStyle(Brand.link).frame(width: 26)
+                Text(title).font(Typo.bodyBold).foregroundStyle(Brand.ink).frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Brand.muted)
+            }
+            .frame(minHeight: 56).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// This week's days: a later one can be done today instead (they swap places).
+    private var daySheet: some View {
+        PickSheet(title: tr("Which day?")) {
+            ForEach(model.programWeek, id: \.position) { d in
+                PickRow(title: d.day.title, note: d.state == .done ? tr("Done") : d.state == .today ? tr("Today") : tr("Later"), on: d.state == .today, enabled: d.state != .done) {
+                    if d.state == .later { model.swapProgramDay(d.position) }
+                    days = false
+                }
             }
         }
     }
 
-    private func tile(_ icon: String, _ title: String, enabled: Bool = true, label: String? = nil, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 8) {
-                Image(systemName: icon).font(.system(size: 22, weight: .semibold)).foregroundStyle(Brand.link).frame(height: 26)
-                Text(title).font(Typo.small.weight(.semibold)).foregroundStyle(Brand.ink).lineLimit(1).minimumScaleFactor(0.75)
+    private var timeSheet: some View {
+        let now = model.profile?.sessionMinutes ?? 0
+        return PickSheet(title: tr("How long do you have?")) {
+            ForEach([30, 45, 60, 0], id: \.self) { m in
+                PickRow(title: m == 0 ? tr("The full workout") : tr("{0} min", m), note: nil, on: m == now) { model.setSessionMinutes(m > 0 ? m : nil); time = false }
             }
-            .padding(.horizontal, 2).frame(maxWidth: .infinity, minHeight: 84)
-            .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
-            .opacity(enabled ? 1 : 0.5)
         }
-        .buttonStyle(SquishStyle()).disabled(!enabled).accessibilityLabel(label ?? title)
     }
 
     private func recentRow(_ h: HistoryItem) -> some View {
@@ -416,6 +412,45 @@ struct TrainView: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// A short list to pick one thing from, just tall enough for its rows.
+struct PickSheet<Rows: View>: View {
+    let title: String
+    @ViewBuilder let rows: () -> Rows
+    @State private var height: CGFloat = 320
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(title).font(Typo.title).foregroundStyle(Brand.ink).padding(.bottom, 4)
+                rows()
+            }
+            .padding(.horizontal, 18).padding(.top, 26).padding(.bottom, 16)
+            .background(GeometryReader { g in Color.clear.onAppear { height = g.size.height }.onChange(of: g.size.height) { _, h in height = h } })
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .background(Brand.page)
+        .presentationDetents([.height(height), .large]).presentationDragIndicator(.visible)
+    }
+}
+
+struct PickRow: View {
+    let title: String, note: String?, on: Bool
+    var enabled = true
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack {
+                Text(title).font(Typo.bodyBold).foregroundStyle(enabled ? Brand.ink : Brand.muted).frame(maxWidth: .infinity, alignment: .leading)
+                if let note { Text(note).font(Typo.small).foregroundStyle(Brand.muted) }
+                if on { Image(systemName: "checkmark").font(.subheadline.weight(.bold)).foregroundStyle(Brand.link) }
+            }
+            .padding(.horizontal, 16).frame(minHeight: 54)
+            .background(on ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(on ? Brand.blueBorder : Brand.line)).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).disabled(!enabled).accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
