@@ -17,6 +17,13 @@ final class I18nTests: EngineTestCase {
         I18n.setLanguage("es-MX"); XCTAssertEqual("es", I18n.lang)
     }
 
+    /// The number box in the workout has room for about 5 letters.
+    func testShortRepsFitTheNumberBox() {
+        for l in I18n.supported { I18n.setLanguage(l); XCTAssertLessThanOrEqual(I18n.shortReps.count, 5) }
+        I18n.setLanguage("fr"); XCTAssertEqual("rép.", I18n.shortReps)
+        I18n.setLanguage("en")
+    }
+
     func testFrenchPlanNotesAndLabels() {
         I18n.setLanguage("fr")
         let plan = ProgressionEngine.generate(profile: profile, exercises: library, history: [:], now: 0)

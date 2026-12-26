@@ -23,6 +23,9 @@ public enum I18n {
         setLanguage(pick)
     }
 
+    /// "reps" for tight places like the number box, where "répétitions" gets cut off.
+    public static var shortReps: String { lang == "fr" ? "rép." : "reps" }
+
     static func table() -> [String: String]? {
         switch lang {
         case "fr": return I18nTables.fr
