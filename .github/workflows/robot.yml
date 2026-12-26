@@ -8,19 +8,22 @@ on:
     branches: [robot-go]
 jobs:
   robot:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     strategy:
       fail-fast: false
       matrix:
         pages:
-          - "train rest settings"
+          - "home train progress history today workout one-set rest celebrate win-week-done win-goal-done win-badge-done win-share"
+          - "programs quiz routine picker exercise howto avoid plates ask strength records badges goals goal-new muscles recovery month balance review share-week detail"
+          - "community you settings training look health data help privacy notifications pro invite edit-profile crew compete challenges boards"
+          - "friends requests together duel compare make search saved shared report person bell post comments copy composer signin consent ask-goal ask-days body account"
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - run: brew install xcodegen && xcodegen generate --spec robot.yml
       - name: Build
         run: |
-          xcodebuild build-for-testing -project Ironcue.xcodeproj -scheme Robot -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=x86_64 \
+          xcodebuild build-for-testing -project Ironcue.xcodeproj -scheme Robot -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 \
             SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) TEST_TOOLS' CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO AD_HOC_CODE_SIGNING_ALLOWED=YES > build.log 2>&1 || (grep -E "error:" build.log | sort -u | head -40; exit 1)
       - name: Tap
         env:
