@@ -253,13 +253,15 @@ struct PhotoSteps: View {
 /// The ring around a photo while it's being checked. Stands still with Reduce Motion.
 private struct Turning: View {
     @Environment(\.accessibilityReduceMotion) private var still
-    @State private var on = false
     var body: some View {
-        ZStack {
-            Circle().stroke(Brand.line, lineWidth: 5)
-            Circle().trim(from: 0, to: 0.3).stroke(Brand.link, style: StrokeStyle(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(on ? 270 : -90))
-                .animation(still ? nil : .linear(duration: 1.2).repeatForever(autoreverses: false), value: on)
+        // Worked out from the clock, so nothing else on the page can join the animation.
+        TimelineView(.animation(paused: still)) { t in
+            let turn = still ? 0 : t.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.2) / 1.2 * 360
+            ZStack {
+                Circle().stroke(Brand.line, lineWidth: 5)
+                Circle().trim(from: 0, to: 0.3).stroke(Brand.link, style: StrokeStyle(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(turn - 90))
+            }
         }
-        .padding(3).onAppear { on = !still }.accessibilityHidden(true)
+        .padding(3).accessibilityHidden(true)
     }
 }
