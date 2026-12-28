@@ -1,7 +1,7 @@
 name: Robot
 # A robot opens every page in the simulator and taps its buttons. Test data and a pretend server only.
 permissions:
-  contents: read
+  contents: write   # only to put the pictures on a ci-robot branch
 on:
   workflow_dispatch:
   push:
@@ -14,8 +14,7 @@ jobs:
       max-parallel: 5
       matrix:
         include:
-          - { device: "iPhone 16", pages: "community you settings training look health data help" }
-          - { device: "iPhone 16", pages: "privacy notifications pro invite edit-profile crew compete challenges boards" }
+          - { device: "iPhone 16", pages: "privacy notifications pro invite edit-profile crew compete challenges boards photo-checking photo-up photo-no photo-wait photo-down photo-declined" }
           - { device: "iPad", pages: "home train progress history today workout one-set rest celebrate win-week-done win-goal-done win-badge-done win-share" }
           - { device: "iPad", pages: "programs quiz routine picker exercise howto avoid plates ask strength records badges goals goal-new muscles recovery month balance review share-week detail" }
           - { device: "iPad", pages: "community you settings training look health data help privacy notifications pro invite edit-profile crew compete challenges boards" }
@@ -44,13 +43,18 @@ jobs:
           [ $r = 0 ] || (grep -A14 "Testing failed" test.log; tail -25 test.log) | cut -c1-300
           ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i "^Ironcue" | head || true
           exit $r
-      - name: Pictures
+      - name: Pictures (test data) on a ci-robot branch
         if: always()
-        run: xcrun xcresulttool export attachments --path out.xcresult --output-path pics || true
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        if: always()
-        with:
-          name: pics-${{ strategy.job-index }}
-          path: pics
-          if-no-files-found: ignore
-          retention-days: 7
+        run: |
+          xcrun xcresulttool export attachments --path out.xcresult --output-path pics || exit 0
+          python3 - <<'PY'
+          import json, os
+          os.makedirs("small", exist_ok=True)
+          for t in json.load(open("pics/manifest.json")):
+              for a in t["attachments"]:
+                  name = a.get("suggestedHumanReadableName", a["exportedFileName"]).split("_")[0]
+                  os.system(f"sips -s format jpeg -Z 1100 'pics/{a['exportedFileName']}' --out 'small/{name}.jpg' >/dev/null")
+          PY
+          cd small && git init -q -b "ci-robot-${{ strategy.job-index }}" && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Robot pictures (test data)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "ci-robot-${{ strategy.job-index }}"
