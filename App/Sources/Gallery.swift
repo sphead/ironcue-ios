@@ -123,6 +123,10 @@ struct GalleryRoot: View {
         case "pro": return nav(ProView())
         case "invite": return nav(InviteView())
         case "edit-profile": return nav(ProfileEditor(asPage: true))
+        case "photo-checking", "photo-up", "photo-no", "photo-wait", "photo-down", "photo-declined":
+            let img = UIImage(named: "AppIcon") ?? UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64)).image { c in UIColor.systemTeal.setFill(); c.fill(CGRect(x: 0, y: 0, width: 64, height: 64)) }
+            let step: PhotoStep = switch n { case "photo-checking": .checking(img); case "photo-up": .up(img); case "photo-no": .refused(Data()); case "photo-wait": .waiting(img); case "photo-down": .noCheck(Data()); default: .declined }
+            return nav(RedPage("Edit profile") { PhotoSteps(step: step, busy: step.isChecking, note: nil, name: "Sam", username: nil, isPublic: true, pick: .constant(nil), onRemove: {}, onAsk: {}, onRetry: {}) })
         case "crew": return AnyView(TogetherView())
         case "crew-pick": return nav(RedPage("Crew") { CrewSizeCard(crew: sample(3, notice: true), openPro: {}) })
         case "crew-smaller": return nav(RedPage("Crew") { CrewSizeCard(crew: sample(3, notice: true, mine: false), openPro: {}) })

@@ -634,9 +634,27 @@ enum SocialAPI {
         return d
     }
 
-    static func setPhoto(_ jpeg: Data) async -> Outcome<Void> {
+    /// What happened to a photo you sent. `up`: it's there. `review`: a person looks first. `nudity`: refused, not kept.
+    /// `noCheck`: the check didn't work, nothing changed.
+    enum PhotoAnswer { case up, review, nudity, noCheck }
+
+    static func photoAnswer(code: Int, _ body: [String: Any]?) -> PhotoAnswer? {
+        if (200..<300).contains(code), let body {
+            if body["review"] as? Bool == true { return .review }
+            return (body["key"] as? String).map(validKey) == true ? .up : nil
+        }
+        switch body?["error"] as? String { case "nudity": return .nudity; case "check_down": return .noCheck; default: return nil }
+    }
+
+    /// Your photo that waits for a person ("waiting", with its key), "declined" or "none".
+    static func photoState() async -> Outcome<(state: String, key: String?)> {
+        await call("GET", "/v1/me/photo", nil) { o in (o["state"] as? String).map { ($0, (o["key"] as? String).flatMap { validKey($0) ? $0 : nil }) } }
+    }
+
+    /// `ask`: "you got it wrong", so a person looks.
+    static func setPhoto(_ jpeg: Data, ask: Bool = false) async -> Outcome<PhotoAnswer> {
         guard let token = SessionKeychain.token else { return .failed(message("signed_out", code: 401), code: 401) }
-        guard let url = URL(string: IroncueAPI.base.absoluteString + "/v1/me/photo") else { return .failed(message("", code: 0), code: 0) }
+        guard let url = URL(string: IroncueAPI.base.absoluteString + "/v1/me/photo" + (ask ? "?ask=1" : "")) else { return .failed(message("", code: 0), code: 0) }
         var r = URLRequest(url: url)
         r.httpMethod = "PUT"
         r.setValue("Bearer \(token)", forHTTPHeaderField: "authorization")
@@ -644,9 +662,10 @@ enum SocialAPI {
         r.httpBody = jpeg
         guard let (d, resp) = try? await session.data(for: r) else { return .failed(message("offline", code: 0), code: 0) }
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-        if (200..<300).contains(code) { return .ok(()) }
-        let e = ((try? JSONSerialization.jsonObject(with: d)) as? [String: Any])?["error"] as? String
-        return .failed(e == "under_review" ? tr("Your photo was reported and is being reviewed. You can change it after that.") : tr("Your photo couldn't be saved. Try again."), code: code)
+        let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any]
+        if let a = photoAnswer(code: code, o) { return .ok(a) }
+        let e = o?["error"] as? String
+        return .failed(e == "too_many_photos" ? tr("That's a lot of photos for one day. Try again tomorrow.") : e == "under_review" ? tr("Your photo was reported and is being reviewed. You can change it after that.") : tr("Your photo couldn't be saved. Try again."), code: code)
     }
 
     private static func call<T>(_ method: String, _ path: String, _ body: [String: Any]?, auth: Bool = true,
