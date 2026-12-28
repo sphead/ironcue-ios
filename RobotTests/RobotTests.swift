@@ -17,6 +17,7 @@ final class RobotTests: XCTestCase {
             app.launch()
             guard app.wait(for: .runningForeground, timeout: 40) else { XCTFail("\(page): didn't open"); continue }
             sleep(6)
+            let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); shot.name = page; shot.lifetime = .keepAlways; add(shot)
             var tapped: [String] = [], seen = Set<String>()
             for _ in 0..<14 {
                 guard app.state == .runningForeground else { break }
