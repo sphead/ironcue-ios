@@ -491,7 +491,22 @@ final class PartnerModel {
     func sendRest(seconds: Int) { send(["type": "rest", "seconds": seconds]) }
     func sendFinish(sets: Int, volumeKg: Double) { send(["type": "finish", "sets": sets, "volumeKg": volumeKg]) }
     /// A cheer for everyone, or (with `to`) a reaction to someone's exercise or set.
+    /// It flies up on your screen too, so you see it left. Nil emoji: it couldn't be sent.
+    struct SentCheer: Equatable { let id = UUID(); let emoji: String?; let text: String }
+    private(set) var sentCheer: SentCheer?
+    @ObservationIgnored private var lastCheer = Date.distantPast
+
     func cheer(_ emoji: String, to: String? = nil, exercise: String? = nil, set: Int? = nil) {
+        // Tapping very fast sends one, so cheers can't use up the session's room for sets.
+        guard Date().timeIntervalSince(lastCheer) > 0.6 else { return }
+        lastCheer = Date()
+        guard liveConnected, socket != nil else { sentCheer = SentCheer(emoji: nil, text: tr("Not sent. Reconnecting…")); return }
+        let others = crewLive().map(\.progress)
+        let who = to != nil ? others.first { $0.userId == to }?.name : others.count == 1 ? others[0].name : nil
+        let text = who.map { tr("Sent {0} to {1}", emoji, $0) } ?? tr("Sent {0} to everyone", emoji)
+        sentCheer = SentCheer(emoji: emoji, text: text)
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        UIAccessibility.post(notification: .announcement, argument: text)
         var m: [String: Any] = ["type": "cheer", "emoji": emoji]
         if let to {
             m["to"] = to

@@ -340,6 +340,26 @@ final class AppModel {
         backup.changed()
     }
 
+    /// Only the workout you're in changed. Everything else (history, records, stats, the next plan) comes from finished
+    /// workouts, so working it all out again for each set only made the screen wait.
+    private func refreshWorkout() {
+        active = store.activeWorkout
+        deleted = active == nil ? store.deletedWorkout() : nil
+        inviteWatch()
+        friendsWatch()
+        updateLiveActivity()
+        backup.changed()
+    }
+
+    /// A workout just opened: show it now, work out the rest once the page is there.
+    private func refreshOpened() {
+        refreshWorkout()
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(1.2))
+            self?.refresh()
+        }
+    }
+
     private func replan() {
         var options = choices.options
         options.programDay = store.programDayToday(pro: pro, crewUnlocked: crewUnlocked)
@@ -663,10 +683,13 @@ final class AppModel {
     func startPlannedWorkout() {
         guard let p = plan, active == nil, !p.items.isEmpty else { return }
         store.startFromPlan(p)
-        refresh()
+        refreshOpened()
     }
 
-    func startEmptyWorkout() { store.startEmpty(); refresh() }
+    /// Before the app goes away: everything you logged is on the phone.
+    func flush() { store.flush() }
+
+    func startEmptyWorkout() { store.startEmpty(); refreshOpened() }
     func addExercise(_ id: Int64) { store.addExercise(id); refresh() }
     /// Several at once, in the order you picked them.
     func addExercises(_ ids: [Int64]) {
@@ -678,15 +701,15 @@ final class AppModel {
     func coachNext(_ id: Int64) -> PlannedExercise? { store.nextFor(id) }
     /// Your recent numbers per exercise, for the exercise picker cards.
     func exerciseTrends() -> [Int64: ExerciseTrend] { ExerciseTrends.compute(completedSets) }
-    func addSet(order: Int) { store.addSet(order: order); refresh() }
-    func removeLastSet(order: Int) { store.removeLastSet(order: order); refresh() }
+    func addSet(order: Int) { store.addSet(order: order); refreshWorkout() }
+    func removeLastSet(order: Int) { store.removeLastSet(order: order); refreshWorkout() }
     func removeExercise(order: Int) {
         // Training live: a removed exercise you hadn't started counts as skipped for friends doing your workout.
         if let partner, partner.live != nil, let b = active?.blocks.first(where: { $0.order == order }),
            !b.sets.contains(where: \.completed), let name = canonicalName(b.sets[0].exerciseId) { partner.sendSkip(name) }
         store.removeExercise(order: order); refresh()
     }
-    func updateSet(_ s: WorkoutSet) { store.updateSet(s); refresh() }
+    func updateSet(_ s: WorkoutSet) { store.saveBehind { store.updateSet(s) }; refreshWorkout() }
 
     /// Logs a set (completes it) and starts the rest timer.
     /// (exercise position, message) after the coach changed the rest of an exercise mid-workout.
@@ -733,6 +756,11 @@ final class AppModel {
 
     func rateSet(_ id: Int64, _ rir: Int) {
         guard let w = active, let s = w.sets.first(where: { $0.id == id && $0.completed }) else { return }
+        store.saveBehind { rate(s, rir, w) }
+        refreshWorkout()
+    }
+
+    private func rate(_ s: WorkoutSet, _ rir: Int, _ w: Workout) {
         var rated = s
         rated.rir = min(3, max(0, rir))
         store.updateSet(rated)
@@ -749,7 +777,6 @@ final class AppModel {
                 adjustNote = nil
             } else { adjustRemaining(after: rated) }
         }
-        refresh()
     }
 
     /// The clock started for the active workout (a set logged or Start tapped). Until then nothing goes live.
@@ -763,7 +790,7 @@ final class AppModel {
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         store.startClock(at: logged ? WorkoutClock.startFor(firstSetAt: now, createdAt: w.startedAt) : now)
         clockTapped = true
-        refresh()
+        refreshWorkout()
         goLive()
     }
 
@@ -802,9 +829,11 @@ final class AppModel {
             broke = Broke(from: before, to: t.weightKg, reps: t.reps)
             recordBurst += 1
         }
-        store.updateSet(t)
-        adjustRemaining(after: t)
-        if firstSet { startClock(logged: true) }
+        store.saveBehind {
+            store.updateSet(t)
+            adjustRemaining(after: t)
+            if firstSet { startClock(logged: true) }
+        }
         let rest = TimeInterval(restAfter(t))
         restExercise = exercise(s.exerciseId).map { I18n.english($0.name) }
         if rest <= 0 {
@@ -816,7 +845,7 @@ final class AppModel {
             restEndsAt = Date().addingTimeInterval(rest)
             scheduleRestNotification()
         }
-        refresh()
+        refreshWorkout()
         if let partner, let name = canonicalName(s.exerciseId) {
             let set = s.index + 1, kg = t.weightKg, reps = t.reps
             Task { @MainActor in
@@ -903,7 +932,7 @@ final class AppModel {
     /// True once every warm-up set of an exercise was ticked in the workout that's open.
     var warmedUp = false
 
-    func repeatWorkout(_ id: Int64) { store.repeatWorkout(id); refresh() }
+    func repeatWorkout(_ id: Int64) { store.repeatWorkout(id); refreshOpened() }
     /// A post's muscles for the small body; from its exercises when it doesn't say.
     /// The plate for a post: sets per muscle, from the post itself or from its exercises (older posts).
     func postGrooves(_ p: SocialAPI.Post) -> [Int] {
@@ -1293,7 +1322,7 @@ final class AppModel {
         let e = store.saveRoutine(r); refresh(); return e
     }
     func deleteRoutine(_ id: Int64) { store.deleteRoutine(id); refresh() }
-    func startRoutine(_ r: Routine) { store.startRoutine(r); refresh() }
+    func startRoutine(_ r: Routine) { store.startRoutine(r); refreshOpened() }
     @discardableResult func addSampleWorkouts() -> Int { let n = store.addSampleWorkouts(); refresh(); return n }
     func removeSampleWorkouts() { store.removeSampleWorkouts(); refresh() }
     func startBlock(weeks: Int) { store.startBlock(weeks: weeks); refresh() }

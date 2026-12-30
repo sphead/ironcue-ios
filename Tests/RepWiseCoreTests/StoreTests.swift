@@ -352,3 +352,31 @@ final class StoreV2Tests: EngineTestCase {
         XCTAssertFalse(s.supersetWithNext(order: 2))
     }
 }
+
+/// A logged set is saved behind the screen, but never lost and never overwritten by an older copy.
+final class SaveBehindTests: XCTestCase {
+    func testSavedOnceInOrderAndReadBack() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("save-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let s = RepWiseStore(fileURL: url)
+        s.skipSignIn()
+        _ = s.startEmpty()
+        s.addExercise(s.exercises[0].id)
+        for i in 1...60 {
+            s.saveBehind {
+                for var t in s.activeWorkout!.sets { t.weightKg = Double(i); t.completed = true; s.updateSet(t) }
+            }
+        }
+        s.flush()
+        XCTAssertTrue(RepWiseStore(fileURL: url).activeWorkout!.sets.allSatisfy { $0.weightKg == 60 && $0.completed })
+        // A normal save right after one behind the screen is the one that stays.
+        var t = s.activeWorkout!.sets[0]
+        s.saveBehind { t.weightKg = 70; s.updateSet(t) }
+        t.weightKg = 80; s.updateSet(t)
+        XCTAssertEqual(RepWiseStore(fileURL: url).activeWorkout!.sets[0].weightKg, 80)
+        // Deleting everything can't be undone by a save that was still on its way.
+        s.saveBehind { t.weightKg = 90; s.updateSet(t) }
+        s.deleteAllData()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+}

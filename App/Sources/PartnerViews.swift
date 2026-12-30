@@ -381,7 +381,9 @@ struct LiveReactionsOverlay: View {
     @Environment(PartnerModel.self) private var pm
     @State private var floaters: [Floater] = []
     @State private var banner: String?
-    @State private var seenUntil: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+    /// The server's time of the newest thing seen. Never compared with this phone's clock, which can be off.
+    @State private var seenUntil: Int64 = 0
+    @Environment(\.accessibilityReduceMotion) private var still
 
     struct Floater: Identifiable { let id = UUID(); let emoji: String; let x: CGFloat; let delay: Double; let drift: CGFloat }
 
@@ -394,7 +396,7 @@ struct LiveReactionsOverlay: View {
                 if let banner {
                     Text(banner).font(Typo.label).foregroundStyle(.white)
                         .padding(.horizontal, 16).padding(.vertical, 10)
-                        .background(Brand.ink.opacity(0.9), in: Capsule())
+                        .background(Color(hex: 0x23262E).opacity(0.94), in: Capsule())
                         .frame(maxHeight: .infinity, alignment: .top)
                         .padding(.top, 60)
                         .transition(.move(edge: .top).combined(with: .opacity))
@@ -402,30 +404,46 @@ struct LiveReactionsOverlay: View {
             }
         }
         .allowsHitTesting(false)
-        .onChange(of: pm.events.count) { _, _ in pop() }
+        .onAppear { seenUntil = newest }
+        .onChange(of: pm.events.last) { _, _ in pop() }
+        .onChange(of: pm.sentCheer) { _, s in
+            guard let s else { return }
+            if let e = s.emoji { fly(e) }
+            say(s.text)
+        }
+    }
+
+    private var newest: Int64 { pm.events.map(\.at).max() ?? 0 }
+
+    private func fly(_ emoji: String) {
+        for i in 0..<(still ? 1 : 7) {
+            floaters.append(Floater(emoji: emoji, x: still ? 0.5 : .random(in: 0.15...0.85), delay: Double(i) * 0.09, drift: still ? 0 : .random(in: -30...30)))
+        }
+    }
+
+    private func say(_ text: String) {
+        withAnimation { banner = text }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2.6))
+            if banner == text { withAnimation { banner = nil } }
+        }
     }
 
     private func pop() {
-        let fresh = pm.events.filter { $0.type == "cheer" && $0.at > seenUntil && $0.userId != pm.myId }
-        seenUntil = max(seenUntil, pm.events.map(\.at).max() ?? seenUntil)
+        let top = newest
+        // Joining (or coming back) brings everything since the start: only the last seconds of it are news.
+        let fresh = pm.events.filter { $0.type == "cheer" && $0.at > max(seenUntil, top - 15_000) && $0.userId != pm.myId }
+        seenUntil = max(seenUntil, top)
         for e in fresh.suffix(3) {
             guard let emoji = e.emoji else { continue }
-            for i in 0..<7 {
-                floaters.append(Floater(emoji: emoji, x: .random(in: 0.15...0.85), delay: Double(i) * 0.09, drift: .random(in: -30...30)))
-            }
+            fly(emoji)
             let text: String? = {
                 if e.to == pm.myId, let ex = e.exercise {
                     return e.set.map { tr("{0} {1} your {2}, set {3}", e.name, emoji, tr(ex), $0) } ?? tr("{0} {1} your {2}", e.name, emoji, tr(ex))
                 }
                 return e.to == nil ? tr("{0} sent {1}", e.name, emoji) : nil
             }()
-            if let text {
-                withAnimation { banner = text }
-                Task { @MainActor in
-                    try? await Task.sleep(for: .seconds(2.6))
-                    if banner == text { withAnimation { banner = nil } }
-                }
-            }
+            if let text { say(text) }
         }
     }
 }
