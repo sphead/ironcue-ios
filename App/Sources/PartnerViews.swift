@@ -396,7 +396,7 @@ struct LiveReactionsOverlay: View {
                 if let banner {
                     Text(banner).font(Typo.label).foregroundStyle(.white)
                         .padding(.horizontal, 16).padding(.vertical, 10)
-                        .background(Brand.ink.opacity(0.9), in: Capsule())
+                        .background(Color(hex: 0x23262E).opacity(0.94), in: Capsule())
                         .frame(maxHeight: .infinity, alignment: .top)
                         .padding(.top, 60)
                         .transition(.move(edge: .top).combined(with: .opacity))
