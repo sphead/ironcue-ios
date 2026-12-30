@@ -1235,7 +1235,8 @@ private struct LivePage: View {
         } actions: {
             Text(pm.liveConnected ? tr("Live") : tr("Reconnecting…")).font(Typo.label).foregroundStyle(pm.liveConnected ? Brand.up : Brand.behind)
         }
-        .sheet(isPresented: Binding(get: { detail != nil }, set: { if !$0 { detail = nil } })) { if let id = detail { LiveDetailSheet(userId: id) } }
+        .overlay { LiveReactionsOverlay() }   // the ones below are behind this page
+        .sheet(isPresented: Binding(get: { detail != nil }, set: { if !$0 { detail = nil } })) { if let id = detail { LiveDetailSheet(userId: id).overlay { LiveReactionsOverlay() } } }
         .alert(tr("Leave the session?"), isPresented: $leave) {
             Button(tr("Stay"), role: .cancel) {}
             Button(tr("Leave the session"), role: .destructive) { dismiss(); pm.leave(end: false) }

@@ -177,6 +177,7 @@ struct RootView: View {
                 model.backup.syncSoon()   // bring in changes from other phones
                 partner.startPolling()
             }
+            if phase != .active { model.flush() }
             if phase == .background {
                 partner.stopPolling()
                 model.backup.syncSoon()   // back up what was done in this visit
@@ -333,6 +334,7 @@ struct MainTabs: View {
                         onFinished: { showWorkout = false; showHistory = true; tab = .progress },
                         onMinimize: { showWorkout = false })
                 .environment(\.openAccount, { showWorkout = false; tab = .you })
+                .overlay { LiveReactionsOverlay() }   // the one below is behind this page
                 .fluidPage(workoutFrom.id, space(workoutFrom.tab))
                 .task {
                     // Once it's open: Home waits behind it, so minimizing goes into the bubble there.

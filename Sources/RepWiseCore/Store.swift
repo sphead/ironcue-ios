@@ -262,15 +262,38 @@ public final class RepWiseStore {
         return dir.appendingPathComponent("repwise.json")
     }
 
+    /// Every write goes through this queue, in the order it was asked for, so an older copy can never land on a newer one.
+    private let writer = DispatchQueue(label: "ironcue.save", qos: .userInitiated)
+    private var holding = false, dirty = false
+
     func save() {
+        if holding { dirty = true; return }
         guard let url = fileURL else { return }
-        if let raw = try? JSONEncoder().encode(data) {
-            #if os(iOS)
-            try? raw.write(to: url, options: [.atomic, .completeFileProtection])
-            #else
-            try? raw.write(to: url, options: .atomic)
-            #endif
-        }
+        let copy = data
+        writer.sync { Self.write(copy, to: url) }
+    }
+
+    /// Several changes, saved once, behind the screen: a logged set must not hold up what you see.
+    public func saveBehind(_ changes: () -> Void) {
+        guard !holding else { changes(); return }
+        holding = true; dirty = false
+        changes()
+        holding = false
+        guard dirty, let url = fileURL else { return }
+        let copy = data
+        writer.async { Self.write(copy, to: url) }
+    }
+
+    /// Waits until everything is on the phone (before the app goes away).
+    public func flush() { writer.sync {} }
+
+    private static func write(_ data: AppData, to url: URL) {
+        guard let raw = try? JSONEncoder().encode(data) else { return }
+        #if os(iOS)
+        try? raw.write(to: url, options: [.atomic, .completeFileProtection])
+        #else
+        try? raw.write(to: url, options: .atomic)
+        #endif
     }
 
     func newId() -> Int64 {
@@ -305,7 +328,7 @@ public final class RepWiseStore {
     public func deleteAllData() {
         data = AppData()
         Units.lbs = false
-        if let url = fileURL { try? FileManager.default.removeItem(at: url) }
+        if let url = fileURL { writer.sync { try? FileManager.default.removeItem(at: url) } }
     }
 
     // MARK: body log
