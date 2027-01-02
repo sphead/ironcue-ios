@@ -3,7 +3,7 @@
 enum I18nTables {
     static let fr: [String: String] = {
         var m = [String: String]()
-        m.reserveCapacity(3890)
+        m.reserveCapacity(3889)
         fr0(&m)
         fr1(&m)
         fr2(&m)
@@ -3342,7 +3342,6 @@ enum I18nTables {
         m["We'll review it within 24 hours. You can also block this person so you don't see their posts."] = "Nous l’examinerons sous 24 heures. Tu peux aussi bloquer cette personne pour ne plus voir ses publications."
         m["Wedge one end of a bar in a corner or landmine, hold the other end at your shoulder."] = "Cale une extrémité de la barre dans un coin ou un landmine, tiens l'autre bout à l'épaule."
         m["Week"] = "Semaine"
-        m["Week {0}"] = "Semaine {0}"
         m["Week {0} of {1}"] = "Semaine {0} sur {1}"
         m["Week {0} of {1} of {2}"] = "Semaine {0} sur {1} de {2}"
         m["Week {0} of {1} of {2}."] = "Semaine {0} sur {1} de {2}."
@@ -3445,7 +3444,7 @@ enum I18nTables {
         m["Yes, back up"] = "Oui, sauvegarder"
         m["Yes, share"] = "Oui, partager"
         m["You"] = "Toi"
-        m["You already have Pro. Your free months wait here until your plan ends."] = "Tu as déjà Pro. Tes mois gratuits t’attendent ici jusqu’à la fin de ton abonnement."
+        m["You already have Pro. Your free days wait here until your plan ends."] = "Tu as déjà Pro. Tes jours gratuits t’attendent ici jusqu’à la fin de ton abonnement."
         m["You already have a duel with this person."] = "Tu as déjà un duel avec cette personne."
         m["You already have an exercise called \"{0}\"."] = "Tu as déjà un exercice appelé « {0} »."
         m["You already used an invite code."] = "Tu as déjà utilisé un code d'invitation."
@@ -3454,9 +3453,9 @@ enum I18nTables {
         m["You beat one of your own bests."] = "Tu as battu un de tes records."
         m["You both follow each other"] = "Vous vous suivez mutuellement"
         m["You both get Pro days"] = "Vous gagnez tous deux des jours Pro"
+        m["You both skipped {0} this week. Train it together?"] = "Vous avez tous les deux sauté : {0} cette semaine. Vous l'entraînez ensemble ?"
     }
     private static func fr28(_ m: inout [String: String]) {
-        m["You both skipped {0} this week. Train it together?"] = "Vous avez tous les deux sauté : {0} cette semaine. Vous l'entraînez ensemble ?"
         m["You came back after {0} weeks off."] = "Tu es revenu après {0} semaines de pause."
         m["You can also import later in Account → Your data."] = "Tu peux aussi importer plus tard dans Compte → Tes données."
         m["You can change this any time in Account → Backup."] = "Tu peux changer ce choix en tout temps dans Compte → Sauvegarde."
@@ -3541,7 +3540,6 @@ enum I18nTables {
         m["You've hit your goal this week. Fancy a bonus session?"] = "Objectif de la semaine atteint. Une séance bonus ?"
         m["You've logged {0} different exercises."] = "Tu as noté {0} exercices différents."
         m["You've trained with Ironcue for a year."] = "Tu t'entraînes avec Ironcue depuis un an."
-        m["Your 3 months begin when you tap Start. No card, and it ends by itself."] = "Tes 3 mois commencent quand tu touches Lancer. Sans carte, et ça s’arrête tout seul."
         m["Your Pro has ended"] = "Ton Pro est terminé"
         m["Your answer isn't saved or sent anywhere; Ironcue only remembers whether it recommended seeing a doctor."] = "Ta réponse n'est ni enregistrée ni envoyée ; Ironcue retient seulement s'il a recommandé de voir un médecin."
         m["Your backup was made by a newer version of Ironcue. Update the app to restore it."] = "Votre sauvegarde vient d’une version plus récente d’Ironcue. Mettez l’application à jour pour la restaurer."
@@ -3576,12 +3574,13 @@ enum I18nTables {
         m["Your feed starts here"] = "Ton fil commence ici"
         m["Your finished piece"] = "Ta pièce terminée"
         m["Your first building goes here"] = "Ton premier immeuble ira ici"
-    }
-    private static func fr29(_ m: inout [String: String]) {
         m["Your first ring starts this week. The more you train, the thicker it gets."] = "Ton premier anneau commence cette semaine. Plus tu t'entraînes, plus il est épais."
         m["Your first weeks in the gym on machines only: easy to set up, simple to learn, and you can focus on the effort."] = "Tes premières semaines en salle, uniquement sur machines : faciles à régler, simples à apprendre, pour te concentrer sur l'effort."
+    }
+    private static func fr29(_ m: inout [String: String]) {
         m["Your first workout"] = "Ta première séance"
         m["Your free Pro ends on {0}"] = "Ton Pro gratuit se termine le {0}"
+        m["Your free days begin when you tap Start. No card, and they end by themselves. A second reward adds its days after the first."] = "Tes jours gratuits commencent quand tu touches Lancer. Sans carte, et ils s’arrêtent tout seuls. Les jours d’une deuxième récompense s’ajoutent après la première."
         m["Your friend"] = "Ton ami"
         m["Your friend gets 2 weeks of Pro after 2 workouts."] = "Ton ami reçoit 2 semaines de Pro après 2 entraînements."
         m["Your friends"] = "Tes amis"
@@ -3698,9 +3697,9 @@ enum I18nTables {
         m["lighter session"] = "séance plus légère"
         m["lighter week"] = "semaine plus légère"
         m["lowered"] = "baissée"
+        m["machines"] = "machines"
     }
     private static func fr30(_ m: inout [String: String]) {
-        m["machines"] = "machines"
         m["main lifts"] = "grands mouvements"
         m["main lifts trimmed by 1 set"] = "exercices principaux réduits d'une série"
         m["min"] = "min"
@@ -3820,9 +3819,9 @@ enum I18nTables {
         m["{0} hasn't had any sets yet."] = "{0} : aucune série pour l'instant."
         m["{0} in 30 days"] = "{0} en 30 jours"
         m["{0} in {1}"] = "{0} en {1}"
+        m["{0} invited you to train"] = "{0} t'invite à t'entraîner"
     }
     private static func fr31(_ m: inout [String: String]) {
-        m["{0} invited you to train"] = "{0} t'invite à t'entraîner"
         m["{0} is back after a break"] = "{0} est de retour après une pause"
         m["{0} is back after a break. Say welcome back!"] = "{0} est de retour après une pause. Souhaite-lui bon retour !"
         m["{0} is finished"] = "{0} est terminé"
@@ -3942,9 +3941,9 @@ enum I18nTables {
         m["{0} workouts this week."] = "{0} séances cette semaine."
         m["{0} workouts this week. Open Ironcue to see your focus."] = "{0} séances cette semaine. Ouvre Ironcue pour voir ton objectif."
         m["{0} workouts to go, {1} days left."] = "Encore {0} séances, {1} jours restants."
+        m["{0} workouts together"] = "{0} séances ensemble"
     }
     private static func fr32(_ m: inout [String: String]) {
-        m["{0} workouts together"] = "{0} séances ensemble"
         m["{0} workouts, from {1} to {2}"] = "{0} séances, de {1} à {2}"
         m["{0} workouts, {1} sets, {2} lifted{3}."] = "{0} entraînements, {1} séries, {2} soulevés{3}."
         m["{0} {1} Today is {2}. {3}"] = "{0} {1} Aujourd'hui : {2}. {3}"
@@ -3997,7 +3996,7 @@ enum I18nTables {
     }
     static let es: [String: String] = {
         var m = [String: String]()
-        m.reserveCapacity(3890)
+        m.reserveCapacity(3889)
         es0(&m)
         es1(&m)
         es2(&m)
@@ -7336,7 +7335,6 @@ enum I18nTables {
         m["We'll review it within 24 hours. You can also block this person so you don't see their posts."] = "Lo revisaremos en 24 horas. También puedes bloquear a esta persona para no ver sus publicaciones."
         m["Wedge one end of a bar in a corner or landmine, hold the other end at your shoulder."] = "Fija un extremo de la barra en una esquina o landmine y sujeta el otro a la altura del hombro."
         m["Week"] = "Semana"
-        m["Week {0}"] = "Semana {0}"
         m["Week {0} of {1}"] = "Semana {0} de {1}"
         m["Week {0} of {1} of {2}"] = "Semana {0} de {1} de {2}"
         m["Week {0} of {1} of {2}."] = "Semana {0} de {1} de {2}."
@@ -7439,7 +7437,7 @@ enum I18nTables {
         m["Yes, back up"] = "Sí, guardar una copia"
         m["Yes, share"] = "Sí, compartir"
         m["You"] = "Tú"
-        m["You already have Pro. Your free months wait here until your plan ends."] = "Ya tienes Pro. Tus meses gratis te esperan aquí hasta que termine tu plan."
+        m["You already have Pro. Your free days wait here until your plan ends."] = "Ya tienes Pro. Tus días gratis te esperan aquí hasta que termine tu plan."
         m["You already have a duel with this person."] = "Ya tienes un duelo con esta persona."
         m["You already have an exercise called \"{0}\"."] = "Ya tienes un ejercicio llamado «{0}»."
         m["You already used an invite code."] = "Ya usaste un código de invitación."
@@ -7448,9 +7446,9 @@ enum I18nTables {
         m["You beat one of your own bests."] = "Superaste una de tus mejores marcas."
         m["You both follow each other"] = "Os seguís mutuamente"
         m["You both get Pro days"] = "Ambos ganan días de Pro"
+        m["You both skipped {0} this week. Train it together?"] = "Los dos os saltasteis {0} esta semana. ¿Lo entrenáis juntos?"
     }
     private static func es28(_ m: inout [String: String]) {
-        m["You both skipped {0} this week. Train it together?"] = "Los dos os saltasteis {0} esta semana. ¿Lo entrenáis juntos?"
         m["You came back after {0} weeks off."] = "Volviste tras {0} semanas de pausa."
         m["You can also import later in Account → Your data."] = "También puedes importar más tarde en Cuenta → Tus datos."
         m["You can change this any time in Account → Backup."] = "Puedes cambiarlo cuando quieras en Cuenta → Copia de seguridad."
@@ -7535,7 +7533,6 @@ enum I18nTables {
         m["You've hit your goal this week. Fancy a bonus session?"] = "Has cumplido tu objetivo semanal. ¿Una sesión extra?"
         m["You've logged {0} different exercises."] = "Has registrado {0} ejercicios distintos."
         m["You've trained with Ironcue for a year."] = "Llevas un año entrenando con Ironcue."
-        m["Your 3 months begin when you tap Start. No card, and it ends by itself."] = "Tus 3 meses empiezan cuando tocas Empezar. Sin tarjeta, y termina solo."
         m["Your Pro has ended"] = "Tu Pro ha terminado"
         m["Your answer isn't saved or sent anywhere; Ironcue only remembers whether it recommended seeing a doctor."] = "Tu respuesta no se guarda ni se envía; Ironcue solo recuerda si recomendó ver a un médico."
         m["Your backup was made by a newer version of Ironcue. Update the app to restore it."] = "Tu copia viene de una versión más nueva de Ironcue. Actualiza la aplicación para restaurarla."
@@ -7570,12 +7567,13 @@ enum I18nTables {
         m["Your feed starts here"] = "Tu feed empieza aquí"
         m["Your finished piece"] = "Tu pieza terminada"
         m["Your first building goes here"] = "Aquí irá tu primer edificio"
-    }
-    private static func es29(_ m: inout [String: String]) {
         m["Your first ring starts this week. The more you train, the thicker it gets."] = "Tu primer anillo empieza esta semana. Cuanto más entrenas, más grueso es."
         m["Your first weeks in the gym on machines only: easy to set up, simple to learn, and you can focus on the effort."] = "Tus primeras semanas en el gimnasio solo con máquinas: fáciles de ajustar, sencillas de aprender, y puedes centrarte en el esfuerzo."
+    }
+    private static func es29(_ m: inout [String: String]) {
         m["Your first workout"] = "Tu primer entreno"
         m["Your free Pro ends on {0}"] = "Tu Pro gratis termina el {0}"
+        m["Your free days begin when you tap Start. No card, and they end by themselves. A second reward adds its days after the first."] = "Tus días gratis empiezan cuando tocas Empezar. Sin tarjeta, y terminan solos. Los días de una segunda recompensa se añaden después de la primera."
         m["Your friend"] = "Tu amigo"
         m["Your friend gets 2 weeks of Pro after 2 workouts."] = "Tu amigo recibe 2 semanas de Pro tras 2 entrenamientos."
         m["Your friends"] = "Tus amigos"
@@ -7692,9 +7690,9 @@ enum I18nTables {
         m["lighter session"] = "sesión más ligera"
         m["lighter week"] = "semana más ligera"
         m["lowered"] = "reducido"
+        m["machines"] = "máquinas"
     }
     private static func es30(_ m: inout [String: String]) {
-        m["machines"] = "máquinas"
         m["main lifts"] = "levantamientos principales"
         m["main lifts trimmed by 1 set"] = "ejercicios principales con 1 serie menos"
         m["min"] = "min"
@@ -7814,9 +7812,9 @@ enum I18nTables {
         m["{0} hasn't had any sets yet."] = "{0}: aún sin series."
         m["{0} in 30 days"] = "{0} en 30 días"
         m["{0} in {1}"] = "{0} en {1}"
+        m["{0} invited you to train"] = "{0} te invitó a entrenar"
     }
     private static func es31(_ m: inout [String: String]) {
-        m["{0} invited you to train"] = "{0} te invitó a entrenar"
         m["{0} is back after a break"] = "{0} volvió tras una pausa"
         m["{0} is back after a break. Say welcome back!"] = "{0} ha vuelto tras una pausa. ¡Dale la bienvenida!"
         m["{0} is finished"] = "{0} está terminado"
@@ -7936,9 +7934,9 @@ enum I18nTables {
         m["{0} workouts this week."] = "{0} entrenamientos esta semana."
         m["{0} workouts this week. Open Ironcue to see your focus."] = "{0} entrenamientos esta semana. Abre Ironcue para ver tu enfoque."
         m["{0} workouts to go, {1} days left."] = "Faltan {0} entrenamientos, quedan {1} días."
+        m["{0} workouts together"] = "{0} entrenamientos juntos"
     }
     private static func es32(_ m: inout [String: String]) {
-        m["{0} workouts together"] = "{0} entrenamientos juntos"
         m["{0} workouts, from {1} to {2}"] = "{0} entrenos, de {1} a {2}"
         m["{0} workouts, {1} sets, {2} lifted{3}."] = "{0} entrenamientos, {1} series, {2} levantados{3}."
         m["{0} {1} Today is {2}. {3}"] = "{0} {1} Hoy toca {2}. {3}"
