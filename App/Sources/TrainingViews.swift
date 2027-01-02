@@ -81,7 +81,8 @@ struct CelebrationSheet: View {
         .frame(maxWidth: .infinity, alignment: center ? .center : .leading)
     }
 
-    var body: some View {
+    var body: some View { looks.boxed(false) }
+    @ViewBuilder private var looks: some View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {

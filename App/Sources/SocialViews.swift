@@ -922,7 +922,8 @@ struct UserPageView: View {
     @State private var blocking = false
     @Environment(AppModel.self) private var model
 
-    var body: some View {
+    var body: some View { looks.boxed() }
+    @ViewBuilder private var looks: some View {
         if embedded { core } else {
             core
                 .navigationTitle("@\(username)")

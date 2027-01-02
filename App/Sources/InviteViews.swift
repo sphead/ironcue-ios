@@ -45,7 +45,8 @@ struct InviteView: View {
     @State private var rewardNote: String?
     @State private var redeeming = false
 
-    var body: some View {
+    var body: some View { looks.boxed() }
+    @ViewBuilder private var looks: some View {
         RedPage(tr("Invite friends")) {
             if let i = model.invite { content(i); if let error { Small(error, Brand.down) } }
             else if let error { OfflineCard(message: error) { self.error = nil; Task { await load() } } }

@@ -816,7 +816,8 @@ struct PlateCalculatorView: View {
 /// Questions you can tap, and answers from your own logs. No typing: the coach only answers what it knows.
 struct AskCoachSheet: View {
     @Environment(AppModel.self) private var model
-    var body: some View {
+    var body: some View { looks.boxed() }
+    @ViewBuilder private var looks: some View {
         FullPage(tr("Ask the coach")) {
             if model.chat.isEmpty { EmptyBox(tr("What do you want to know?"), tr("Answers come from your own logs, on your phone. I can't assess pain or give diet plans.")) }
             ForEach(model.chat.suffix(40)) { l in

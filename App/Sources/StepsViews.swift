@@ -53,7 +53,8 @@ struct StepsPage: View {
         return df.string(from: d)
     }
 
-    var body: some View {
+    var body: some View { looks.boxed() }
+    @ViewBuilder private var looks: some View {
         let last = days.count - 1, at = min(picked ?? last, last), top = max(1, days.max() ?? 1)
         FullPage(tr("Steps")) {
             VStack(spacing: 2) {

@@ -114,7 +114,8 @@ struct ExercisePage: View {
 
     private var perHand: Bool { ExerciseCatalog.perHand(exercise.name, exercise.equipType) }
 
-    var body: some View {
+    var body: some View { looks.boxed(false) }
+    @ViewBuilder private var looks: some View {
         let st = model.exerciseStats(exercise.id)
         let weighted = !st.bodyweightOnly && !exercise.repsOnly && !exercise.timed
         let m = metric ?? (weighted ? .estMax : .reps)

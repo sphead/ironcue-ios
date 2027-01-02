@@ -119,7 +119,8 @@ struct ConsentView: View {
     @State private var doc: LegalDoc?
     @State private var safety = false
 
-    var body: some View {
+    var body: some View { looks.boxed() }
+    @ViewBuilder private var looks: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 IronShow(act: .rock, iron: 172, strikes: hits).frame(maxWidth: .infinity).frame(height: 150)

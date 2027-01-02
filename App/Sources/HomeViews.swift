@@ -381,7 +381,8 @@ struct YouView: View {
     @State private var path: [YouPage] = []
     @State private var saved = false
 
-    var body: some View {
+    var body: some View { looks.boxed() }
+    @ViewBuilder private var looks: some View {
         NavigationStack(path: $path) {
             VStack(spacing: 0) {
                 HStack {

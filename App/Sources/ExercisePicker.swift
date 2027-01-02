@@ -43,7 +43,8 @@ struct ExercisePicker: View {
         if let i = picked.firstIndex(of: e.id) { picked.remove(at: i) } else { picked.append(e.id) }
     }
 
-    var body: some View {
+    var body: some View { looks.boxed() }
+    @ViewBuilder private var looks: some View {
         let res = results
         let ok = Set(res.map(\.id))
         let often = ExerciseTrends.often(trends).filter { ok.contains($0) }

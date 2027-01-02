@@ -932,7 +932,8 @@ struct ShareWeekView: View {
     @State private var style = 0   // 0 body, 1 body + lifts, 2 just numbers
     @State private var bodyImage: UIImage?
 
-    var body: some View {
+    var body: some View { looks.boxed() }
+    @ViewBuilder private var looks: some View {
         RedPage(tr("Share your week")) {
             card.frame(width: 300, height: 533).clipShape(RoundedRectangle(cornerRadius: 22)).overlay(RoundedRectangle(cornerRadius: 22).stroke(Color(hex: 0x6A2636))).frame(maxWidth: .infinity)
             Segments(options: [(0, tr("Body")), (1, tr("Body + lifts")), (2, tr("Just numbers"))], selected: style) { style = $0 }

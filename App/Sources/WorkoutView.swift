@@ -9,7 +9,8 @@ struct WorkoutView: View {
     /// Set when the workout is shown full screen: hides it and keeps it running.
     var onMinimize: (() -> Void)? = nil
 
-    var body: some View {
+    var body: some View { looks.boxed() }
+    @ViewBuilder private var looks: some View {
         Group {
             if let w = model.active {
                 FocusWorkout(workout: w, onFinished: onFinished, onMinimize: onMinimize)

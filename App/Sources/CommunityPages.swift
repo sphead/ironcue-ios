@@ -900,7 +900,8 @@ struct TogetherView: View {
     var embedded = false
     @State private var together = false
 
-    var body: some View {
+    var body: some View { looks.boxed() }
+    @ViewBuilder private var looks: some View {
         Group { if embedded { page } else { NavigationStack { page } } }
             .sheet(isPresented: Binding(get: { pm.justJoined && pm.crew != nil }, set: { if !$0 { pm.justJoined = false } })) {
                 if let c = pm.crew {
