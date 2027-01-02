@@ -362,7 +362,7 @@ struct ProView: View {
                 .frame(maxWidth: .infinity)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(tr("Logging, the coach and your basic charts stay free."))
-                    Text(tr("Payment is charged to your Apple Account at confirmation of purchase. The subscription renews automatically unless you cancel at least 24 hours before the end of the current period. You can manage or cancel it any time in your Apple Account settings."))
+                    if model.proRenewal?.gift != true { Text(tr("Payment is charged to your Apple Account at confirmation of purchase. The subscription renews automatically unless you cancel at least 24 hours before the end of the current period. You can manage or cancel it any time in your Apple Account settings.")) }
                 }
                 .font(.caption).foregroundStyle(Brand.muted)
             }

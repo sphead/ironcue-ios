@@ -60,10 +60,23 @@ struct InviteView: View {
 
     private func load() async { if case .failed(let m, _) = await model.loadInvite() { error = m } }
 
+    /// A reward that waits for you comes first (as loaded, so nothing jumps when you tap).
+    private func waiting(_ i: SocialAPI.InviteInfo) -> Bool { i.rewards.contains { $0.code == nil && $0.until == nil } }
+
+    @ViewBuilder private func rewards(_ i: SocialAPI.InviteInfo) -> some View {
+        if !i.rewards.isEmpty {
+            Caption(tr("Your rewards"))
+            Rows(i.rewards.map { reward($0).any() })
+            if i.rewards.contains(where: { (fetched[$0.kind] ?? $0).platform == "android" }) { Small(tr("This is a Google Play code: redeem it on your Android phone.")) }
+            if let rewardNote { Small(rewardNote) }
+        }
+    }
+
     @ViewBuilder private func content(_ i: SocialAPI.InviteInfo) -> some View {
         if let f = i.founder {
             Small(f.number.map { tr("You're founding member #{0}", $0) } ?? (f.left > 0 ? tr("{0} of {1} founder spots left", f.left, f.total) : tr("All {0} founder spots are taken", f.total)), Brand.hotInk)
         }
+        if waiting(i) { rewards(i) }
         VStack(alignment: .leading, spacing: 0) {
             HalvesView(joined: i.friendsQualified > 0).frame(maxWidth: .infinity).frame(height: 200).padding(.top, 14)
             VStack(alignment: .leading, spacing: 0) {
@@ -82,12 +95,7 @@ struct InviteView: View {
             Caption(tr("Your invite"))
             RedCard { Meter(part: Double(min(j.progress, j.needed)) / Double(max(j.needed, 1))); Small(tr("{0} of {1} workouts. Each needs 20+ minutes and 6+ sets, on different days.", j.progress, j.needed)) }
         }
-        if !i.rewards.isEmpty {
-            Caption(tr("Your rewards"))
-            Rows(i.rewards.map { reward($0).any() })
-            if i.rewards.contains(where: { (fetched[$0.kind] ?? $0).platform == "android" }) { Small(tr("This is a Google Play code: redeem it on your Android phone.")) }
-            if let rewardNote { Small(rewardNote) }
-        }
+        if !waiting(i) { rewards(i) }
         if i.joined == nil {
             RedCard {
                 Text(tr("Have a friend's code?")).font(Typo.bodyBold).foregroundStyle(Brand.ink)
