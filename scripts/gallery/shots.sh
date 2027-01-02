@@ -6,7 +6,7 @@ APP=build/Build/Products/Debug-iphonesimulator/Ironcue.app; ID=$(/usr/libexec/Pl
 python3 scripts/gallery/fake_api.py 2> "$OUT/api.log" & API=$!
 for i in $(seq 30); do curl -sf http://127.0.0.1:8787/test/solo && break; sleep 1; done; THEME=${THEME:-dark}
 TOKEN=$(python3 -c "import json;print(json.load(open('scripts/gallery/people.json'))['token'])"); USER_ID=$(python3 -c "import json;print(json.load(open('scripts/gallery/people.json'))['userId'])")
-DEV=$(xcrun simctl create shots "iPhone 16"); xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b >/dev/null
+DEV=$(xcrun simctl create shots "$(xcrun simctl list devicetypes | grep -o "^iPad[^(]*([A-Z0-9]*)" | head -1)"); xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b >/dev/null
 xcrun simctl ui "$DEV" appearance $THEME; xcrun simctl install "$DEV" "$APP"
 shot() { # name, end?, wait
   M="$(xcrun simctl get_app_container "$DEV" "$ID" data)/Documents/gallery.txt"; rm -f "$M"
