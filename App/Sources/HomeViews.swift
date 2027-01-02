@@ -96,7 +96,7 @@ struct HomeView: View {
                     IronShow(act: .yours(piece, stage: stage), iron: 330, spin: true, from: shapeBefore).frame(width: 384, height: 330).id(piece).offset(x: 176)
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(head).font(Typo.page(Self.headSize(head))).lineSpacing(-6).foregroundStyle(Brand.ink).lineLimit(4).minimumScaleFactor(0.6).accessibilityAddTraits(.isHeader)
+                    Text(head).font(Typo.page(Self.headSize(head))).tightLines().foregroundStyle(Brand.ink).lineLimit(4).minimumScaleFactor(0.6).accessibilityAddTraits(.isHeader)
                     VStack(alignment: .leading, spacing: 1) { ForEach(lines, id: \.self) { Text($0).font(Typo.body).foregroundStyle(Brand.muted) } }
                 }
                 .containerRelativeFrame(.horizontal, alignment: .leading) { w, _ in w * 0.48 }

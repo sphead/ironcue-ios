@@ -34,6 +34,11 @@ struct GroupLook: ViewModifier {
     }
 }
 
+extension View {
+    /// The big condensed letters stand close together when a title takes two lines.
+    func tightLines() -> some View { environment(\._lineHeightMultiple, 0.84) }
+}
+
 /// The page's answer, in the big condensed letters, and a line under it.
 struct PageTitle: View {
     let text: String
@@ -41,7 +46,7 @@ struct PageTitle: View {
     init(_ text: String, _ sub: String? = nil) { self.text = text; self.sub = sub }
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(text).font(Typo.page()).foregroundStyle(Brand.ink).lineSpacing(-4).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            Text(text).font(Typo.page()).foregroundStyle(Brand.ink).tightLines().fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             if let sub, !sub.isEmpty { Text(sub).font(Typo.body).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
