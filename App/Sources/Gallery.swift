@@ -178,9 +178,10 @@ struct GalleryRoot: View {
         case "ask-days": return AnyView(OnboardingDetailsView(initial: Profile(displayName: "Alex"), page: 3))
         case "yours": return AnyView(ThisIsYours(piece: .dumbbell) {})
         case "composer": return model.history.first.flatMap { model.postSummary(for: $0.workout.id) }.map { AnyView(PostComposer(summary: $0)) } ?? AnyView(Text("none"))
-        case "splash-1": return AnyView(SplashView(at: 0.3) {})
-        case "splash-2": return AnyView(SplashView(at: 0.98) {})
-        case "splash-3": return AnyView(SplashView(at: 2.45) {})
+        case "splash-1": return AnyView(SplashView(at: 0.28) {})
+        case "splash-2": return AnyView(SplashView(at: 0.9) {})
+        case "splash-3": return AnyView(SplashView(at: 1.6) {})
+        case "splash-4": return AnyView(SplashView(at: 1.86) {})
         case "kit1": return AnyView(ScrollView { VStack(spacing: 12) {
             BreakNumber(old: "110", new: "115", size: 120, at: 0.5); BreakNumber(old: "110", new: "115", size: 120, at: 1.05); BreakNumber(old: "110", new: "115", size: 120, at: 2.4)
             RedCard { CrackedNumber(text: "135", cracks: 12, size: 120) }; RedCard { LevelPour(level: 14, part: 0.6, size: 120) }
