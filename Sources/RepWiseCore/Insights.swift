@@ -292,7 +292,7 @@ public enum CoachQA {
             return CoachAnswer(
                 tr("I can't assess pain or injuries. Stop the exercise that causes it. If pain is sharp, sudden, spreading, ") +
                     tr("comes with numbness, dizziness or chest pain, or doesn't go away, see a health professional. ") +
-                    tr("You can tap \"Avoid an area\" on the Coach screen to leave out exercises that load it today."),
+                    tr("You can swap any exercise in today's plan for another one."),
                 [tr("How long should I rest?"), tr("What happens after a break?")])
         }
         if has("diet", "protein", "calorie", " eat", "food", "supplement", "creatine", "lose weight", "fat loss", "bulking", "cutting", "diète", "protéine", "calorie", "manger", "nutrition", "perdre du poids", "dieta", "proteína", "comer", "adelgazar") {

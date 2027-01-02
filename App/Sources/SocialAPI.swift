@@ -494,7 +494,7 @@ enum SocialAPI {
             nextMilestone: n.map { Milestone(friends: int($0["friends"]), days: int($0["days"]), reached: false) },
             founder: f.map {
                 let num = ($0["number"] as? NSNumber)?.intValue
-                return Founder(number: num.flatMap { (1...1000).contains($0) ? $0 : nil }, total: int($0["total"], 100), left: max(int($0["left"]), 0),
+                return Founder(number: num.flatMap { (1...1000).contains($0) ? $0 : nil }, total: int($0["total"], 500), left: max(int($0["left"]), 0),
                                progress: int($0["progress"]), needed: int($0["needed"], 2))
             },
             timeWorkouts: o["timeWorkouts"] as? Bool ?? false

@@ -89,7 +89,6 @@ struct GalleryRoot: View {
         case "exercise": return AnyView(ExercisePage(exercise: ex))
         case "howto": return AnyView(HowToSheet(name: ex.name))
         case "own": return AnyView(CustomExerciseSheet(onSave: { _, _, _, _ in nil }))
-        case "avoid": return AnyView(AvoidSheet(initial: [.knee], onSave: { _ in }))
         case "plates": return nav(PlateCalculatorView())
         case "ask": return AnyView(AskCoachSheet())
         case "strength": return nav(StrengthPage())

@@ -188,13 +188,13 @@ struct FounderSection: View {
     }
 }
 
-/// You're one of the first 100: a gold plate with your number. Shown once.
+/// You're one of the first 500: a gold plate with your number. Shown once.
 struct FounderCelebrationView: View {
     let number: Int
     @Environment(\.dismiss) private var dismiss
     @State private var rewards = false
     var body: some View {
-        MomentView(tier: 4, plate: "#\(number)", label: tr("Founding member #{0}", number), title: tr("You're one of the first 100"), sub: tr("3 months of Pro are yours, and a gold plate on your profile.")) {
+        MomentView(tier: 4, plate: "#\(number)", label: tr("Founding member #{0}", number), title: tr("You're one of the first 500"), sub: tr("3 months of Pro are yours, and a gold plate on your profile.")) {
             BigButton(tr("Get my Pro code")) { rewards = true }
             LineButton(tr("Later")) { dismiss() }
         }

@@ -10,7 +10,6 @@ What Ironcue stores, and where. Everything you enter stays on your phone, in the
 - Your training profile (goal, experience, training days, equipment, units, and optionally sex, age and bodyweight).
 - Your workouts, sets, repetitions, weights and effort ratings.
 - Your "too heavy / too light" feedback on suggested weights.
-Body areas you choose to avoid for a session are kept only in memory for that session and are never saved.
 - Whether you completed the health check and accepted these terms (not your individual answers).
 
 We do not run servers for Ironcue, do not sell your data, do not show ads, and do not use analytics or tracking SDKs.

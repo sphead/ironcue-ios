@@ -17,7 +17,7 @@ public enum LegalText {
         (tr("Weights are suggestions, not instructions."), tr("The coach's numbers are estimates from your logs and from general data about other people. They can be wrong. You decide what's safe for you. Start lighter if unsure.")),
         (tr("Lifting has real risks."), tr("Strength training can cause injury, including strains, joint injury, fractures, and in rare cases serious or fatal events. Use good technique, a safe space, proper equipment, and safety arms or a spotter for heavy barbell lifts.")),
         (tr("Stop immediately if something feels wrong."), tr("Stop if you feel chest pain or pressure, dizziness, fainting, unusual shortness of breath, an irregular heartbeat, or sharp or worsening pain. In an emergency, call 911 (or your local emergency number).")),
-        (tr("Ironcue can't assess pain or injuries."), tr("\"Avoid an area today\" only leaves exercises out of one session; it is not treatment or a diagnosis. Pain that is sharp, sudden, spreading, or lasts more than a few days should be checked by a health professional.")),
+        (tr("Ironcue can't assess pain or injuries."), tr("Skipping or swapping an exercise is not treatment or a diagnosis. Pain that is sharp, sudden, spreading, or lasts more than a few days should be checked by a health professional.")),
     ] }
 
     /// Terms in the phone's language. French and Spanish are drafts pending professional legal translation.

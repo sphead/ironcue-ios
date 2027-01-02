@@ -69,7 +69,7 @@ final class LibraryTests: XCTestCase {
 
     func testSwapOptionsRespectGear() {
         let hack = library.first { $0.name == "Hack Squat" }!
-        let home = SessionPlanner.swapOptions(hack, library, .dumbbells, [], [])
+        let home = SessionPlanner.swapOptions(hack, library, .dumbbells, [])
         XCTAssertFalse(home.isEmpty)
         XCTAssertTrue(home.allSatisfy { Equipment.dumbbells.allowsGear($0.gear) })
     }
@@ -116,7 +116,7 @@ final class LibraryTests: XCTestCase {
     func testMachineBusyOffersThreeBestMatches() {
         let hack = library.first { $0.name == "Hack Squat" }!
         let legPress = library.first { $0.name == "Leg Press" }!
-        let options = SessionPlanner.swapOptions(hack, library, .fullGym, [], [])
+        let options = SessionPlanner.swapOptions(hack, library, .fullGym, [])
         let none = SessionPlanner.bestSwaps(hack, options, timesDone: [:])
         XCTAssertEqual(none.count, 3)
         XCTAssertTrue(none.allSatisfy { $0.pattern == hack.pattern && $0.muscle == hack.muscle })

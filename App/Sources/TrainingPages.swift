@@ -68,7 +68,6 @@ struct CoachView: View {
     var embedded = false
     @State private var asking = false
     @State private var adjusting = false
-    @State private var avoiding = false
     @State private var showPro = false
     @State private var open: PlannedExercise?
     @State private var swapFor: PlannedExercise?
@@ -94,8 +93,7 @@ struct CoachView: View {
             }
             .navigationDestination(isPresented: $showPro) { ProView() }
             .sheet(isPresented: $asking) { AskCoachSheet() }
-            .sheet(isPresented: $adjusting) { AdjustTodaySheet(openAvoid: { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { avoiding = true } }) }
-            .sheet(isPresented: $avoiding) { AvoidSheet(initial: model.choices.avoid) { model.choices.avoid = $0 } }
+            .sheet(isPresented: $adjusting) { AdjustTodaySheet() }
             .sheet(item: $about) { ExercisePage(exercise: $0).fluidPage($0.name, fluid) }
             .sheet(item: $open) { item in
                 PlanItemSheet(item: item, editable: editable, swap: { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { swapFor = item } }, about: { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { about = item.exercise } })
@@ -166,7 +164,7 @@ struct CoachView: View {
     }
 
     private func chips(_ p: WorkoutPlan) -> some View {
-        let parts = [minutes.map { tr("{0} min", $0) }, model.choices.feelingOff ? tr("tired") : nil, model.choices.avoid.isEmpty ? nil : tr("avoiding {0}", model.choices.avoid.count)].compactMap { $0 }
+        let parts = [minutes.map { tr("{0} min", $0) }, model.choices.feelingOff ? tr("tired") : nil].compactMap { $0 }
         return Flow {
             iconChip("clock", tr("{0} min", p.estimatedMinutes), false)
             iconChip("pencil", tr("Adjust today") + (parts.isEmpty ? "" : " · " + parts.joined(separator: ", ")), !parts.isEmpty)
@@ -263,11 +261,10 @@ private struct PlanItemSheet: View {
     }
 }
 
-/// Everything that changes today's workout: time, feeling tired, avoid an area, do a different day.
+/// Everything that changes today's workout: time, feeling tired, do a different day.
 private struct AdjustTodaySheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    let openAvoid: () -> Void
     @State private var pickingDay = false
     @State private var picked: Int?
 
@@ -278,7 +275,6 @@ private struct AdjustTodaySheet: View {
         Segments(options: [(30, "30"), (45, "45"), (60, "60"), (0, tr("Full"))], selected: model.profile?.sessionMinutes ?? 0) { model.setSessionMinutes($0 == 0 ? nil : $0) }
         Rows([
             SwitchLine("heart", tr("Feeling tired"), tr("Lighter weights, fewer sets today"), on: model.choices.feelingOff) { model.choices.feelingOff = $0 }.any(),
-            Line("figure.arms.open", tr("Avoid an area"), model.choices.avoid.isEmpty ? tr("Skip exercises that load a sore spot") : tr("Avoiding {0} areas · tap to change", model.choices.avoid.count)) { dismiss(); openAvoid() }.any(),
             model.programWeek.contains { $0.state == .later } ? Line("arrow.left.arrow.right", tr("Do a different day"), tr("Pick another day from this week")) { pickingDay = true }.any() : nil,
         ])
         BigButton(tr("Done")) { dismiss() }
@@ -312,26 +308,6 @@ private struct AdjustTodaySheet: View {
     }
 }
 
-/// Leave body areas out of today's session. No pain scores, nothing saved, no diagnosis; cleared when you finish.
-struct AvoidSheet: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    let initial: Set<Joint>
-    let onSave: (Set<Joint>) -> Void
-    @State private var chosen: Set<Joint>
-    init(initial: Set<Joint>, onSave: @escaping (Set<Joint>) -> Void) { self.initial = initial; self.onSave = onSave; _chosen = State(initialValue: initial) }
-    var body: some View {
-        let changes = model.changedByAvoiding(chosen.subtracting(initial))
-        BottomSheet(tr("Avoid an area today")) {
-            Small(tr("I'll leave out exercises that load these areas for today's session only. Nothing is saved."))
-            Chips(options: Joint.allCases.map { ($0, $0.label) }, selected: { chosen.contains($0) }) { j in if chosen.contains(j) { chosen.remove(j) } else { chosen.insert(j) } }
-            if !changes.isEmpty { NoteBox("arrow.left.arrow.right", changes.count == 1 ? tr("1 exercise changes") : tr("{0} exercises change", changes.count), changes.joined(separator: ", ")) }
-            Small(tr("Ironcue can't assess pain or injuries. Pain that is sharp, sudden, spreading or doesn't go away ") + tr("should be checked by a health professional. Chest pain, or pain with dizziness or shortness ") + tr("of breath: stop and call your local emergency number."), Brand.warnInk)
-            HStack(spacing: 10) { BigButton(tr("Clear"), quiet: true) { onSave([]); dismiss() }; BigButton(tr("Apply")) { onSave(chosen); dismiss() } }
-        }
-    }
-}
-
 /// The best matches first; the rest behind "Show more". Shared with the workout.
 struct SwapSheet: View {
     let title: String
@@ -342,7 +318,7 @@ struct SwapSheet: View {
     var body: some View {
         let best = options.filter(\.best), rest = options.filter { !$0.best }
         BottomSheet(title) {
-            if options.isEmpty { Text(tr("Nothing else fits your equipment and the areas you're avoiding.")).font(Typo.body).foregroundStyle(Brand.ink) }
+            if options.isEmpty { Text(tr("Nothing else fits your equipment.")).font(Typo.body).foregroundStyle(Brand.ink) }
             if !best.isEmpty { Caption(tr("Best matches")); rows(best) }
             if !rest.isEmpty {
                 if more || best.isEmpty { if !best.isEmpty { Caption(tr("Other options")) }; rows(Array(rest.prefix(40))) }

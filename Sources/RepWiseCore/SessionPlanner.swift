@@ -1,6 +1,6 @@
 import Foundation
 
-/// Time budgeting (time-boxed sessions) and exercise swaps (gym-crowd swaps, areas to avoid).
+/// Time budgeting (time-boxed sessions) and exercise swaps (gym-crowd swaps).
 /// Port of SessionPlanner.kt; behaviour must match.
 public enum SessionPlanner {
     static let workSec = 40.0
@@ -186,17 +186,12 @@ public enum SessionPlanner {
 
     // MARK: - swaps
 
-    /// True if the exercise loads any body area the user chose to avoid today.
-    public static func loadsAvoided(_ ex: ExerciseInfo, _ avoid: Set<Joint>) -> Bool {
-        !ex.stress.isDisjoint(with: avoid)
-    }
-
     /// Same movement pattern first (best like-for-like), then other exercises for the same muscle.
     public static func swapOptions(
-        _ ex: ExerciseInfo, _ all: [ExerciseInfo], _ equipment: Equipment, _ avoid: Set<Joint>, _ exclude: Set<Int64>
+        _ ex: ExerciseInfo, _ all: [ExerciseInfo], _ equipment: Equipment, _ exclude: Set<Int64>
     ) -> [ExerciseInfo] {
         let ok = all.filter {
-            $0.id != ex.id && !exclude.contains($0.id) && equipment.allows($0.equipType) && equipment.allowsGear($0.gear) && !loadsAvoided($0, avoid)
+            $0.id != ex.id && !exclude.contains($0.id) && equipment.allows($0.equipType) && equipment.allowsGear($0.gear)
         }
         let same = ok.filter { $0.pattern == ex.pattern }
         let sameMuscle = ok.filter { $0.muscle == ex.muscle && $0.pattern != ex.pattern }

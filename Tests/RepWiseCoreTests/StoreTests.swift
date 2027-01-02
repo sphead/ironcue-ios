@@ -182,7 +182,7 @@ final class StoreTests: EngineTestCase {
         first.weightKg = 40; first.reps = 10; first.completed = true
         s.updateSet(first)
         let oldEx = s.exercise(first.exerciseId)!
-        let alt = SessionPlanner.swapOptions(oldEx, s.exercises, .fullGym, [], [oldEx.id]).first!
+        let alt = SessionPlanner.swapOptions(oldEx, s.exercises, .fullGym, [oldEx.id]).first!
         s.swapInWorkout(order: block.order, newExerciseId: alt.id)
         let w = s.activeWorkout!
         XCTAssertTrue(w.sets.contains { $0.id == first.id && $0.completed })
