@@ -92,16 +92,15 @@ struct RootView: View {
             case .details:
                 // Returning on a new or reinstalled phone: restore setup answers from the backup instead of asking again.
                 if model.lookingForBackup && !gaveUpOnBackup {
-                    VStack(spacing: 16) {
-                        ProgressView()
-                        Text(tr("Looking for your backup…")).font(Typo.body).foregroundStyle(Brand.muted)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Brand.page)
-                    .task {
-                        try? await Task.sleep(for: .seconds(12))
-                        gaveUpOnBackup = true
-                    }
+                    RestoreView(coming: model.backup.coming)
+                        // Gives up after a while without news; while workouts are coming in, it keeps waiting for them.
+                        .task(id: model.backup.coming == nil) {
+                            guard model.backup.coming == nil else { return }
+                            try? await Task.sleep(for: .seconds(20))
+                            if !Task.isCancelled { gaveUpOnBackup = true }
+                        }
+                } else if !gaveUpOnBackup, model.backup.noConnection, model.backup.enabled, model.quickAnswers == nil {
+                    RestoreOfflineView(again: { model.backup.lookAgain() }, without: { gaveUpOnBackup = true })
                 } else if let q = model.quickAnswers {
                     // Answered the three questions: save with sensible defaults (all editable in You → Training).
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).background(Brand.page)
