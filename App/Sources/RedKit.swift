@@ -4,45 +4,75 @@ import RepWiseCore
 
 // Parts of the approved look (Dec 21) used on many screens. Same as Android's RedKit.kt and Barbell.kt.
 
-/// A soft red square with an icon.
+private struct BoxedKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues { var boxed: Bool { get { self[BoxedKey.self] } set { self[BoxedKey.self] = newValue } } }
+extension View {
+    /// The screens Seemant chose to keep (Jan 1) still have their boxes. Everywhere else, groups sit on the page with thin lines between them.
+    func boxed(_ on: Bool = true) -> some View { environment(\.boxed, on) }
+}
+
+/// Icons in tinted squares are gone: the words say it. Kept as a name so rows can still say what they're about in code.
 struct IconTile: View {
     let icon: String
     var size: CGFloat = 44
-    var body: some View {
-        Image(systemName: icon).font(.system(size: size * 0.42, weight: .semibold)).foregroundStyle(Brand.link)
-            .frame(width: size, height: size)
-            .background(Brand.blueSoft, in: RoundedRectangle(cornerRadius: size * 0.3))
-            .accessibilityHidden(true)
+    var body: some View { EmptyView() }
+}
+
+/// A group of things: on the page with a thin line under it, in a box on `boxed()` screens, or on soft red when it needs your eye.
+struct GroupLook: ViewModifier {
+    var hot = false
+    var pad: CGFloat = 18
+    @Environment(\.boxed) private var boxed
+    func body(content: Content) -> some View {
+        if hot || boxed {
+            content.padding(.horizontal, 16).padding(.vertical, pad).frame(maxWidth: .infinity, alignment: .leading)
+                .background(hot ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 16))
+        } else {
+            content.padding(.top, pad * 0.35).padding(.bottom, pad * 0.8).frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .bottom) { Rectangle().fill(Brand.divider).frame(height: 1) }
+        }
     }
 }
 
-/// One choice in a list: icon, title, line, and a round tick.
+/// The page's answer, in the big condensed letters, and a line under it.
+struct PageTitle: View {
+    let text: String
+    var sub: String? = nil
+    init(_ text: String, _ sub: String? = nil) { self.text = text; self.sub = sub }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(text).font(Typo.page()).foregroundStyle(Brand.ink).lineSpacing(-4).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            if let sub, !sub.isEmpty { Text(sub).font(Typo.body).foregroundStyle(Brand.muted).fixedSize(horizontal: false, vertical: true) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// One choice in a list: title, line, and a round tick. A thin line under it.
 struct ChoiceCard: View {
     let icon: String, title: String, sub: String, selected: Bool
     let action: () -> Void
     var body: some View {
         Button(action: action) {
             HStack(spacing: 14) {
-                IconTile(icon: icon)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(Typo.headline).foregroundStyle(Brand.ink)
-                    Text(sub).font(Typo.small).foregroundStyle(Brand.muted)
+                    Text(title).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                    if !sub.isEmpty { Text(sub).font(Typo.small).foregroundStyle(Brand.muted) }
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                Image(systemName: selected ? "checkmark.circle.fill" : "circle").font(.system(size: 26))
-                    .foregroundStyle(selected ? Brand.blue : Brand.muted.opacity(0.6))
+                Tick(on: selected)
             }
-            .padding(16)
-            .background(selected ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 20))
-            .overlay(RoundedRectangle(cornerRadius: 20).stroke(selected ? Brand.blueBorder : Brand.line))
+            .padding(.vertical, 11).frame(minHeight: 64)
+            .overlay(alignment: .bottom) { Rectangle().fill(Brand.divider).frame(height: 1) }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
-/// A row of short options in one capsule (days, Yes/No).
+/// A row of short options (days, Yes/No, tabs): words with a red line under the chosen one.
 struct Segments<T: Hashable>: View {
     let options: [(T, String)]
     let selected: T?
@@ -50,16 +80,16 @@ struct Segments<T: Hashable>: View {
     @Namespace private var mark
     @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 0) {
             ForEach(options, id: \.0) { v, label in
                 let on = v == selected
                 Button { onSelect(v) } label: {
-                    Text(label).font(Typo.bodyBold).foregroundStyle(on ? Brand.blueInk : Brand.muted)
+                    Text(label).font(Typo.bodyBold).foregroundStyle(on ? Brand.ink : Brand.muted)
                         .multilineTextAlignment(.center).lineLimit(label.contains(" ") ? 2 : 1).minimumScaleFactor(0.65)
                         .frame(maxWidth: .infinity, minHeight: 46)
-                        .background {
-                            // One mark that slides to what you pick.
-                            if on { RoundedRectangle(cornerRadius: 12).fill(Brand.blueSoft).overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.blueBorder)).matchedGeometryEffect(id: "mark", in: mark) }
+                        .overlay(alignment: .bottom) {
+                            // One line that slides to what you pick.
+                            if on { Rectangle().fill(Brand.link).frame(height: 2.5).matchedGeometryEffect(id: "mark", in: mark) }
                         }
                         .contentShape(Rectangle())
                 }
@@ -68,9 +98,7 @@ struct Segments<T: Hashable>: View {
             }
         }
         .animation(still ? nil : .snappy(duration: 0.28), value: selected)
-        .padding(4)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+        .background(alignment: .bottom) { Rectangle().fill(Brand.divider).frame(height: 1) }
     }
 }
 
@@ -153,15 +181,13 @@ struct BarbellPicture: View {
 
 // MARK: - Cards and rows
 
-/// A plain card in the approved shape.
+/// A group in the approved shape (see GroupLook).
 struct RedCard<C: View>: View {
     var hot = false
     @ViewBuilder let content: () -> C
     var body: some View {
         VStack(alignment: .leading, spacing: 12, content: content)
-            .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-            .background(hot ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 20))
-            .overlay(RoundedRectangle(cornerRadius: 20).stroke(hot ? Brand.blueBorder : Brand.line))
+            .modifier(GroupLook(hot: hot))
     }
 }
 
@@ -193,16 +219,14 @@ struct RowGroup: View {
     let rows: [CardRow]
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(Typo.small.weight(.heavy)).foregroundStyle(Brand.muted)
+            Caption(title)
             VStack(spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
                     if i > 0 { Divider() }
                     row
                 }
             }
-            .padding(.horizontal, 16).padding(.vertical, 4)
-            .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+            .modifier(GroupLook(pad: 4))
         }
     }
 }
@@ -214,7 +238,7 @@ struct QuietButton: View {
     var body: some View {
         Button(action: action) {
             Text(title).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1).minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity, minHeight: 48).background(Brand.line, in: RoundedRectangle(cornerRadius: 16))
+                .frame(maxWidth: .infinity, minHeight: 48).background(Brand.quiet, in: RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
     }
