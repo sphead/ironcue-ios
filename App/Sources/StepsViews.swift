@@ -23,10 +23,8 @@ struct StepsLine: View {
         // The empty stack keeps the reading going while there's nothing to show.
         VStack(spacing: 0) {
             if let d = days {
-                Rectangle().fill(Brand.line).frame(height: 1)
                 Button { open = true } label: {
                     HStack(spacing: 10) {
-                        Image(systemName: "figure.walk").font(.system(size: 18, weight: .semibold)).foregroundStyle(Brand.link).frame(width: 24)
                         Text(d.last == 1 ? tr("1 step today") : tr("{0} steps today", stepCount(d.last ?? 0))).font(Typo.jakarta(15, .semibold)).foregroundStyle(Brand.ink)
                         Spacer()
                         Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Brand.muted)

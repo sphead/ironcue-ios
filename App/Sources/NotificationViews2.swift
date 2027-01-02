@@ -169,9 +169,7 @@ struct ActivityInboxView: View {
 
     private func card<C: View>(@ViewBuilder _ content: () -> C) -> some View {
         VStack(spacing: 0, content: content)
-            .padding(.horizontal, 16).padding(.vertical, 4)
-            .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+            .modifier(GroupLook(pad: 4))
     }
 
     private func words(_ t: String, _ at: Int64, unread: Bool) -> some View {
@@ -257,9 +255,7 @@ struct ActivityBannerHost: ViewModifier {
                     Spacer(minLength: 0)
                     if !i.muscles.isEmpty { ActivityThumb(muscles: i.muscles) }
                 }
-                .padding(.horizontal, 14).padding(.vertical, 12)
-                .background(Brand.card, in: RoundedRectangle(cornerRadius: 22))
-                .overlay(RoundedRectangle(cornerRadius: 22).stroke(Brand.line))
+                .modifier(GroupLook(pad: 12))
                 .shadow(color: .black.opacity(0.25), radius: 14, y: 6)
                 .padding(.horizontal, 12)
                 .offset(y: min(0, drag))

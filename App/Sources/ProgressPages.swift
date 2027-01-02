@@ -28,7 +28,7 @@ struct EmptyBox: View {
             Text(title).font(Typo.title).foregroundStyle(Brand.ink).multilineTextAlignment(.center)
             Small(text, center: true)
         }
-        .padding(18).background(Brand.card, in: RoundedRectangle(cornerRadius: 20)).overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+        .modifier(GroupLook(pad: 18))
     }
 }
 

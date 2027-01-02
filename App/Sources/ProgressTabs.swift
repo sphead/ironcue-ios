@@ -170,9 +170,7 @@ private struct ProgressWeekTab: View {
                 legend(0, tr("Started"))
             }
         }
-        .padding(14)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+        .modifier(GroupLook(pad: 14))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(tr("Muscles this week") + ". " + (line ?? ""))
     }
@@ -314,8 +312,6 @@ struct MuscleFocusCard: View {
             }
             Button(tr("Exercises for it") + " ›", action: onOpen).font(Typo.label).tint(Brand.blue)
         }
-        .padding(14)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+        .modifier(GroupLook(pad: 14))
     }
 }

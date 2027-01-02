@@ -68,8 +68,7 @@ struct QuickSetupView: View {
                             Text(tr("Your answer isn't saved or sent anywhere; Ironcue only remembers whether it recommended seeing a doctor."))
                                 .font(Typo.caps).foregroundStyle(Brand.muted)
                         }
-                        .padding(16).background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-                        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+                        .modifier(GroupLook(pad: 16))
                     }
                     if let error { Text(error).font(Typo.small).foregroundStyle(Brand.down) }
                 }

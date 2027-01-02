@@ -33,9 +33,7 @@ struct StreakBoardCard: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+                .modifier(GroupLook(pad: 14))
             }
         }
         .task { if case .ok(let b) = await SocialAPI.board(improvers: false, scope: "following") { board = b } }

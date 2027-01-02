@@ -547,9 +547,7 @@ struct CrewHomeRow: View {
                     Spacer()
                     Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Brand.muted)
                 }
-                .padding(14)
-                .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+                .modifier(GroupLook(pad: 14))
             }
             .buttonStyle(.plain)
         }

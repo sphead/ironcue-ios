@@ -390,8 +390,7 @@ struct StoryPostRow: View {
                     .buttonStyle(.plain).frame(minHeight: 32)
             }
         }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20)).overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+        .modifier(GroupLook(pad: 16))
         .sheet(isPresented: $reporting) {
             ReportSheet { reason in Task { _ = await SocialAPI.report(postId: post.id, username: nil, reason: reason) } }
         }
@@ -1284,9 +1283,7 @@ struct OfficialToolsCard: View {
             }
             .font(Typo.label)
         }
-        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+        .modifier(GroupLook(pad: 14))
         .sheet(isPresented: $announcing) { AnnounceSheet(onPosted: onPosted) }
         .sheet(isPresented: $tips) { UpcomingTipsSheet() }
     }

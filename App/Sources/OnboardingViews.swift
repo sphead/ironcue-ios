@@ -135,9 +135,7 @@ struct ConsentView: View {
                     Rectangle().fill(Brand.divider).frame(height: 1)
                     row("person", tr("For people {0} and over", LegalText.minAge), nil)
                 }
-                .padding(.horizontal, 16).padding(.vertical, 4)
-                .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+                .modifier(GroupLook(pad: 4))
 
                 VStack(alignment: .leading, spacing: 4) {
                     CheckRow(text: tr("I've read the health and safety notice, I agree to the Terms of Use and Privacy Policy, and I am {0} or older.", LegalText.minAge), checked: $agree)
@@ -398,9 +396,7 @@ struct OnboardingDetailsView: View {
             TextField(tr("Alex"), text: Binding(get: { p.displayName ?? "" }, set: { p.displayName = String($0.prefix(40)); error = nil }))
                 .textContentType(.givenName)
                 .font(Typo.headline)
-                .padding(16)
-                .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+                .modifier(GroupLook(pad: 16))
         case 1:
             title(tr("What's your main goal?"))
             ForEach(Goal.allCases, id: \.self) { g in option(p.goal == g, g.label, g.blurb) { if p.goal != g { p.goal = g; hits += 1 } } }
@@ -504,9 +500,7 @@ struct OnboardingDetailsView: View {
         TextField(label, text: text)
             .keyboardType(keyboard)
             .font(Typo.body)
-            .padding(14)
-            .background(Brand.card, in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.line))
+            .modifier(GroupLook(pad: 14))
     }
 }
 

@@ -201,9 +201,7 @@ struct ProgramCoachCard: View {
                     Spacer(minLength: 0)
                     ProgramArtwork(art: .pushPullLegs).padding(6).frame(width: 76).background(c.bg, in: RoundedRectangle(cornerRadius: 10))
                 }
-                .padding(14)
-                .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+                .modifier(GroupLook(pad: 14))
             }
         }
         .buttonStyle(.plain)

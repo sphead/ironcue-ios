@@ -111,12 +111,9 @@ struct WeekStripRow: View {
                     VStack(spacing: 6) {
                         Text(d.letter).font(Typo.label).foregroundStyle(today ? Brand.ink : Brand.muted).fontWeight(today ? .bold : .regular)
                         ZStack {
-                            if trained { Circle().fill(Brand.up) }
-                            else if today { Circle().fill(Brand.blue) }
-                            else { Circle().stroke(Brand.line, lineWidth: 1.5) }
-                            if trained && today { Circle().stroke(Brand.blue, lineWidth: 2) }
+                            if trained { Circle().fill(Brand.blue) } else { Circle().inset(by: 1).stroke(today ? Brand.ink : Brand.edge, lineWidth: 2) }
                         }
-                        .frame(width: 12, height: 12)
+                        .frame(width: 24, height: 24)
                     }
                     .frame(maxWidth: .infinity)
                     .accessibilityElement(children: .ignore)

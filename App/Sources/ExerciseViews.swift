@@ -288,9 +288,7 @@ struct ExercisePage: View {
                 Spacer()
                 Text(tr("Pro")).font(Typo.caps).foregroundStyle(Brand.link)
             }
-            .padding(12)
-            .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+            .modifier(GroupLook(pad: 12))
             .accessibilityElement(children: .combine)
             .accessibilityLabel(tr("Your best for each number of reps") + ", " + tr("Part of Pro"))
         } else if !shown.isEmpty {
@@ -361,9 +359,7 @@ struct ExercisePage: View {
                             .background(Color(hex: 0x4ADE80), in: RoundedRectangle(cornerRadius: 6))
                     }
                 }
-                .padding(12)
-                .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+                .modifier(GroupLook(pad: 12))
             }
         }
     }
@@ -382,9 +378,6 @@ struct ExercisePage: View {
             Text(value).font(Typo.number(26)).foregroundStyle(Brand.ink).lineLimit(1).minimumScaleFactor(0.6)
             if !sub.isEmpty { Text(sub).font(Typo.caps).foregroundStyle(Brand.muted).lineLimit(2) }
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+        .modifier(GroupLook(pad: 12))
     }
 }
