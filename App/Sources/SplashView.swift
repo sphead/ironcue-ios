@@ -131,7 +131,7 @@ struct SplashView: View {
             let r = mark * 1.25
             c.fill(Path(ellipseIn: CGRect(x: mid.x - r, y: mid.y - r, width: 2 * r, height: 2 * r)), with: .radialGradient(Gradient(colors: [Color(hex: 0xB82A42).opacity(0.5 * v), Color(hex: 0xB82A42).opacity(0)]), center: mid, startRadius: 0, endRadius: r))
         }
-        let scale = mark / 724 * CGFloat(1 + 4 * open)
+        let scale = mark / 724 * CGFloat(1 + 6 * open)
         c.translateBy(x: mid.x, y: mid.y)
         c.scaleBy(x: scale, y: scale)
         c.translateBy(x: -LockArt.mid, y: -LockArt.mid)
