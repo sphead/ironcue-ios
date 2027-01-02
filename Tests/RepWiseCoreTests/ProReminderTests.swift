@@ -16,6 +16,16 @@ final class ProReminderTests: XCTestCase {
         XCTAssertNil(ProReminder.notifyAt(plan(2, free: true), now: now))
     }
 
+    func testGift() {
+        func gift(_ days: Int64) -> ProReminder.Plan { .init(endsAt: now + days * d, autoRenew: false, yearly: false, free: true, gift: true) }
+        XCTAssertFalse(ProReminder.due(gift(8), now: now))
+        XCTAssertTrue(ProReminder.due(gift(7), now: now))
+        XCTAssertTrue(ProReminder.due(gift(1), now: now))
+        XCTAssertFalse(ProReminder.due(gift(0), now: now))
+        XCTAssertEqual(ProReminder.notifyAt(gift(90), now: now), now + 83 * d)
+        XCTAssertNil(ProReminder.notifyAt(gift(7), now: now))
+    }
+
     func testYearlyRenewal() {
         XCTAssertFalse(ProReminder.due(plan(91), now: now))
         XCTAssertTrue(ProReminder.due(plan(90), now: now))

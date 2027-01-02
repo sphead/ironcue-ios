@@ -154,11 +154,12 @@ enum IroncueAPI {
     /// `appleCode`: a fresh one-time code, so the server can end the Apple sign-in too.
     static func deleteAccount(_ t: String, appleCode: String?) async -> Result<Void> { await call("DELETE", "/v1/account", t, appleCode.map { ["appleCode": $0] }) { _ in () } }
 
-    struct ProStatus { let pro: Bool; let expiresAt: Int64? }
+    /// gift = free days from Ironcue itself: no store, never renews.
+    struct ProStatus { let pro: Bool; let expiresAt: Int64?; let gift: Bool }
 
     /// Pro on the account, checked by the server with the store it was bought in.
     static func proStatus(_ t: String) async -> Result<ProStatus> {
-        await call("GET", "/v1/pro", t, nil) { o in ProStatus(pro: o["pro"] as? Bool ?? false, expiresAt: (o["expiresAt"] as? NSNumber)?.int64Value) }
+        await call("GET", "/v1/pro", t, nil) { o in ProStatus(pro: o["pro"] as? Bool ?? false, expiresAt: (o["expiresAt"] as? NSNumber)?.int64Value, gift: o["plan"] as? String == "gift") }
     }
 
     /// Sends an App Store purchase (signed by Apple) to the server, which checks it and links it to the account.

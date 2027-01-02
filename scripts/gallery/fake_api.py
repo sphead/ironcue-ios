@@ -4,6 +4,7 @@ import json, os, re, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 D = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "people.json")))
 mode = ["solo"]
+gift = [None]   # a founding member's 3 months: "ready", "on" or "end"
 
 # The newer fields, added to the recorded answers: covers, muscles, stamps and training rings.
 M = {"Push": [("chest", 6), ("shoulders", 4), ("triceps", 3)], "Legs": [("quads", 5), ("glutes", 4), ("hamstrings", 3), ("calves", 2)]}
@@ -41,7 +42,8 @@ class H(BaseHTTPRequestHandler):
         self.end_headers(); self.wfile.write(b)
 
     def do_GET(self):
-        if self.path in ("/test/full", "/test/solo"): mode[0] = self.path[6:]; return self.reply(200, {"mode": mode[0]})
+        if self.path.startswith("/test/gift-"): mode[0] = "full"; gift[0] = self.path[11:]; return self.reply(200, {"gift": gift[0]})
+        if self.path in ("/test/full", "/test/solo"): mode[0] = self.path[6:]; gift[0] = None; return self.reply(200, {"mode": mode[0]})
         p, all_ = self.path, D[mode[0]]
         if p.startswith("/v1/social/search?kind=routines"): p = "/v1/social/search?kind=routines&q=push"
         elif p.startswith("/v1/social/search"): p = "/v1/social/search?q=ma"
@@ -55,6 +57,13 @@ class H(BaseHTTPRequestHandler):
             t = int(time.time() * 1000)
             return self.reply(200, {"comments": [{"id": "1", "username": "maya_r", "displayName": "Maya", "text": "Nice press! That is heavy.", "at": t - 180_000, "mine": False, "canDelete": False}, {"id": "2", "username": "leo_m", "displayName": "Leo", "text": "How long was the rest?", "at": t - 120_000, "mine": False, "canDelete": False}],
                                     "stamps": [{"stamp": "huge", "count": 4, "mine": True, "names": ["Maya", "Leo"]}, {"stamp": "beast", "count": 2, "mine": False, "names": ["Alex"]}, {"stamp": "respect", "count": 1, "mine": False, "names": []}]})
+        if gift[0]:
+            ends = None if gift[0] == "ready" else int(time.time() * 1000) + (90 if gift[0] == "on" else 6) * 86_400_000
+            if p == "/v1/pro" and ends: return self.reply(200, {"pro": True, "expiresAt": ends, "store": "gift", "autoRenew": False, "plan": "gift"})
+            if p == "/v1/invite":
+                b = fresh(all_[p]["body"]); b["rewards"] = [{"kind": "founder", "days": 90, "code": None, "platform": "gift" if ends else None, "until": ends}]
+                b["founder"] = {**(b.get("founder") or {}), "number": 12, "total": 500, "left": 462, "progress": 2, "needed": 2}
+                return self.reply(200, b)
         r = all_.get(p) or all_.get(p.split("&before=")[0])
         self.reply(r["status"], fresh(r["body"])) if r else self.reply(404, {"error": "not_found"})
 

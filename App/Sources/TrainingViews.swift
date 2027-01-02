@@ -340,7 +340,9 @@ struct ProView: View {
                         }
                     }
                 }
-                if model.pro {
+                if model.pro, let g = model.proRenewal, g.gift {
+                    Text(tr("Free until {0}. It stops by itself: nothing to cancel, nothing to pay.", proDate(g.endsAt))).font(Typo.body).foregroundStyle(Brand.ink)
+                } else if model.pro {
                     // Apple's own sheet, inside the app: works for App Store, TestFlight and sandbox purchases
                     // (the web page can't show TestFlight ones).
                     SecondaryButton(title: tr("Manage or cancel subscription")) { manage = true }
@@ -360,7 +362,7 @@ struct ProView: View {
                 .frame(maxWidth: .infinity)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(tr("Logging, the coach and your basic charts stay free."))
-                    Text(tr("Payment is charged to your Apple Account at confirmation of purchase. The subscription renews automatically unless you cancel at least 24 hours before the end of the current period. You can manage or cancel it any time in your Apple Account settings."))
+                    if model.proRenewal?.gift != true { Text(tr("Payment is charged to your Apple Account at confirmation of purchase. The subscription renews automatically unless you cancel at least 24 hours before the end of the current period. You can manage or cancel it any time in your Apple Account settings.")) }
                 }
                 .font(.caption).foregroundStyle(Brand.muted)
             }

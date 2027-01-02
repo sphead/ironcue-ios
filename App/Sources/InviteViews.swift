@@ -60,10 +60,23 @@ struct InviteView: View {
 
     private func load() async { if case .failed(let m, _) = await model.loadInvite() { error = m } }
 
+    /// A reward that waits for you comes first (as loaded, so nothing jumps when you tap).
+    private func waiting(_ i: SocialAPI.InviteInfo) -> Bool { i.rewards.contains { $0.code == nil && $0.until == nil } }
+
+    @ViewBuilder private func rewards(_ i: SocialAPI.InviteInfo) -> some View {
+        if !i.rewards.isEmpty {
+            Caption(tr("Your rewards"))
+            Rows(i.rewards.map { reward($0).any() })
+            if i.rewards.contains(where: { (fetched[$0.kind] ?? $0).platform == "android" }) { Small(tr("This is a Google Play code: redeem it on your Android phone.")) }
+            if let rewardNote { Small(rewardNote) }
+        }
+    }
+
     @ViewBuilder private func content(_ i: SocialAPI.InviteInfo) -> some View {
         if let f = i.founder {
             Small(f.number.map { tr("You're founding member #{0}", $0) } ?? (f.left > 0 ? tr("{0} of {1} founder spots left", f.left, f.total) : tr("All {0} founder spots are taken", f.total)), Brand.hotInk)
         }
+        if waiting(i) { rewards(i) }
         VStack(alignment: .leading, spacing: 0) {
             HalvesView(joined: i.friendsQualified > 0).frame(maxWidth: .infinity).frame(height: 200).padding(.top, 14)
             VStack(alignment: .leading, spacing: 0) {
@@ -82,12 +95,7 @@ struct InviteView: View {
             Caption(tr("Your invite"))
             RedCard { Meter(part: Double(min(j.progress, j.needed)) / Double(max(j.needed, 1))); Small(tr("{0} of {1} workouts. Each needs 20+ minutes and 6+ sets, on different days.", j.progress, j.needed)) }
         }
-        if !i.rewards.isEmpty {
-            Caption(tr("Your rewards"))
-            Rows(i.rewards.map { reward($0).any() })
-            if i.rewards.contains(where: { (fetched[$0.kind] ?? $0).platform == "android" }) { Small(tr("This is a Google Play code: redeem it on your Android phone.")) }
-            if let rewardNote { Small(rewardNote) }
-        }
+        if !waiting(i) { rewards(i) }
         if i.joined == nil {
             RedCard {
                 Text(tr("Have a friend's code?")).font(Typo.bodyBold).foregroundStyle(Brand.ink)
@@ -129,11 +137,14 @@ struct InviteView: View {
 
     private func reward(_ rw: SocialAPI.InviteReward) -> some View {
         let (title, sub) = rewardShort(rw)
-        let shown = fetched[rw.kind] ?? (rw.code != nil ? rw : nil)
+        let shown = fetched[rw.kind] ?? (rw.code != nil || rw.until != nil ? rw : nil)
+        let on = (shown?.until ?? 0) > Int64(Date().timeIntervalSince1970 * 1000)
+        let gift = shown?.until.map { on ? tr("Free until {0}", proDate($0)) : tr("Ended on {0}", proDate($0)) }
         return HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) { Text(title).font(Typo.bodyBold).foregroundStyle(Brand.ink); Small(shown?.code ?? sub).textSelection(.enabled) }
+            VStack(alignment: .leading, spacing: 2) { Text(title).font(Typo.bodyBold).foregroundStyle(Brand.ink); Small(shown?.code ?? gift ?? sub).textSelection(.enabled) }
             Spacer(minLength: 0)
-            if shown?.code == nil { SmallButton(tr("Get code"), enabled: !busy) { Task { await getReward(rw.kind) } } }
+            if gift != nil { if on { Small(tr("On")) } }
+            else if shown?.code == nil { SmallButton(tr("Get code"), enabled: !busy) { Task { await getReward(rw.kind) } } }
             else if shown?.platform == "android" { Small(tr("On Android")) }
             else { SmallButton(tr("Redeem"), quiet: true) { redeeming = true } }
         }
@@ -196,7 +207,7 @@ struct FounderCelebrationView: View {
     @State private var rewards = false
     var body: some View {
         MomentView(tier: 4, plate: "#\(number)", label: tr("Founding member #{0}", number), title: tr("You're one of the first 500"), sub: tr("3 months of Pro are yours, and a gold plate on your profile.")) {
-            BigButton(tr("Get my Pro code")) { rewards = true }
+            BigButton(tr("Get my 3 months")) { rewards = true }
             LineButton(tr("Later")) { dismiss() }
         }
         .sheet(isPresented: $rewards) { NavigationStack { InviteView().toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Done")) { rewards = false } } } } }
