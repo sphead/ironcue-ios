@@ -14,6 +14,8 @@ struct RepWiseApp: App {
         // The language setting (default: follow the phone) before anything builds text.
         AppLanguage.apply(UserDefaults.standard.string(forKey: AppLanguage.key))
         Plates.setup = PlatePrefs.load()
+        // Small titles in the bar use the same letters as the big ones.
+        if let f = UIFont(name: "BarlowCondensed-ExtraBold", size: 25) { UINavigationBar.appearance().titleTextAttributes = [.font: f] }
         _ = Telemetry.shared
         UNUserNotificationCenter.current().delegate = NotificationTaps.shared
         CommunityCheck.register()

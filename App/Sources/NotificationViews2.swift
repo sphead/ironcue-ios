@@ -255,7 +255,9 @@ struct ActivityBannerHost: ViewModifier {
                     Spacer(minLength: 0)
                     if !i.muscles.isEmpty { ActivityThumb(muscles: i.muscles) }
                 }
-                .modifier(GroupLook(pad: 12))
+                .padding(.horizontal, 14).padding(.vertical, 12)
+                .background(Brand.card, in: RoundedRectangle(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
                 .shadow(color: .black.opacity(0.25), radius: 14, y: 6)
                 .padding(.horizontal, 12)
                 .offset(y: min(0, drag))

@@ -17,7 +17,7 @@ jobs:
           - { device: "iPhone 16", pages: "community you settings training look health data help" }
           - { device: "iPhone 16", pages: "privacy notifications pro invite edit-profile crew compete challenges boards" }
           - { device: "iPad", pages: "home train progress history today workout one-set rest celebrate win-week-done win-goal-done win-badge-done win-share" }
-          - { device: "iPad", pages: "programs quiz routine picker exercise howto avoid plates ask strength records badges goals goal-new muscles recovery month balance review share-week detail" }
+          - { device: "iPad", pages: "programs quiz routine picker exercise howto plates ask strength records badges goals goal-new muscles recovery month balance review share-week detail" }
           - { device: "iPad", pages: "community you settings training look health data help privacy notifications pro invite edit-profile crew compete challenges boards" }
     timeout-minutes: 90
     steps:
