@@ -215,7 +215,7 @@ private struct SignedOutCard: View {
                 Text(tr("Sign in to see the community")).font(Typo.headline)
                 Text(tr("Follow people, see boards and join monthly challenges. Your workouts stay private unless you post them."))
                     .font(Typo.body).foregroundStyle(Brand.muted)
-                Text(tr("Sign in with Apple from Account to use partner mode.")).font(Typo.small).foregroundStyle(Brand.muted)
+                Text(tr("Sign in from Settings, under Account.")).font(Typo.small).foregroundStyle(Brand.muted)
             }
             .padding(16)
         }

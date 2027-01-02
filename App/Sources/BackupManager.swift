@@ -65,6 +65,10 @@ final class BackupManager {
         return asked != me
     }
     private(set) var running = false
+    /// While a backup comes in: how many workouts are in, of how many. nil = not that far yet.
+    private(set) var coming: (done: Int, of: Int)?
+    /// The last look for a backup failed for lack of a connection.
+    private(set) var noConnection = false
     private(set) var lastSyncAt: Date?
     /// Shown in Account when something needs the user (offline, sign in again…).
     private(set) var problem: String?
@@ -129,6 +133,9 @@ final class BackupManager {
         enabled = !needsChoice && defaults.bool(forKey: "backupEnabled")
     }
 
+    /// "Try again" when there was no connection while looking for a backup on a new phone.
+    func lookAgain() { checked = false; noConnection = false; problem = nil; syncSoon() }
+
     func clearRestoredNotice() { restoredWorkouts = 0 }
 
     /// Runs one full sync. Returns how many workouts came in from the backup.
@@ -137,6 +144,7 @@ final class BackupManager {
         guard let token = SessionKeychain.token, enabled, !running, let model, model.account != nil else { return 0 }
         running = true
         again = false
+        noConnection = false; coming = nil
         // Keep going for a moment if the app is sent to the background mid-upload.
         let bg = UIApplication.shared.beginBackgroundTask(withName: "ironcue-backup")
         defer {
@@ -156,7 +164,10 @@ final class BackupManager {
                     case .ok(let (version, gz)):
                         guard let json = Gzip.decompress(gz) else { issue = Self.failed; break attempts }
                         do {
-                            restored += model.mergeBackup(try BackupCodec.decodeJSON(json))
+                            let found = try BackupCodec.decodeJSON(json)
+                            coming = (0, found.workouts.count)
+                            restored += model.mergeBackup(found)
+                            coming = (found.workouts.count, found.workouts.count)
                         } catch BackupError.newerVersion {
                             issue = tr("Your backup was made by a newer version of Ironcue. Update the app to restore it.")
                             break attempts

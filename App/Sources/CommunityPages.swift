@@ -919,7 +919,7 @@ struct TogetherView: View {
                 RedCard(hot: true) {
                     Text(tr("Train together")).font(Typo.title).foregroundStyle(Brand.ink)
                     Small(tr("Train with your partner or a small crew. See each other's workouts, share a weekly goal, and train together live, each with your own weights."))
-                    Small(tr("Sign in with Apple from Account to use partner mode."))
+                    Small(tr("Sign in from Settings, under Account."))
                     if pm.pendingCode != nil { Small(tr("Sign in to join the crew you were invited to."), Brand.link) }
                 }
             } else if let code = pm.pendingCode {

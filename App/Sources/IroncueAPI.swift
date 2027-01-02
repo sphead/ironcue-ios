@@ -72,12 +72,18 @@ enum IroncueAPI {
     // MARK: auth
 
     static func signInWithApple(idToken: String, name: String?, device: String) async -> Result<Session> {
-        await call("POST", "/v1/auth/apple", nil, ["idToken": idToken, "name": name ?? "", "device": device]) { o in
-            let user = o["user"] as? [String: Any]
-            guard let token = o["token"] as? String else { return nil }
-            return Session(token: token, userId: user?["id"] as? String ?? "", name: user?["name"] as? String,
-                           termsVersion: user?["termsVersion"] as? String)
-        }
+        await call("POST", "/v1/auth/apple", nil, ["idToken": idToken, "name": name ?? "", "device": device], parse: session)
+    }
+
+    static func signInWithGoogle(idToken: String, device: String) async -> Result<Session> {
+        await call("POST", "/v1/auth/google", nil, ["idToken": idToken, "device": device], parse: session)
+    }
+
+    private static func session(_ o: [String: Any]) -> Session? {
+        let user = o["user"] as? [String: Any]
+        guard let token = o["token"] as? String else { return nil }
+        return Session(token: token, userId: user?["id"] as? String ?? "", name: user?["name"] as? String,
+                       termsVersion: user?["termsVersion"] as? String)
     }
 
     /// Records on the account that this version of the terms was accepted.

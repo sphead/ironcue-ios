@@ -455,21 +455,7 @@ final class AppModel {
             switch await IroncueAPI.signInWithApple(idToken: identityToken, name: name, device: await PartnerModel.deviceName) {
             case .ok(let s):
                 self.serverSignInProblem = nil
-                await partner.didSignIn(token: s.token, userId: s.userId)
-                Push.register()
-                await self.friends?.refresh()
-                if s.termsVersion == LegalText.version {
-                    // Accepted on this account before (another phone or an earlier install): don't ask again.
-                    UserDefaults.standard.set(LegalText.version, forKey: "termsSyncedVersion")
-                    if !self.legal.termsAccepted { self.acceptTerms() }
-                } else {
-                    UserDefaults.standard.removeObject(forKey: "termsSyncedVersion")
-                    if s.termsVersion != nil { self.store.markAcceptedBefore(); self.refresh() }
-                    self.syncTerms()
-                }
-                self.backup.reset()
-                self.backup.syncSoon()   // restores a previous backup on a new or reinstalled phone
-                self.refreshServerPro()
+                await self.linked(s, partner)
             case .rejected(let code):
                 self.serverSignInProblem = tr("The Ironcue server didn't accept the sign-in (code {0}). Sign out and try again.", String(code))
             case .offline:
@@ -478,11 +464,67 @@ final class AppModel {
         }
     }
 
+    /// The server confirmed the sign-in (Apple or Google): keep the session and bring everything in.
+    private func linked(_ s: IroncueAPI.Session, _ partner: PartnerModel) async {
+        await partner.didSignIn(token: s.token, userId: s.userId)
+        Push.register()
+        await self.friends?.refresh()
+        if s.termsVersion == LegalText.version {
+            // Accepted on this account before (another phone or an earlier install): don't ask again.
+            UserDefaults.standard.set(LegalText.version, forKey: "termsSyncedVersion")
+            if !self.legal.termsAccepted { self.acceptTerms() }
+        } else {
+            UserDefaults.standard.removeObject(forKey: "termsSyncedVersion")
+            if s.termsVersion != nil { self.store.markAcceptedBefore(); self.refresh() }
+            self.syncTerms()
+        }
+        self.backup.reset()
+        self.backup.syncSoon()   // restores a previous backup on a new or reinstalled phone
+        self.refreshServerPro()
+    }
+
+    /// Google's window is open, or the server is confirming the sign-in.
+    private(set) var signingIn = false
+    /// Why the last Google sign-in didn't work (shown on the sign-in screen), or nil.
+    private(set) var signInError: String?
+
+    /// Sign in with Google. Nothing is saved on the phone until the Ironcue server has accepted it.
+    func signInWithGoogle() {
+        guard !signingIn, let partner else { return }
+        signingIn = true; signInError = nil
+        Task { @MainActor in
+            defer { signingIn = false }
+            let token: String
+            switch await GoogleWeb.signIn() {
+            case .token(let t): token = t
+            case .cancelled: return
+            case .failed: signInError = tr("Google's sign-in didn't work. Please try again."); return
+            case .offline: signInError = tr("No connection. Check your internet and try again."); return
+            }
+            switch await IroncueAPI.signInWithGoogle(idToken: token, device: await PartnerModel.deviceName) {
+            case .ok(let s):
+                serverSignInProblem = nil
+                signedIn(Account(userId: s.userId, name: s.name, email: nil, provider: "google"))
+                await linked(s, partner)
+            case .rejected(let code): signInError = tr("Google's sign-in didn't work. Please try again.") + " (" + tr("error {0}", String(code)) + ")"
+            case .offline: signInError = tr("No connection. Check your internet and try again.")
+            }
+        }
+    }
+
+    /// Remembers the name, photo and kind of sign-in for next time (not the session).
+    private func rememberLogin() {
+        guard let a = account else { return }
+        let name = socialProfile?.displayName ?? profile?.displayName ?? a.name ?? ""
+        SavedLogin(name: name, provider: a.provider).save(picture: Photos.shared.of(socialProfile?.username))
+    }
+
     /// Account → Delete account and all data. Deletes the server account first; returns a message if that failed.
     func deleteAccountAndData() async -> String? {
         if let t = SessionKeychain.token {
             // Apple confirms it's you and gives a one-time code; the server uses it to end the Apple sign-in for Ironcue.
-            let confirm = await AppleConfirm.ask()
+            // Only for an Apple account: with Google there is nothing at Apple to end.
+            let confirm = account?.provider == "google" ? .unavailable : await AppleConfirm.ask()
             if confirm == .cancelled { return tr("Nothing was deleted.") }
             var code: String?
             if case .code(let c) = confirm { code = c }
@@ -497,6 +539,7 @@ final class AppModel {
         await partner?.reset()
         UserDefaults.standard.removeObject(forKey: "serverProUntil")
         UserDefaults.standard.removeObject(forKey: "termsSyncedVersion")
+        SavedLogin.forget()
         await MainActor.run { backup.reset(forget: true); serverPro = false; deleteAllData() }
         return nil
     }
@@ -552,6 +595,7 @@ final class AppModel {
     }
     func skipSignIn() { store.skipSignIn(); refresh() }
     func signOut() {
+        rememberLogin()
         guard let partner else { store.signOut(); refresh(); return }
         Task {
             await backup.sync()   // last backup before signing out

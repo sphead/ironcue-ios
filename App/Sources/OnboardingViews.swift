@@ -9,12 +9,14 @@ struct SignInView: View {
     var body: some View { SignInPanel() }
 }
 
-/// Minimal sign-in: logo, one line, Sign in with Apple, a small "without an account" link, terms.
+/// The message and sign-in together. After signing out: "Welcome back" with the saved account.
 struct SignInPanel: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var colorScheme
     @State private var doc: LegalDoc?
     @State private var error: String?
+    @State private var saved = SavedLogin.load()
+    @State private var other = false
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -23,60 +25,172 @@ struct SignInPanel: View {
             LinearGradient(stops: [.init(color: Brand.page.opacity(0), location: 0.28), .init(color: Brand.page, location: 0.52)], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
             HStack { Spacer(); LanguageButton() }.padding(.horizontal, 18).padding(.top, 6).zIndex(1)
-            panel
+            VStack(alignment: .leading, spacing: 10) {
+                Spacer(minLength: 220)
+                if let s = saved, !other { back(s) } else { first }
+                legal
+            }
+            .padding(.horizontal, 24).padding(.bottom, 8)
         }
         .sheet(item: $doc) { LegalDocSheet(doc: $0) }
     }
 
-    private var panel: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Spacer(minLength: 220)
-            LogoMark(size: 56).clipShape(RoundedRectangle(cornerRadius: 16)).accessibilityHidden(true)
-            Text(tr("Your iron starts rough")).font(Typo.page(44)).foregroundStyle(Brand.ink)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(tr("Every workout shapes it. Your coach suggests each weight, and you decide what to lift. Signing in backs it up; it's optional.")).font(Typo.body).foregroundStyle(Brand.muted)
-                .fixedSize(horizontal: false, vertical: true).padding(.bottom, 8)
+    @ViewBuilder private var first: some View {
+        LogoMark(size: 56).clipShape(RoundedRectangle(cornerRadius: 16)).accessibilityHidden(true)
+        Text(tr("Your iron starts rough")).font(Typo.page(44)).foregroundStyle(Brand.ink)
+            .fixedSize(horizontal: false, vertical: true)
+        Text(tr("Your coach suggests each weight, and you decide what to lift. New phone? Use the same sign-in as before and your workouts come back.")).font(Typo.body).foregroundStyle(Brand.muted)
+            .fixedSize(horizontal: false, vertical: true).padding(.bottom, 8)
+        problem
+        apple
+        google(tr("Continue with Google"))
+        if saved != nil { QuietWord(tr("Back")) { other = false }.frame(maxWidth: .infinity) }
+        else { SecondaryButton(title: tr("Continue without an account")) { model.skipSignIn() } }
+    }
 
-            if let error {
-                Text(error).font(Typo.small).foregroundStyle(Brand.down).frame(maxWidth: .infinity, alignment: .leading)
+    @ViewBuilder private func back(_ s: SavedLogin) -> some View {
+        let name = s.name.trimmingCharacters(in: .whitespaces)
+        Text(tr("Welcome back")).font(Typo.page(44)).foregroundStyle(Brand.ink)
+        VStack(spacing: 0) {
+            Divider().overlay(Brand.line)
+            HStack(spacing: 14) {
+                if let p = SavedLogin.picture() { Image(uiImage: p).resizable().scaledToFill().frame(width: 52, height: 52).clipShape(Circle()).accessibilityHidden(true) }
+                else { Avatar(name: name.isEmpty ? tr("Your account") : name, size: 52) }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name.isEmpty ? tr("Your account") : name).font(Typo.headline).foregroundStyle(Brand.ink)
+                    Small(s.provider == "apple" ? tr("Signed in with Apple last time") : tr("Signed in with Google last time"))
+                }
+                Spacer()
+                Menu {
+                    Button(tr("Remove from this phone"), role: .destructive) { SavedLogin.forget(); saved = nil }
+                } label: { Image(systemName: "ellipsis").foregroundStyle(Brand.muted).frame(width: 44, height: 44).contentShape(Rectangle()) }
+                    .accessibilityLabel(tr("More"))
             }
-            SignInWithAppleButton(.continue) { request in
-                request.requestedScopes = [.fullName, .email]
-            } onCompletion: { result in
-                switch result {
-                case .success(let auth):
-                    guard let cred = auth.credential as? ASAuthorizationAppleIDCredential else { return }
-                    let name = [cred.fullName?.givenName, cred.fullName?.familyName]
-                        .compactMap { $0 }.joined(separator: " ")
-                    let token = cred.identityToken.flatMap { String(data: $0, encoding: .utf8) }
-                    model.signedInWithApple(Account(userId: cred.user, name: name.isEmpty ? nil : name, email: cred.email), identityToken: token)
-                case .failure(let e):
-                    let code = (e as NSError).code
-                    if (e as? ASAuthorizationError)?.code != .canceled {
-                        error = tr("Sign in with Apple didn't work. You can continue without an account and sign in later.")
-                            + " (" + tr("error {0}", String(code)) + ")"
-                    }
+            .padding(.vertical, 12)
+            Divider().overlay(Brand.line)
+        }
+        problem
+        if s.provider == "apple" { apple } else { google(name.isEmpty ? tr("Continue") : tr("Continue as {0}", String(name.split(separator: " ").first ?? ""))) }
+        BigButton(tr("Use another account"), enabled: !model.signingIn, quiet: true) { other = true }
+        QuietWord(tr("Continue without an account")) { model.skipSignIn() }.frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder private var problem: some View {
+        if let e = error ?? model.signInError {
+            Text(e).font(Typo.small).foregroundStyle(Brand.down).frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var apple: some View {
+        SignInWithAppleButton(.continue) { request in
+            request.requestedScopes = [.fullName, .email]
+        } onCompletion: { result in
+            switch result {
+            case .success(let auth):
+                guard let cred = auth.credential as? ASAuthorizationAppleIDCredential else { return }
+                let name = [cred.fullName?.givenName, cred.fullName?.familyName]
+                    .compactMap { $0 }.joined(separator: " ")
+                let token = cred.identityToken.flatMap { String(data: $0, encoding: .utf8) }
+                model.signedInWithApple(Account(userId: cred.user, name: name.isEmpty ? nil : name, email: cred.email), identityToken: token)
+            case .failure(let e):
+                let code = (e as NSError).code
+                if (e as? ASAuthorizationError)?.code != .canceled {
+                    error = tr("Sign in with Apple didn't work. You can continue without an account and sign in later.")
+                        + " (" + tr("error {0}", String(code)) + ")"
                 }
             }
-            .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
-            .frame(height: 56)
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-
-            SecondaryButton(title: tr("Continue without an account")) { model.skipSignIn() }
-
-            HStack(spacing: 4) {
-                Text(tr("By continuing you agree to the")).foregroundStyle(Brand.muted)
-                Button(tr("Terms")) { doc = .terms }
-                Text(tr("and")).foregroundStyle(Brand.muted)
-                Button(tr("Privacy Policy")) { doc = .privacy }
-            }
-            .font(Typo.small)
-            .tint(Brand.link)
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .frame(maxWidth: .infinity, minHeight: 44)
         }
-        .padding(.horizontal, 24).padding(.bottom, 8)
+        .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
+        .frame(height: 56)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .disabled(model.signingIn)
+    }
+
+    /// The same size and weight as Apple's button, as Apple asks.
+    private func google(_ title: String) -> some View {
+        Button { error = nil; model.signInWithGoogle() } label: {
+            HStack(spacing: 8) {
+                Text("G").font(.system(size: 20, weight: .bold)).foregroundStyle(Color(red: 0.259, green: 0.522, blue: 0.957)).accessibilityHidden(true)
+                Text(model.signingIn ? tr("Signing in…") : title).font(.system(size: 21, weight: .medium)).foregroundStyle(.black).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity).frame(height: 56)
+            .background(.white, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
+        }
+        .buttonStyle(.plain).disabled(model.signingIn)
+    }
+
+    private var legal: some View {
+        HStack(spacing: 4) {
+            Text(tr("By continuing you agree to the")).foregroundStyle(Brand.muted)
+            Button(tr("Terms")) { doc = .terms }
+            Text(tr("and")).foregroundStyle(Brand.muted)
+            Button(tr("Privacy Policy")) { doc = .privacy }
+        }
+        .font(Typo.small)
+        .tint(Brand.link)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .frame(maxWidth: .infinity, minHeight: 44)
+    }
+}
+
+// MARK: - Your backup on a new phone
+
+/// Plates slide onto a bar: one when it starts, one when the backup is found, the rest with the real count of workouts.
+/// Nothing is shown in the first moment, so a quick restore doesn't flash.
+struct RestoreView: View {
+    let coming: (done: Int, of: Int)?
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var show = false
+    private var on: Int { coming.map { 2 + Int(4 * Double($0.done) / Double(max($0.of, 1))) } ?? 1 }
+
+    private func plate(_ i: Int) -> some View {
+        RoundedRectangle(cornerRadius: 4).fill(Brand.blue).frame(width: 13, height: [76, 76, 60][(i / 2) % 3])
+            .opacity(i < on ? 1 : 0).offset(x: i < on || still ? 0 : (i % 2 == 0 ? -24 : 24)).padding(.horizontal, 2)
+            .animation(still ? nil : .spring(response: 0.42, dampingFraction: 0.7), value: on)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            LogoMark(size: 56).clipShape(RoundedRectangle(cornerRadius: 16)).accessibilityHidden(true)
+            Text(tr("Getting your workouts back")).font(Typo.page(44)).foregroundStyle(Brand.ink).fixedSize(horizontal: false, vertical: true).padding(.top, 14).padding(.bottom, 26)
+            HStack(spacing: 0) {
+                Rectangle().fill(Brand.muted).frame(width: 18, height: 6)
+                plate(4); plate(2); plate(0)
+                Rectangle().fill(Brand.muted).frame(height: 6)
+                plate(1); plate(3); plate(5)
+                Rectangle().fill(Brand.muted).frame(width: 18, height: 6)
+            }
+            .frame(height: 76).accessibilityHidden(true)
+            Text(coming.flatMap { $0.of > 0 ? tr("{0} of {1} workouts", String($0.done), String($0.of)) : nil } ?? tr("Looking for your backup…"))
+                .font(Typo.headline).foregroundStyle(Brand.ink).padding(.top, 22)
+            Small(tr("Each plate loads as your workouts arrive.")).padding(.top, 2)
+        }
+        .padding(.horizontal, 24)
+        .opacity(show ? 1 : 0)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Brand.page)
+        .task { try? await Task.sleep(for: .milliseconds(700)); show = true }
+    }
+}
+
+/// No connection while looking for a backup on a new phone.
+struct RestoreOfflineView: View {
+    let again: () -> Void
+    let without: () -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(tr("No connection")).font(Typo.page(44)).foregroundStyle(Brand.ink)
+            Text(tr("We couldn't look for your workouts. Nothing is lost: if you have a backup, it's still on your account.")).font(Typo.body).foregroundStyle(Brand.muted)
+                .fixedSize(horizontal: false, vertical: true).padding(.bottom, 10)
+            BigButton(tr("Try again")) { again() }
+            QuietWord(tr("Set up now, restore later")) { without() }.frame(maxWidth: .infinity)
+        }
+        .padding(.horizontal, 24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Brand.page)
     }
 }
 

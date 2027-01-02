@@ -297,7 +297,7 @@ struct AccountView: View {
                 Avatar(name: name, size: 56)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(name).font(Typo.title).foregroundStyle(Brand.ink)
-                    Small(model.account != nil ? tr("Signed in with Apple") : tr("Not signed in · data on this iPhone only"))
+                    Small(model.account != nil ? (model.account?.provider == "google" ? tr("Signed in with Google") : tr("Signed in with Apple")) : tr("Not signed in · data on this iPhone only"))
                     if model.account != nil, let p = model.serverSignInProblem { Small(p, Brand.down) }
                 }
             }
@@ -306,7 +306,7 @@ struct AccountView: View {
             Line("sparkles", tr("Your plan"), model.pro ? tr("Pro is on") : tr("Free")) { showPro = true }.any(),
             Line("heart", tr("Retake health check"), tr("Update your answers if your health has changed")) { healthCheck = true }.any(),
         ])
-        if model.account != nil { BigButton(tr("Sign out"), quiet: true) { signingOut = true }; SignOutOthers() } else { BigButton(tr("Sign in with Apple")) { model.signOut() } }
+        if model.account != nil { BigButton(tr("Sign out"), quiet: true) { signingOut = true }; SignOutOthers() } else { BigButton(tr("Sign in")) { model.signOut() } }
         if BuildInfo.isTestBuild { testing }
         danger
     }
