@@ -3,7 +3,7 @@
 enum I18nTables {
     static let fr: [String: String] = {
         var m = [String: String]()
-        m.reserveCapacity(3904)
+        m.reserveCapacity(3905)
         fr0(&m)
         fr1(&m)
         fr2(&m)
@@ -3380,6 +3380,7 @@ enum I18nTables {
         m["Weights are suggestions, not instructions."] = "Les charges sont des suggestions, pas des instructions."
         m["Weights go down for a few reasons: you missed the bottom of the rep range twice, your estimated max stalled for 3 sessions "] = "Les charges baissent pour quelques raisons : tu as manqué le bas de la fourchette deux fois, ton max estimé a stagné pendant 3 séances "
         m["Weights in this file are in"] = "Les charges de ce fichier sont en"
+        m["Welcome back"] = "Content de te revoir"
         m["Welcome back! It's been {0} weeks, so weights start lighter today and return to normal next session."] = "Bon retour! Ça fait {0} semaines, alors les charges commencent plus légères aujourd'hui et reviennent à la normale à la prochaine séance."
         m["Welcome back! {0} days off, so comeback mode is on: weights start at {1}% of what you lifted before and rise over your next {2} sessions."] = "Bon retour ! {0} jours d’arrêt, le mode retour est activé : les charges commencent à {1} % de ce que vous souleviez et remontent sur vos {2} prochaines séances."
         m["Welcome to the crew"] = "Bienvenue dans l'équipe"
@@ -3453,9 +3454,9 @@ enum I18nTables {
         m["Yanking yourself up by the neck."] = "Te relever en tirant sur la nuque."
         m["Yearly"] = "Annuel"
         m["Yes"] = "Oui"
-        m["Yes, at least one"] = "Oui, au moins un"
     }
     private static func fr28(_ m: inout [String: String]) {
+        m["Yes, at least one"] = "Oui, au moins un"
         m["Yes, back up"] = "Oui, sauvegarder"
         m["Yes, share"] = "Oui, partager"
         m["You"] = "Toi"
@@ -3575,9 +3576,9 @@ enum I18nTables {
         m["Your crew follows a program this version doesn't have. Update Ironcue to join in."] = "Ton équipe suit un programme absent de cette version. Mets Ironcue à jour pour la rejoindre."
         m["Your crew hit its weekly goal {0} weeks in a row."] = "Ton équipe a atteint son objectif {0} semaines de suite."
         m["Your crew is full. Ironcue Pro lets the crew's owner have up to 6 people."] = "Ton équipe est complète. Avec Ironcue Pro, la personne propriétaire peut avoir jusqu'à 6 personnes."
-        m["Your crew is getting smaller"] = "Ton équipe devient plus petite"
     }
     private static func fr29(_ m: inout [String: String]) {
+        m["Your crew is getting smaller"] = "Ton équipe devient plus petite"
         m["Your crew stops sharing this program. Everyone keeps their own progress and can keep following it alone."] = "Ton équipe arrête de partager ce programme. Chacun garde sa progression et peut continuer seul."
         m["Your crew's owner no longer has Pro. The coach picks your days for now."] = "Le créateur de ton équipe n'a plus Pro. Le coach choisit tes séances pour l'instant."
         m["Your crew's week"] = "La semaine de ton équipe"
@@ -3697,9 +3698,9 @@ enum I18nTables {
         m["estimated max"] = "max estimé"
         m["estimated max {0}"] = "max estimé {0}"
         m["every exercise at 2 sets"] = "tous les exercices à 2 séries"
-        m["exercise"] = "exercice"
     }
     private static func fr30(_ m: inout [String: String]) {
+        m["exercise"] = "exercice"
         m["exercise {0} of {1}"] = "exercice {0} sur {1}"
         m["findable"] = "trouvable"
         m["finished"] = "terminé"
@@ -3819,9 +3820,9 @@ enum I18nTables {
         m["{0} days left"] = "encore {0} jours"
         m["{0} days left. Your first one counts."] = "Il reste {0} jours. Ton premier compte."
         m["{0} dipped. Check sleep and recovery; if something hurts, rest it and get it checked."] = "{0} a baissé. Vérifie ton sommeil et ta récupération; si quelque chose fait mal, mets-le au repos et fais-le évaluer."
-        m["{0} doesn't show their top lifts."] = "{0} n'affiche pas ses meilleures charges."
     }
     private static func fr31(_ m: inout [String: String]) {
+        m["{0} doesn't show their top lifts."] = "{0} n'affiche pas ses meilleures charges."
         m["{0} done · {1} more to your next reward"] = "{0} fini · encore {1} pour ta prochaine récompense"
         m["{0} done."] = "{0} : fait."
         m["{0} estimated max"] = "{0}, max estimé"
@@ -3941,9 +3942,9 @@ enum I18nTables {
         m["{0} tonnes lifted"] = "{0} tonnes soulevées"
         m["{0} trained {1}"] = "{0} s'est entraîné(e) {1}"
         m["{0} trained: {1}"] = "{0} s'est entraîné : {1}"
-        m["{0} training days in the last {1} weeks"] = "{0} jours d'entraînement sur les {1} dernières semaines"
     }
     private static func fr32(_ m: inout [String: String]) {
+        m["{0} training days in the last {1} weeks"] = "{0} jours d'entraînement sur les {1} dernières semaines"
         m["{0} wants to train with you"] = "{0} veut s'entraîner avec toi"
         m["{0} weeks"] = "{0} semaines"
         m["{0} weeks ago"] = "Il y a {0} semaines"
@@ -4011,7 +4012,7 @@ enum I18nTables {
     }
     static let es: [String: String] = {
         var m = [String: String]()
-        m.reserveCapacity(3904)
+        m.reserveCapacity(3905)
         es0(&m)
         es1(&m)
         es2(&m)
@@ -7388,6 +7389,7 @@ enum I18nTables {
         m["Weights are suggestions, not instructions."] = "Los pesos son sugerencias, no instrucciones."
         m["Weights go down for a few reasons: you missed the bottom of the rep range twice, your estimated max stalled for 3 sessions "] = "Los pesos bajan por varias razones: no llegaste al mínimo del rango dos veces, tu máximo estimado se estancó 3 sesiones "
         m["Weights in this file are in"] = "Los pesos de este archivo están en"
+        m["Welcome back"] = "Qué bueno verte de nuevo"
         m["Welcome back! It's been {0} weeks, so weights start lighter today and return to normal next session."] = "¡Bienvenido de vuelta! Han pasado {0} semanas, así que hoy los pesos empiezan más ligeros y vuelven a la normalidad en la próxima sesión."
         m["Welcome back! {0} days off, so comeback mode is on: weights start at {1}% of what you lifted before and rise over your next {2} sessions."] = "¡Bienvenido de nuevo! {0} días sin entrenar, así que el modo regreso está activo: los pesos empiezan al {1} % de lo que levantabas y suben en tus próximas {2} sesiones."
         m["Welcome to the crew"] = "Bienvenido al equipo"
@@ -7461,9 +7463,9 @@ enum I18nTables {
         m["Yanking yourself up by the neck."] = "Levantarte tirando del cuello."
         m["Yearly"] = "Anual"
         m["Yes"] = "Sí"
-        m["Yes, at least one"] = "Sí, al menos uno"
     }
     private static func es28(_ m: inout [String: String]) {
+        m["Yes, at least one"] = "Sí, al menos uno"
         m["Yes, back up"] = "Sí, guardar una copia"
         m["Yes, share"] = "Sí, compartir"
         m["You"] = "Tú"
@@ -7583,9 +7585,9 @@ enum I18nTables {
         m["Your crew follows a program this version doesn't have. Update Ironcue to join in."] = "Tu equipo sigue un programa que esta versión no tiene. Actualiza Ironcue para unirte."
         m["Your crew hit its weekly goal {0} weeks in a row."] = "Tu equipo cumplió su meta semanal {0} semanas seguidas."
         m["Your crew is full. Ironcue Pro lets the crew's owner have up to 6 people."] = "Tu equipo está completo. Con Ironcue Pro, quien lo creó puede tener hasta 6 personas."
-        m["Your crew is getting smaller"] = "Tu equipo se hace más pequeño"
     }
     private static func es29(_ m: inout [String: String]) {
+        m["Your crew is getting smaller"] = "Tu equipo se hace más pequeño"
         m["Your crew stops sharing this program. Everyone keeps their own progress and can keep following it alone."] = "Tu equipo deja de compartir este programa. Cada uno conserva su progreso y puede seguirlo solo."
         m["Your crew's owner no longer has Pro. The coach picks your days for now."] = "El creador de tu equipo ya no tiene Pro. El coach elige tus sesiones por ahora."
         m["Your crew's week"] = "La semana de tu equipo"
@@ -7705,9 +7707,9 @@ enum I18nTables {
         m["estimated max"] = "máximo estimado"
         m["estimated max {0}"] = "máximo estimado {0}"
         m["every exercise at 2 sets"] = "todos los ejercicios a 2 series"
-        m["exercise"] = "ejercicio"
     }
     private static func es30(_ m: inout [String: String]) {
+        m["exercise"] = "ejercicio"
         m["exercise {0} of {1}"] = "ejercicio {0} de {1}"
         m["findable"] = "visible en búsquedas"
         m["finished"] = "terminado"
@@ -7827,9 +7829,9 @@ enum I18nTables {
         m["{0} days left"] = "quedan {0} días"
         m["{0} days left. Your first one counts."] = "Quedan {0} días. El primero cuenta."
         m["{0} dipped. Check sleep and recovery; if something hurts, rest it and get it checked."] = "{0} bajó. Revisa tu sueño y recuperación; si algo duele, déjalo descansar y que lo revisen."
-        m["{0} doesn't show their top lifts."] = "{0} no muestra sus mejores levantamientos."
     }
     private static func es31(_ m: inout [String: String]) {
+        m["{0} doesn't show their top lifts."] = "{0} no muestra sus mejores levantamientos."
         m["{0} done · {1} more to your next reward"] = "{0} listo · {1} más para tu próxima recompensa"
         m["{0} done."] = "{0}: hecho."
         m["{0} estimated max"] = "{0}, máximo estimado"
@@ -7949,9 +7951,9 @@ enum I18nTables {
         m["{0} tonnes lifted"] = "{0} toneladas levantadas"
         m["{0} trained {1}"] = "{0} entrenó {1}"
         m["{0} trained: {1}"] = "{0} entrenó: {1}"
-        m["{0} training days in the last {1} weeks"] = "{0} días de entrenamiento en las últimas {1} semanas"
     }
     private static func es32(_ m: inout [String: String]) {
+        m["{0} training days in the last {1} weeks"] = "{0} días de entrenamiento en las últimas {1} semanas"
         m["{0} wants to train with you"] = "{0} quiere entrenar contigo"
         m["{0} weeks"] = "{0} semanas"
         m["{0} weeks ago"] = "Hace {0} semanas"
