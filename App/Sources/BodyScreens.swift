@@ -63,9 +63,7 @@ struct ExerciseMusclesCard: View {
             }
             .foregroundStyle(Brand.ink)
         }
-        .padding(14)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+        .modifier(GroupLook(pad: 14))
     }
 }
 

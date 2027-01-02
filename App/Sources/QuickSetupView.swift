@@ -38,9 +38,9 @@ struct QuickSetupView: View {
                         choice("heart", tr("Get fit and healthy"), tr("Lighter weights, more reps, a bit of everything"), goal == .endurance) { goal = .endurance }
                     case 1:
                         title(tr("How often, and where?"), tr("Pick what fits a normal week."))
-                        Text(tr("DAYS A WEEK")).font(Typo.caps).foregroundStyle(Brand.muted).padding(.top, 4)
+                        Text(tr("Days a week")).font(Typo.caps).foregroundStyle(Brand.muted).padding(.top, 4)
                         Segments(options: (2...6).map { ($0, String($0)) }, selected: days) { days = $0 }
-                        Text(tr("WHERE YOU TRAIN")).font(Typo.caps).foregroundStyle(Brand.muted).padding(.top, 8)
+                        Text(tr("Where you train")).font(Typo.caps).foregroundStyle(Brand.muted).padding(.top, 8)
                         choice("dumbbell", tr("At a gym"), tr("Barbells, dumbbells, machines, cables"), equipment == .fullGym) { equipment = .fullGym }
                         choice("house", tr("At home with dumbbells"), tr("Adjustable dumbbells and a bench helps"), equipment == .dumbbells) { equipment = .dumbbells }
                         choice("figure.arms.open", tr("At home, no equipment"), tr("Bodyweight; a pull-up bar helps"), equipment == .bodyweight) { equipment = .bodyweight }
@@ -49,7 +49,7 @@ struct QuickSetupView: View {
                         choice("star", tr("New to it"), tr("Less than a year, or a long break"), experience == .beginner) { experience = .beginner }
                         choice("chart.line.uptrend.xyaxis", tr("Some experience"), tr("1 to 3 years"), experience == .intermediate) { experience = .intermediate }
                         choice("trophy", tr("Experienced"), tr("3+ years of steady training"), experience == .advanced) { experience = .advanced }
-                        Text(tr("ONE SAFETY QUESTION")).font(Typo.caps).foregroundStyle(Brand.muted).padding(.top, 8)
+                        Text(tr("One safety question")).font(Typo.caps).foregroundStyle(Brand.muted).padding(.top, 8)
                         VStack(alignment: .leading, spacing: 8) {
                             Text(tr("Does any of this apply to you?")).font(Typo.bodyBold).foregroundStyle(Brand.ink)
                             ForEach(LegalText.healthSigns, id: \.self) { Text("• " + $0).font(Typo.small).foregroundStyle(Brand.muted) }
@@ -68,8 +68,7 @@ struct QuickSetupView: View {
                             Text(tr("Your answer isn't saved or sent anywhere; Ironcue only remembers whether it recommended seeing a doctor."))
                                 .font(Typo.caps).foregroundStyle(Brand.muted)
                         }
-                        .padding(16).background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-                        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+                        .modifier(GroupLook(pad: 16))
                     }
                     if let error { Text(error).font(Typo.small).foregroundStyle(Brand.down) }
                 }
@@ -103,7 +102,7 @@ struct QuickSetupView: View {
 
     private func title(_ t: String, _ s: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(t).font(Typo.jakarta(28, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink)
+            Text(t).font(Typo.page(38)).foregroundStyle(Brand.ink)
             Text(s).font(Typo.body).foregroundStyle(Brand.muted)
         }
         .padding(.bottom, 6)

@@ -188,12 +188,8 @@ struct ShareVideoButton: View {
                 if let url { ImageShare.present(video: url) } else { failed = true }
             }
         } label: {
-            HStack(spacing: 8) {
-                if busy { ProgressView() }
-                Text(busy ? tr("Making your video…") : tr("Share video")).font(Typo.bodyBold)
-            }
-            .foregroundStyle(Brand.ink).frame(maxWidth: .infinity, minHeight: 48)
-            .background(Brand.line, in: RoundedRectangle(cornerRadius: 16)).contentShape(Rectangle())
+            Text(busy ? tr("Making your video…") : tr("Share video")).font(Typo.jakarta(15, .semibold)).foregroundStyle(Brand.ink).multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
         }
         .buttonStyle(.plain).disabled(busy)
         .alert(tr("Couldn't make the video. Try again, or share the image."), isPresented: $failed) { Button(tr("OK"), role: .cancel) {} }

@@ -209,7 +209,7 @@ public struct ExerciseInfo: Hashable, Codable, Sendable, Identifiable {
     public var pattern: Pattern
     /// Typical load relative to the pattern's barbell reference; nil = bodyweight.
     public var loadFactor: Double?
-    /// Joints that take meaningful load (used by "Avoid an area today").
+    /// Joints that take meaningful load.
     public var stress: Set<Joint>
     /// Finer equipment kind (filters, "My gym", swaps). Not stored: rebuilt from the library on load.
     public var gear: Gear
@@ -344,8 +344,6 @@ public struct PersonalStats: Hashable, Sendable {
 public struct SessionOptions: Sendable {
     public var minutes: Int?
     public var feelingOff: Bool
-    /// Body areas to avoid THIS session only ("Avoid an area today"). Never stored.
-    public var avoid: Set<Joint>
     /// exerciseId → replacement exerciseId
     public var swaps: [Int64: Int64]
     /// exerciseId → load change in increments (negative = lighter)
@@ -362,7 +360,7 @@ public struct SessionOptions: Sendable {
     public var programDay: ProgramDayPlan?
 
     public init(
-        minutes: Int? = nil, feelingOff: Bool = false, avoid: Set<Joint> = [], swaps: [Int64: Int64] = [:],
+        minutes: Int? = nil, feelingOff: Bool = false, swaps: [Int64: Int64] = [:],
         loadAdjust: [Int64: Int] = [:], starting: StartingEstimates? = nil, block: BlockStatus? = nil,
         forcedDay: DayType? = nil, syncedWith: String? = nil, programDay: ProgramDayPlan? = nil
     ) {
@@ -372,7 +370,6 @@ public struct SessionOptions: Sendable {
         self.syncedWith = syncedWith
         self.minutes = minutes
         self.feelingOff = feelingOff
-        self.avoid = avoid
         self.swaps = swaps
         self.loadAdjust = loadAdjust
         self.starting = starting

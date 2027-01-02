@@ -57,33 +57,37 @@ struct CelebrationSheet: View {
     @State private var posting = false
     @State private var community = false
 
-    private var title: String {
-        let c = celebration
-        if let f = c.facts, f.leveledUp { return tr("🎉 Level {0}!", f.levelAfter.level) }
-        if !c.badges.isEmpty && !c.records.isEmpty { return tr("🎉 New records and badges!") }
-        if !c.badges.isEmpty { return c.badges.count == 1 ? tr("🎉 New badge!") : tr("🎉 New badges!") }
-        if !c.records.isEmpty { return tr("🎉 New personal {0}!", c.records.count == 1 ? tr("record") : tr("records")) }
-        return tr("Workout done")
-    }
-
     private var plate: PlateInfo? {
         guard let f = celebration.facts, f.sets > 0 else { return nil }
         return PlateInfo(grooves: IronPlate.grooves(f.muscleSets), volumeKg: f.volumeKg, sets: f.sets)
     }
 
-    private func summaryStat(_ v: Double, _ label: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            CountUpText(target: v) { Fmt.number(($0).rounded()) }.font(Typo.number(48)).foregroundStyle(Brand.ink)
-            Text(label).font(Typo.small).foregroundStyle(Brand.muted)
+    private var first: PersonalRecord? { celebration.records.first { $0.kind == .heaviest } ?? celebration.records.first }
+
+    private func row<End: View>(_ title: String, _ sub: String, @ViewBuilder end: () -> End) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) { Text(title).font(Typo.bodyBold).foregroundStyle(Brand.ink); Small(sub) }
+            Spacer(minLength: 0)
+            end()
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 8).frame(minHeight: 62).overlay(alignment: .bottom) { Rectangle().fill(Brand.divider).frame(height: 1) }
     }
 
-    var body: some View {
+    private func words(_ i: PlateInfo, center: Bool) -> some View {
+        VStack(alignment: center ? .center : .leading, spacing: 2) {
+            if !center { Text(i.big + " " + i.unit).font(Typo.jakarta(23, .heavy, relativeTo: .title2)).foregroundStyle(Brand.ink) }
+            ForEach([i.thing, celebration.facts.flatMap { mostly($0.muscleSets) }].compactMap { $0 }, id: \.self) { Text($0).font(Typo.body).foregroundStyle(Brand.muted).multilineTextAlignment(center ? .center : .leading) }
+        }
+        .frame(maxWidth: .infinity, alignment: center ? .center : .leading)
+    }
+
+    var body: some View { looks.boxed(false) }
+    @ViewBuilder private var looks: some View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    // The plate this workout made. When it finished a program, the piece comes first.
+                    // A record takes the whole top, hot like the metal. Without one, your plate does, in red.
+                    if let first { HotRecord(r: first).modifier(DropIn()) }
                     if let done = celebration.finished, let p = ProgramCatalog.byId(done.program) {
                         RedCard {
                             Text(tr("{0} is finished", p.name)).font(Typo.title).foregroundStyle(Brand.ink)
@@ -91,65 +95,31 @@ struct CelebrationSheet: View {
                             Small(tr("{0} workouts shaped it. It goes on your shelf.", done.workouts), center: true)
                             ShelfRow { ForEach(Array(model.shelf.suffix(4)), id: \.at) { s in FinishedPiece(piece: s.piece).frame(maxWidth: 80) } }
                         }
-                        .padding(.top, 20)
+                        .padding(.top, first == nil ? 20 : 0)
                     }
+                    if first == nil { PageTitle(celebration.share.title, celebration.share.subtitle).padding(.top, celebration.finished == nil ? 24 : 0) }
                     if let i = plate {
-                        PlateView(grooves: i.grooves, big: i.big, small: i.unit, turns: true).frame(maxWidth: .infinity).frame(height: 270).padding(.top, celebration.finished == nil ? 20 : 0)
-                        Small([tr("A groove for every set"), i.thing].compactMap { $0 }.joined(separator: " · "), center: true)
-                    }
-                    if let r = celebration.records.first(where: { $0.kind == .heaviest }) {
-                        RedCard {
-                            Text(r.name).font(Typo.title).foregroundStyle(Brand.ink)
-                            BreakNumber(old: Units.num(r.previous), new: Units.num(r.value), size: 130)
-                            Small(tr("{0} more than your best", Units.w(r.value - r.previous)), center: true)
+                        if first == nil {
+                            PlateView(grooves: i.grooves, big: i.big, small: i.unit, turns: true).frame(maxWidth: .infinity).frame(height: 270)
+                            words(i, center: true)
+                        } else {
+                            HStack(spacing: 16) { PlateView(grooves: i.grooves, big: i.big, small: i.unit, turns: true).frame(width: 128, height: 128); words(i, center: false) }
                         }
                     }
-                    Text(title.uppercased()).font(Typo.small.weight(.heavy)).foregroundStyle(Brand.hotInk)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(celebration.share.title).font(Typo.jakarta(34, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink)
-                        Text(celebration.share.subtitle).font(Typo.body).foregroundStyle(Brand.muted)
-                    }
-                    // Summary count-up: the totals count up from zero.
-                    if let f = celebration.facts, f.sets > 0 {
-                        HStack(spacing: 10) {
-                            summaryStat(Double(f.sets), tr("sets"))
-                            if f.volumeKg > 0 { summaryStat(Units.toDisplay(f.volumeKg), tr("{0} lifted", Units.label)) }
-                        }
-                    }
-                    ForEach(celebration.records, id: \.self) { r in
-                        HStack(spacing: 14) {
-                            IconTile(icon: "trophy.fill")
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(tr("New personal record")).font(Typo.bodyBold).foregroundStyle(Brand.ink)
-                                Text(r.text).font(Typo.small).foregroundStyle(Brand.muted)
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        .padding(16)
-                        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-                        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.hot))
-                        .modifier(DropIn())
-                    }
-                    ForEach(celebration.badges, id: \.def.id) { b in
-                        RedCard {
-                            HStack(spacing: 14) {
-                                HexMedal(text: b.def.medal(), tier: b.def.tier, size: 72).modifier(DropIn())
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(b.def.title()).font(Typo.headline).foregroundStyle(Brand.ink)
-                                    Text(b.def.description()).font(Typo.small).foregroundStyle(Brand.muted)
-                                }
-                                Spacer(minLength: 0)
+                    VStack(spacing: 0) {
+                        ForEach(celebration.records.filter { $0 != first }, id: \.self) { r in row(tr("New personal record"), r.text) { EmptyView() } }
+                        ForEach(celebration.badges, id: \.def.id) { b in
+                            row(b.def.title(), tr("New badge")) {
                                 ShareImageButton(title: b.def.title(), compact: true) { StoryCard(kind: .badge(b)) }
+                                HexMedal(text: b.def.medal(), tier: b.def.tier, size: 48).modifier(DropIn())
+                            }
+                        }
+                        if let f = celebration.facts {
+                            row(tr("Level {0}", f.levelAfter.level), tr("{0} XP to level {1}", f.levelAfter.needed - f.levelAfter.into, f.levelAfter.level + 1)) {
+                                Text(tr("+{0} XP", f.xpGained)).font(Typo.bodyBold).foregroundStyle(f.leveledUp ? Brand.hotInk : Brand.ink)
                             }
                         }
                     }
-                    // What you just trained fills in on the 3D body.
-                    RedCard {
-                        if let f = celebration.facts, !f.muscleSets.isEmpty { WorkoutReveal(muscleSets: f.muscleSets) }
-                        ForEach(model.celebrationStory, id: \.self) { Text($0).font(Typo.body).foregroundStyle(Brand.ink) }
-                        Text(tr("Your coach has updated the next session.")).font(Typo.small).foregroundStyle(Brand.muted)
-                    }
-                    if let f = celebration.facts { LevelCard(level: f.levelAfter, gained: f.xpGained) }
                     if !model.celebrationTogether.isEmpty {
                         ShareImageButton(title: tr("Trained together")) {
                             StoryCard(kind: .together(names: model.celebrationTogether, title: celebration.share.title, subtitle: celebration.share.subtitle))
@@ -159,26 +129,21 @@ struct CelebrationSheet: View {
                 .padding(.horizontal, 18).padding(.bottom, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            VStack(spacing: 10) {
-                if model.postSummary != nil && model.account != nil {
-                    PrimaryButton(title: tr("Post to feed")) {
-                        if model.socialProfile?.isPublic == true { posting = true } else { community = true }
-                    }
+            VStack(spacing: 0) {
+                let canPost = model.postSummary != nil && model.account != nil
+                BigButton(canPost ? tr("Post to feed") : tr("Done")) {
+                    if !canPost { dismiss() } else if model.socialProfile?.isPublic == true { posting = true } else { community = true }
                 }
-                if let i = plate { ShareVideoButton(celebration: celebration, plate: i, user: model.socialProfile?.username) }
-                HStack(spacing: 12) {
-                    QuietButton(title: tr("Share image")) {
+                HStack(spacing: 6) {
+                    QuietWord(tr("Share picture")) {
                         let r = ImageRenderer(content: ShareCardView(summary: storyShare, plate: plate)); r.scale = 3
                         if let img = r.uiImage { ImageShare.present(img, caption: tr("Tracked with Ironcue · ironcue.app")) }
                     }
-                    Button { dismiss() } label: {
-                        Text(tr("Done")).font(Typo.bodyBold).foregroundStyle(Brand.ink).frame(maxWidth: .infinity, minHeight: 48)
-                            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line, lineWidth: 1.5)).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
+                    if let i = plate { ShareVideoButton(celebration: celebration, plate: i, user: model.socialProfile?.username) }
+                    if canPost { QuietWord(tr("Done")) { dismiss() } }
                 }
             }
-            .padding(.horizontal, 18).padding(.vertical, 12)
+            .padding(.horizontal, 18).padding(.top, 10).padding(.bottom, 6)
         }
         .background(TabPageBackground())
         // New record or badge: confetti in your colour.
@@ -193,6 +158,31 @@ struct CelebrationSheet: View {
         var s = celebration.share
         s.lines = Array((model.celebrationStory + s.lines).prefix(6))
         return s
+    }
+}
+
+/// "Mostly chest and back": the one or two muscles this workout trained most.
+func mostly(_ sets: [(Muscle, Int)]) -> String? {
+    let top = sets.filter { $0.1 > 0 }.sorted { $0.1 > $1.1 }.prefix(2).map { $0.0.label.lowercased() }
+    return top.isEmpty ? nil : top.count == 1 ? tr("Mostly {0}", top[0]) : tr("Mostly {0} and {1}", top[0], top[1])
+}
+
+/// A new best across the whole width, in the colour of hot metal.
+private struct HotRecord: View {
+    let r: PersonalRecord
+    private let dark = Color(hex: 0x1A0604)
+    var body: some View {
+        let reps = r.kind == .mostReps || r.kind == .longestHold
+        VStack(alignment: .leading, spacing: 4) {
+            Text(tr("New {0} record", r.name)).font(Typo.headline).foregroundStyle(dark)
+            BreakNumber(old: reps ? "\(Int(r.previous))" : Units.num(r.previous), new: reps ? "\(Int(r.value))" : Units.num(r.value), size: 190, color: .white)
+            Text(r.kind == .heaviest ? tr("{0} more than your best", Units.w(r.value - r.previous)) : r.text).font(Typo.bodyBold).foregroundStyle(dark)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 18).padding(.top, 30).padding(.bottom, 18)
+        .background(alignment: .bottom) { LinearGradient(colors: [Color(hex: 0xFF9A4A), Color(hex: 0xDC3B2B)], startPoint: .top, endPoint: .bottom).background(alignment: .top) { Color(hex: 0xFF9A4A).frame(height: 600).offset(y: -600) } }
+        .padding(.horizontal, -18)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -333,7 +323,7 @@ struct ProView: View {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(spacing: 0) { ForEach(IronPiece.allCases, id: \.self) { IronImage(name: IronArt.forge($0, Forge.stages)) } }.frame(maxWidth: .infinity).frame(height: 110)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(model.pro ? tr("You have Pro") : tr("Ironcue Pro")).font(Typo.jakarta(30, .heavy)).foregroundStyle(Brand.ink)
+                    Text(model.pro ? tr("You have Pro") : tr("Ironcue Pro")).font(Typo.page(42)).foregroundStyle(Brand.ink)
                     Text(tr("Plans, charts and forecasts that grow with you.")).font(Typo.body).foregroundStyle(Brand.muted)
                 }
                 if !model.pro, let teaser {

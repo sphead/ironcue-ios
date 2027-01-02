@@ -12,6 +12,6 @@
 
 **Stop immediately if something feels wrong.** Stop if you feel chest pain or pressure, dizziness, fainting, unusual shortness of breath, an irregular heartbeat, or sharp or worsening pain. In an emergency, call 911 (or your local emergency number).
 
-**Ironcue can't assess pain or injuries.** "Avoid an area today" only leaves exercises out of one session; it is not treatment or a diagnosis. Pain that is sharp, sudden, spreading, or lasts more than a few days should be checked by a health professional.
+**Ironcue can't assess pain or injuries.** Skipping or swapping an exercise is not treatment or a diagnosis. Pain that is sharp, sudden, spreading, or lasts more than a few days should be checked by a health professional.
 
 **When to stop.** Stop right away and rest if you feel chest pain or pressure, dizziness or light-headedness, unusual shortness of breath, a racing or irregular heartbeat, nausea, or sharp, sudden or spreading pain. If symptoms don't settle quickly, or chest pain lasts more than a few minutes, call 911 (or your local emergency number).

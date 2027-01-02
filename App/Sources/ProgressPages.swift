@@ -28,7 +28,7 @@ struct EmptyBox: View {
             Text(title).font(Typo.title).foregroundStyle(Brand.ink).multilineTextAlignment(.center)
             Small(text, center: true)
         }
-        .padding(18).background(Brand.card, in: RoundedRectangle(cornerRadius: 20)).overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+        .modifier(GroupLook(pad: 18))
     }
 }
 
@@ -340,7 +340,7 @@ private struct LiftStoryPage: View {
     }
     private func card(_ st: LiftStory) -> some View {
         RedCard {
-            Caption(tr("BEST EVER"), Brand.hotInk)
+            Caption(tr("Best ever"), Brand.hotInk)
             if let w = st.bestWeightKg, let r = st.bestReps {
                 Text("\(Units.num(w)) × \(r)").font(Typo.number(56)).foregroundStyle(Brand.ink)
                 Small([st.bestAt.map(shortDay), tr("estimated max {0}", Units.w(st.bestMaxKg))].compactMap { $0 }.joined(separator: " · "))
@@ -503,7 +503,7 @@ struct MomentView<B: View>: View {
             Spacer(minLength: 0)
             SpinPlate(tier: tier, text: plate, ring: ring)
             Text(label.uppercased()).font(Typo.caps).kerning(1).foregroundStyle(tier == 4 ? Brand.hotInk : Brand.link)
-            Text(title).font(Typo.jakarta(34, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink).multilineTextAlignment(.center)
+            Text(title).font(Typo.page(42)).foregroundStyle(Brand.ink).multilineTextAlignment(.center)
             Small(sub, center: true)
             Spacer(minLength: 0)
             VStack(spacing: 10, content: buttons)
@@ -932,7 +932,8 @@ struct ShareWeekView: View {
     @State private var style = 0   // 0 body, 1 body + lifts, 2 just numbers
     @State private var bodyImage: UIImage?
 
-    var body: some View {
+    var body: some View { looks.boxed() }
+    @ViewBuilder private var looks: some View {
         RedPage(tr("Share your week")) {
             card.frame(width: 300, height: 533).clipShape(RoundedRectangle(cornerRadius: 22)).overlay(RoundedRectangle(cornerRadius: 22).stroke(Color(hex: 0x6A2636))).frame(maxWidth: .infinity)
             Segments(options: [(0, tr("Body")), (1, tr("Body + lifts")), (2, tr("Just numbers"))], selected: style) { style = $0 }
@@ -962,7 +963,7 @@ struct ShareWeekView: View {
             IronImage(name: "hd12").frame(width: 170, height: 100).padding(.top, 6)
             VStack(alignment: .leading, spacing: 4) {
                 Color.clear.frame(height: 96)
-                Text(tr("MY WEEK · {0}", shortDay(WeekGoal.weekStart(model.nowMs)).uppercased())).font(Typo.caps).foregroundStyle(Color(hex: 0xF0637A))
+                Text(tr("My week · {0}", shortDay(WeekGoal.weekStart(model.nowMs)).uppercased())).font(Typo.caps).foregroundStyle(Color(hex: 0xF0637A))
                 HStack {
                     VStack(alignment: .leading, spacing: 0) { Text("\(w.workouts)").font(Typo.number(52)).foregroundStyle(.white); Text(w.workouts == 1 ? tr("workout") : tr("workouts")).font(Typo.small).foregroundStyle(grey) }.frame(maxWidth: .infinity, alignment: .leading)
                     VStack(alignment: .leading, spacing: 0) { Text(Units.short(w.liftedKg)).font(Typo.number(52)).foregroundStyle(.white); Text(tr("{0} lifted", Units.label)).font(Typo.small).foregroundStyle(grey) }.frame(maxWidth: .infinity, alignment: .leading)

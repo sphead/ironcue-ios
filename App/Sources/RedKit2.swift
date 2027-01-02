@@ -30,13 +30,13 @@ struct BigButton: View {
             Text(title).font(Typo.jakarta(16, .heavy)).multilineTextAlignment(.center).minimumScaleFactor(0.8)
                 .foregroundStyle(quiet ? Brand.ink : enabled ? Color.white : Brand.muted)
                 .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 54)
-                .background(quiet || !enabled ? Brand.quiet : Brand.blue, in: RoundedRectangle(cornerRadius: 17))
+                .background(quiet || !enabled ? Brand.quiet : Brand.blue, in: RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(SquishStyle()).disabled(!enabled)
     }
 }
 
-/// Only an outline: "Not now", "Cancel", "Leave".
+/// Only the words: "Not now", "Cancel", "Leave".
 struct LineButton: View {
     let title: String
     let action: () -> Void
@@ -44,8 +44,7 @@ struct LineButton: View {
     var body: some View {
         Button(action: action) {
             Text(title).font(Typo.jakarta(16, .heavy)).foregroundStyle(Brand.ink).multilineTextAlignment(.center)
-                .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 54)
-                .overlay(RoundedRectangle(cornerRadius: 17).stroke(Brand.edge)).contentShape(Rectangle())
+                .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 54).contentShape(Rectangle())
         }
         .buttonStyle(SquishStyle())
     }
@@ -62,7 +61,7 @@ struct SmallButton: View {
         Button(action: action) {
             Text(title).font(Typo.bodyBold).lineLimit(1).foregroundStyle(quiet ? Brand.ink : enabled ? Color.white : Brand.muted)
                 .padding(.horizontal, 16).frame(minHeight: 44)
-                .background(quiet || !enabled ? Brand.quiet : Brand.blue, in: RoundedRectangle(cornerRadius: 15))
+                .background(quiet || !enabled ? Brand.quiet : Brand.blue, in: RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(SquishStyle()).disabled(!enabled)
     }
@@ -75,7 +74,7 @@ struct Caption: View {
     var color: Color = Brand.muted
     init(_ text: String, _ color: Color = Brand.muted) { self.text = text; self.color = color }
     var body: some View {
-        Text(text.uppercased()).font(Typo.caps).kerning(0.7).foregroundStyle(color).padding(.top, 4)
+        Text(text).font(Typo.jakarta(15, .semibold)).foregroundStyle(color).padding(.top, 4)
             .frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
     }
 }
@@ -112,7 +111,7 @@ struct Flow: Layout {
     }
 }
 
-/// A round choice: red when chosen.
+/// A word to tap: red when chosen.
 struct Chip: View {
     let label: String, selected: Bool
     let action: () -> Void
@@ -121,7 +120,7 @@ struct Chip: View {
         Button(action: action) {
             Text(label).font(Typo.jakarta(14, .semibold)).lineLimit(1).foregroundStyle(selected ? Color.white : Brand.ink)
                 .padding(.horizontal, 16).frame(minHeight: 44)
-                .background(selected ? Brand.blue : Brand.chip, in: Capsule()).overlay(Capsule().stroke(selected ? Brand.blue : Brand.line))
+                .background(selected ? Brand.blue : Brand.chip, in: RoundedRectangle(cornerRadius: 10))
         }
         .buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -210,7 +209,7 @@ struct Tick: View {
 
 // MARK: - Rows
 
-/// Rows in one card with a thin line between them. Give it a list of views.
+/// Rows with a thin line between them. Give it a list of views.
 struct Rows: View {
     var hot = false
     let rows: [AnyView]
@@ -222,9 +221,7 @@ struct Rows: View {
                 r
             }
         }
-        .padding(.horizontal, 16).padding(.vertical, 4).frame(maxWidth: .infinity)
-        .background(hot ? Brand.blueSoft : Brand.card, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(hot ? Brand.blueBorder : Brand.line))
+        .modifier(GroupLook(hot: hot, pad: 4))
     }
 }
 
@@ -330,7 +327,7 @@ struct RoundKey: View {
     let action: () -> Void
     init(_ icon: String, _ label: String, action: @escaping () -> Void) { self.icon = icon; self.label = label; self.action = action }
     var body: some View {
-        Button(action: action) { Image(systemName: icon).font(.title3.weight(.bold)).foregroundStyle(Brand.ink).frame(width: 54, height: 54).background(Brand.quiet, in: RoundedRectangle(cornerRadius: 15)) }
+        Button(action: action) { Image(systemName: icon).font(.title2.weight(.semibold)).foregroundStyle(Brand.link).frame(width: 54, height: 54).contentShape(Rectangle()) }
             .buttonStyle(SquishStyle()).accessibilityLabel(label)
     }
 }
@@ -352,9 +349,10 @@ struct RedPage<C: View>: View {
     @ViewBuilder let content: () -> C
     init(_ title: String, @ViewBuilder content: @escaping () -> C) { self.title = title; self.content = content }
     var body: some View {
-        ScrollView { VStack(alignment: .leading, spacing: 12, content: content).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 28) }
+        ScrollView { VStack(alignment: .leading, spacing: 12) { if !title.isEmpty { PageTitle(title) }; content() }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 28) }
             .background(TabPageBackground())
-            .navigationTitle(title).navigationBarTitleDisplayMode(.inline)   // the bar turns solid once you scroll
+            .navigationTitle(title).navigationBarTitleDisplayMode(.inline)   // the name is for the next page's back button; the page shows it big itself
+            .toolbar { ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) } }
     }
 }
 
@@ -396,7 +394,7 @@ struct BottomSheet<C: View>: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if let title { Text(title).font(Typo.title).foregroundStyle(Brand.ink).accessibilityAddTraits(.isHeader) }
+                if let title { Text(title).font(Typo.page(34)).foregroundStyle(Brand.ink).accessibilityAddTraits(.isHeader) }
                 content()
             }
             .padding(.horizontal, 18).padding(.top, 26).padding(.bottom, 18)

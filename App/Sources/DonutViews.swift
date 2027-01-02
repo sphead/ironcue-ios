@@ -133,7 +133,7 @@ struct TodayHero: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(inProgress ? tr("IN PROGRESS") : tr("TODAY · ABOUT {0} MIN", plan.estimatedMinutes))
+                    Text(inProgress ? tr("In progress") : tr("Today · about {0} min", plan.estimatedMinutes))
                         .font(Typo.caps).foregroundStyle(Color(hex: 0xC9DAFF))
                     Text(plan.items.isEmpty ? tr("Rest day") : plan.title)
                         .font(Typo.jakarta(24, .heavy)).foregroundStyle(.white)

@@ -21,7 +21,7 @@ struct JoinExercisesView: View {
                 })
             } else if joined.isEmpty { Small(tr("Nothing to join. If you're in a workout, finish it first.")) }
             if !joined.isEmpty {
-                Caption(tr("JOINED"))
+                Caption(tr("Joined"))
                 Rows(joined.map { j in Line("dumbbell", model.exercises.first { $0.id == j.ours }?.name ?? j.mine.name, tr("was {0}", j.mine.name)) { EmptyView() }.any() })
                 LineButton(tr("Undo")) { model.undoJoin(); load() }
             }

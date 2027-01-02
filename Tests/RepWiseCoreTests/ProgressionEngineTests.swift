@@ -108,34 +108,6 @@ final class ProgressionEngineTests: EngineTestCase {
         XCTAssertEqual(60, ProgressionEngine.prescribe(bench, scheme, [session(day, 60, 10, 10, 10)], stats).sets[0].weightKg)
     }
 
-    // MARK: avoid an area today
-
-    func testAvoidKneeLeavesOutKneeExercisesAndPointsToProfessional() {
-        let plan = ProgressionEngine.generate(
-            profile: CoachProfile(goal: .hypertrophy, experience: .intermediate, daysPerWeek: 3, equipment: .fullGym),
-            exercises: [bench, squat, legExt], history: [:],
-            options: SessionOptions(avoid: [.knee]), now: 10 * day)
-        XCTAssertFalse(plan.items.contains { $0.exercise.stress.contains(.knee) })
-        XCTAssertTrue(plan.items.contains { $0.exercise.id == bench.id })
-        XCTAssertTrue(plan.notes.contains { $0.contains("Avoiding your knee today") && $0.contains("health professional") })
-    }
-
-    func testAvoidNeverChangesLoads() {
-        let h: [Int64: [ExerciseSession]] = [1: [ExerciseSession(exerciseId: 1, timestamp: day,
-                                                                  sets: [SetLog(60, 8, 2), SetLog(60, 8, 2), SetLog(60, 8, 2)])]]
-        let profile = CoachProfile(goal: .hypertrophy, experience: .intermediate, daysPerWeek: 3, equipment: .fullGym)
-        let normal = ProgressionEngine.generate(profile: profile, exercises: [bench, squat], history: h, now: 10 * day)
-        let avoiding = ProgressionEngine.generate(profile: profile, exercises: [bench, squat], history: h,
-                                                  options: SessionOptions(avoid: [.knee]), now: 10 * day)
-        XCTAssertEqual(normal.items.first { $0.exercise.id == bench.id }!.sets,
-                       avoiding.items.first { $0.exercise.id == bench.id }!.sets)
-    }
-
-    func testSwapOptionsExcludeAvoidedAreas() {
-        let opts = SessionPlanner.swapOptions(bench, [bench, dbBench, pushUp, squat], .fullGym, [.shoulder], [])
-        XCTAssertFalse(opts.contains { $0.stress.contains(.shoulder) })
-    }
-
     // MARK: swaps & time
 
     func testConvertLoadBarbellToDumbbell() {
@@ -145,7 +117,7 @@ final class ProgressionEngineTests: EngineTestCase {
     }
 
     func testSwapOptionsPrefersSamePattern() {
-        let opts = SessionPlanner.swapOptions(bench, [bench, dbBench, pushUp, squat], .fullGym, [], [])
+        let opts = SessionPlanner.swapOptions(bench, [bench, dbBench, pushUp, squat], .fullGym, [])
         XCTAssertEqual(dbBench.id, opts.first?.id)
         XCTAssertFalse(opts.contains { $0.id == squat.id })
     }

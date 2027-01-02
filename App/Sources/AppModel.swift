@@ -6,12 +6,11 @@ import RepWiseCore
 /// Today-only choices from the Coach screen. Cleared when a workout is finished. Never saved.
 struct SessionChoices: Equatable {
     var feelingOff = false
-    var avoid: Set<Joint> = []
     var swaps: [Int64: Int64] = [:]
     var loadAdjust: [Int64: Int] = [:]
 
     var options: SessionOptions {
-        SessionOptions(feelingOff: feelingOff, avoid: avoid, swaps: swaps, loadAdjust: loadAdjust)
+        SessionOptions(feelingOff: feelingOff, swaps: swaps, loadAdjust: loadAdjust)
     }
 }
 
@@ -368,7 +367,7 @@ final class AppModel {
             options.syncedWith = partnerSync?.name
         }
         plan = store.generatePlan(options)
-        if let p = plan, !choices.feelingOff, choices.avoid.isEmpty, choices.swaps.isEmpty {
+        if let p = plan, !choices.feelingOff, choices.swaps.isEmpty {
             let pv = PlanPreview(title: p.title, minutes: p.estimatedMinutes, exercises: p.items.map(\.exercise.name))
             if pv != lastSavedPreview { pv.save(); lastSavedPreview = pv }
         }
@@ -630,7 +629,7 @@ final class AppModel {
 
     func swapOptions(forPlanned item: PlannedExercise) -> [SwapChoice] {
         let inPlan = Set(plan?.items.map(\.exercise.id) ?? [])
-        let options = SessionPlanner.swapOptions(item.exercise, exercises, profile?.equipment ?? .fullGym, choices.avoid, inPlan)
+        let options = SessionPlanner.swapOptions(item.exercise, exercises, profile?.equipment ?? .fullGym, inPlan)
         return bestFirst(item.exercise, options) { preview(item.exercise, $0, item.sets.first?.weightKg) }
     }
 
@@ -655,7 +654,7 @@ final class AppModel {
     func swapOptions(inWorkout exerciseId: Int64, refWeight: Double?) -> [SwapChoice] {
         guard let from = exercise(exerciseId) else { return [] }
         let inWorkout = Set(active?.sets.map(\.exerciseId) ?? [])
-        let options = SessionPlanner.swapOptions(from, exercises, profile?.equipment ?? .fullGym, choices.avoid, inWorkout)
+        let options = SessionPlanner.swapOptions(from, exercises, profile?.equipment ?? .fullGym, inWorkout)
         return bestFirst(from, options) { preview(from, $0, refWeight) }
     }
 
@@ -968,11 +967,6 @@ final class AppModel {
     func heatOfNames(_ names: [String]) -> [String: Double] {
         let want = Set(names.map { $0.lowercased() })
         return heatOf(exercises.filter { want.contains((canonicalName($0.id) ?? $0.name).lowercased()) })
-    }
-
-    /// Exercises in today's plan that "avoid an area" would change.
-    func changedByAvoiding(_ joints: Set<Joint>) -> [String] {
-        joints.isEmpty ? [] : (plan?.items ?? []).filter { SessionPlanner.loadsAvoided($0.exercise, joints) }.map(\.exercise.name)
     }
 
     func finishWorkout() {

@@ -32,7 +32,7 @@ struct SignInPanel: View {
         VStack(alignment: .leading, spacing: 10) {
             Spacer(minLength: 220)
             LogoMark(size: 56).clipShape(RoundedRectangle(cornerRadius: 16)).accessibilityHidden(true)
-            Text(tr("Your iron starts rough")).font(Typo.jakarta(34, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink)
+            Text(tr("Your iron starts rough")).font(Typo.page(44)).foregroundStyle(Brand.ink)
                 .fixedSize(horizontal: false, vertical: true)
             Text(tr("Every workout shapes it. Your coach suggests each weight, and you decide what to lift. Signing in backs it up; it's optional.")).font(Typo.body).foregroundStyle(Brand.muted)
                 .fixedSize(horizontal: false, vertical: true).padding(.bottom, 8)
@@ -119,11 +119,12 @@ struct ConsentView: View {
     @State private var doc: LegalDoc?
     @State private var safety = false
 
-    var body: some View {
+    var body: some View { looks.boxed() }
+    @ViewBuilder private var looks: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 IronShow(act: .rock, iron: 172, strikes: hits).frame(maxWidth: .infinity).frame(height: 150)
-                Text(tr("Before you start")).font(Typo.jakarta(30, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink)
+                Text(tr("Before you start")).font(Typo.page(42)).foregroundStyle(Brand.ink)
                 Text(tr("Three things, then you're in.")).font(Typo.body).foregroundStyle(Brand.muted)
                 VStack(spacing: 0) {
                     Button { safety = true } label: {
@@ -135,9 +136,7 @@ struct ConsentView: View {
                     Rectangle().fill(Brand.divider).frame(height: 1)
                     row("person", tr("For people {0} and over", LegalText.minAge), nil)
                 }
-                .padding(.horizontal, 16).padding(.vertical, 4)
-                .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+                .modifier(GroupLook(pad: 4))
 
                 VStack(alignment: .leading, spacing: 4) {
                     CheckRow(text: tr("I've read the health and safety notice, I agree to the Terms of Use and Privacy Policy, and I am {0} or older.", LegalText.minAge), checked: $agree)
@@ -250,7 +249,7 @@ struct HealthCheckView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 if !updating { StepHeader(step: 2, title: tr("Health check")) }
-                Text(tr("Does any of this apply to you?")).font(Typo.title).foregroundStyle(Brand.ink)
+                Text(tr("Does any of this apply to you?")).font(Typo.page(38)).foregroundStyle(Brand.ink)
 
                 Card {
                     ForEach(LegalText.healthSigns, id: \.self) { sign in
@@ -343,10 +342,6 @@ struct OnboardingDetailsView: View {
 
     init(initial: Profile, page: Int = 0) { _p = State(initialValue: initial); _page = State(initialValue: page) }
 
-    private var splitText: String {
-        p.daysPerWeek <= 3 ? tr("Full-body sessions") : (p.daysPerWeek == 4 ? tr("Upper / lower split") : tr("Push / pull / legs split"))
-    }
-
     private var act: IronAct {
         switch page { case 0: .rock; case 1, 2: .shape(IronPiece.of(goal: p.goal)); default: .bar(p.daysPerWeek) }
     }
@@ -398,9 +393,7 @@ struct OnboardingDetailsView: View {
             TextField(tr("Alex"), text: Binding(get: { p.displayName ?? "" }, set: { p.displayName = String($0.prefix(40)); error = nil }))
                 .textContentType(.givenName)
                 .font(Typo.headline)
-                .padding(16)
-                .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+                .modifier(GroupLook(pad: 16))
         case 1:
             title(tr("What's your main goal?"))
             ForEach(Goal.allCases, id: \.self) { g in option(p.goal == g, g.label, g.blurb) { if p.goal != g { p.goal = g; hits += 1 } } }
@@ -408,13 +401,7 @@ struct OnboardingDetailsView: View {
             title(tr("How long have you been lifting?"))
             ForEach(Experience.allCases, id: \.self) { e in option(p.experience == e, e.label, e.blurb) { p.experience = e } }
         case 3:
-            title(tr("How do you train?"))
-            Stepper(tr("Training days per week: {0}", p.daysPerWeek), value: $p.daysPerWeek, in: 2...6)
-                .font(Typo.headline)
-            Text(splitText).font(Typo.small).foregroundStyle(Brand.muted)
-            Text(tr("One plate on each side for every training day.")).font(Typo.small).foregroundStyle(Brand.muted)
-            Text(tr("Equipment")).font(Typo.headline).padding(.top, 8)
-            ForEach(Equipment.allCases, id: \.self) { e in option(p.equipment == e, e.label, e.blurb) { p.equipment = e } }
+            DaysAndGear(days: $p.daysPerWeek, gear: $p.equipment)
         default:
             title(tr("About you"))
             Text(tr("Optional. Lets the coach suggest your first weights instead of asking you to guess. Stays on this iPhone."))
@@ -470,7 +457,7 @@ struct OnboardingDetailsView: View {
     }
 
     private func title(_ t: String) -> some View {
-        Text(t).font(Typo.title).foregroundStyle(Brand.ink).padding(.bottom, 4)
+        Text(t).font(Typo.page(40)).foregroundStyle(Brand.ink).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
     }
 
     private func option(_ selected: Bool, _ title: String, _ subtitle: String, action: @escaping () -> Void) -> some View {
@@ -504,9 +491,7 @@ struct OnboardingDetailsView: View {
         TextField(label, text: text)
             .keyboardType(keyboard)
             .font(Typo.body)
-            .padding(14)
-            .background(Brand.card, in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.line))
+            .modifier(GroupLook(pad: 14))
     }
 }
 
@@ -519,7 +504,7 @@ struct ThisIsYours: View {
         ScrollView {
             VStack(spacing: 8) {
                 IronShow(act: .hot(piece), iron: 330).frame(maxWidth: .infinity).frame(height: 380).padding(.top, 20)
-                Text(tr("In 12 weeks, this is yours")).font(Typo.jakarta(31, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink)
+                Text(tr("In 12 weeks, this is yours")).font(Typo.page(42)).foregroundStyle(Brand.ink)
                 Text(tr("Every workout shapes your iron. Finish your plan and it goes on your shelf.")).font(Typo.body).foregroundStyle(Brand.muted).padding(.bottom, 16)
                 PrimaryButton(title: tr("Start shaping it")) { if !busy { busy = true; start() } }
             }
@@ -590,4 +575,38 @@ func miniCard(_ title: String, _ sub: String?, _ selected: Bool, _ action: @esca
     }
     .buttonStyle(.plain)
     .accessibilityAddTraits(selected ? .isSelected : [])
+}
+
+/// The number of days is the picture; the equipment is three words in a row.
+struct DaysAndGear: View {
+    @Binding var days: Int
+    @Binding var gear: Equipment
+    private func name(_ e: Equipment) -> String { e == .fullGym ? tr("Full gym") : e == .dumbbells ? tr("Dumbbells") : tr("Body only") }
+    private var split: String { days <= 3 ? tr("full body") : days == 4 ? tr("upper and lower") : tr("push, pull, legs") }
+    var body: some View {
+        Text(tr("I train")).font(Typo.page(44)).foregroundStyle(Brand.ink).accessibilityAddTraits(.isHeader)
+        HStack(spacing: 0) {
+            key("minus", tr("Fewer days"), days > 2) { days -= 1 }
+            Text("\(days)").font(Typo.number(190)).foregroundStyle(Brand.ink).frame(width: 150).frame(height: 160)
+            key("plus", tr("More days"), days < 6) { days += 1 }
+        }
+        .frame(maxWidth: .infinity)
+        Text(tr("days a week") + ", " + split).font(Typo.jakarta(16)).foregroundStyle(Brand.muted).frame(maxWidth: .infinity)
+        Text(tr("With")).font(Typo.headline).foregroundStyle(Brand.ink).padding(.top, 14)
+        HStack(spacing: 8) {
+            ForEach(Equipment.allCases, id: \.self) { e in
+                let on = e == gear
+                Button { gear = e } label: {
+                    Text(name(e)).font(Typo.bodyBold).multilineTextAlignment(.center).foregroundStyle(on ? .white : Brand.ink).padding(.horizontal, 4).frame(maxWidth: .infinity, minHeight: 60)
+                        .background(on ? Brand.blue : Brand.chip, in: RoundedRectangle(cornerRadius: 12)).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        Text(gear.blurb).font(Typo.small).foregroundStyle(Brand.muted)
+    }
+    private func key(_ icon: String, _ say: String, _ on: Bool, _ go: @escaping () -> Void) -> some View {
+        Button(action: go) { Image(systemName: icon).font(.system(size: 30, weight: .bold)).foregroundStyle(on ? Brand.link : Brand.edge).frame(width: 64, height: 64).contentShape(Circle()) }
+            .buttonStyle(.plain).disabled(!on).accessibilityLabel(say)
+    }
 }

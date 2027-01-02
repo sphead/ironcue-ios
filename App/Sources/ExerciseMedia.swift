@@ -50,6 +50,7 @@ struct ExerciseThumb: View {
 /// with Reduce Motion or Low Power Mode it is a still picture of the movement. Shows nothing for your own exercises.
 struct ExerciseVideo: View {
     let name: String
+    var corner: CGFloat = 16
     @Environment(\.colorScheme) private var scheme
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -63,7 +64,7 @@ struct ExerciseVideo: View {
                 .id("\(url.lastPathComponent)-\(still)")
                 .aspectRatio(1, contentMode: .fit)
                 .background(dark ? Color(red: 16 / 255, green: 18 / 255, blue: 22 / 255) : Color(red: 243 / 255, green: 244 / 255, blue: 246 / 255))
-                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .clipShape(RoundedRectangle(cornerRadius: corner))
                 .background(GeometryReader { g in
                     let f = g.frame(in: .global)
                     let on = f.maxY > f.height * 0.15 && f.minY < UIScreen.main.bounds.height - f.height * 0.15

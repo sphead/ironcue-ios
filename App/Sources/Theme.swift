@@ -135,6 +135,9 @@ enum Typo {
         .custom("BarlowCondensed-Bold", size: size, relativeTo: style)
     }
 
+    /// The page's answer: the heaviest condensed letters.
+    static func page(_ size: CGFloat = 42) -> Font { .custom("BarlowCondensed-ExtraBold", size: size, relativeTo: .largeTitle) }
+
     static let title = jakarta(22, .heavy, relativeTo: .title2)
     static let headline = jakarta(17, .bold, relativeTo: .headline)
     static let body = jakarta(15, .regular, relativeTo: .body)
@@ -157,7 +160,7 @@ struct PrimaryButton: View {
                 .font(Typo.headline)
                 .frame(maxWidth: .infinity, minHeight: 56)
                 .foregroundStyle(.white)
-                .background(enabled ? Brand.blue : Brand.blue.opacity(0.35), in: RoundedRectangle(cornerRadius: 17))
+                .background(enabled ? Brand.blue : Brand.blue.opacity(0.35), in: RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(SquishStyle())
         .disabled(!enabled)
@@ -174,8 +177,7 @@ struct SecondaryButton: View {
                 .font(Typo.headline)
                 .foregroundStyle(Brand.ink)
                 .frame(maxWidth: .infinity, minHeight: 52)
-                .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+                .background(Brand.quiet, in: RoundedRectangle(cornerRadius: 12))
         }
     }
 }
@@ -217,9 +219,9 @@ struct StepHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(tr("STEP {0} OF {1} · {2}", step, Self.total, title.uppercased()))
-                .font(Typo.caps)
-                .foregroundStyle(Brand.link)
+            Text(tr("Step {0} of {1} · {2}", step, Self.total, title))
+                .font(Typo.label)
+                .foregroundStyle(Brand.muted)
             HStack(spacing: 6) {
                 ForEach(1...Self.total, id: \.self) { i in
                     Capsule().fill(i <= step ? Brand.blue : Brand.line).frame(height: 4)
@@ -256,10 +258,7 @@ struct Card<Content: View>: View {
     init(@ViewBuilder content: () -> Content) { self.content = content() }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) { content }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+            .modifier(GroupLook(pad: 16))
     }
 }
 

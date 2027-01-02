@@ -1,18 +1,8 @@
 import SwiftUI
 
-/// The main tabs' page: the usual background with a soft accent glow at the top.
+/// The page behind everything: one plain colour.
 struct TabPageBackground: View {
-    @Environment(\.colorScheme) private var scheme
-    var body: some View {
-        ZStack(alignment: .top) {
-            Brand.page
-            RadialGradient(colors: [Brand.blue.opacity(scheme == .dark ? 0.34 : 0.15), .clear],
-                           center: UnitPoint(x: 0.3, y: 0), startRadius: 0, endRadius: 360)
-                .frame(height: 360)
-        }
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
-    }
+    var body: some View { Brand.page.ignoresSafeArea().accessibilityHidden(true) }
 }
 
 /// Content rises in a little the first time a tab shows. Off with Reduce Motion.

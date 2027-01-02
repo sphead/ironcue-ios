@@ -22,8 +22,7 @@ struct ProgressHub: View {
         NavigationStack(path: $path) {
             ProgressTabsView(open: { path.append($0) }, tab: $tab, start: { model.startPlannedWorkout(); goToWorkout() })
                 .navigationTitle(tr("Progress"))
-                .navigationBarTitleDisplayMode(.large)
-                .toolbar { ToolbarItem(placement: .primaryAction) { BellButton() }; ToolbarItem(placement: .primaryAction) { AccountButton() } }
+                .toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(for: ProgressRoute.self) { r in
                     switch r {
                     case .strength: StrengthPage()
@@ -40,7 +39,7 @@ struct ProgressHub: View {
                     case .shareWeek: ShareWeekView()
                     case .workout(let id): WorkoutDetailView(workoutId: id, start: goToWorkout)
                     case .lift(let id):
-                        if let e = model.exercises.first(where: { $0.id == id }) { ExercisePage(exercise: e).toolbar(.hidden, for: .navigationBar) }
+                        if let e = model.exercises.first(where: { $0.id == id }) { ExercisePage(exercise: e, sets: true).toolbar(.hidden, for: .navigationBar) }
                     }
                 }
         }

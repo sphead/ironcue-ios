@@ -41,16 +41,14 @@ final class RandomLiftersTests: EngineTestCase {
             let h = history(&r, wild: n % 3 == 0)
             var swaps: [Int64: Int64] = [:]
             if r.to(3) == 0 { for _ in 0..<3 { swaps[r.of(library).id] = r.of(library).id } }
-            let avoid: Set<Joint> = r.to(3) == 0 ? [r.of(Joint.allCases)] : []
             let block: BlockStatus? = r.to(2) == 0 ? nil : BlockStatus(week: 1 + r.to(6), weeks: 6, phase: r.of([.build, .lighter, .test]))
-            let o = SessionOptions(minutes: r.to(2) == 0 ? nil : r.of([10, 20, 45, 90]), feelingOff: r.to(4) == 0, avoid: avoid, swaps: swaps, block: block)
+            let o = SessionOptions(minutes: r.to(2) == 0 ? nil : r.of([10, 20, 45, 90]), feelingOff: r.to(4) == 0, swaps: swaps, block: block)
             let plan = ProgressionEngine.generate(profile: profile, exercises: library, history: h, options: o, now: now)
             XCTAssertEqual(plan.items.count, Set(plan.items.map(\.exercise.id)).count, "lifter \(n): the same exercise twice")
             for p in plan.items {
                 let ex = p.exercise, step = ProgressionEngine.stepOf(ex)
                 let at = "lifter \(n) \(ex.name) \(p.sets) \(h[ex.id] ?? []) \(p.reason)"
                 XCTAssertTrue(profile.equipment.allows(ex.equipType) && profile.equipment.allowsGear(ex.gear), at)
-                XCTAssertTrue(ex.stress.isDisjoint(with: avoid), at)
                 XCTAssertTrue((1...8).contains(p.sets.count), at)
                 let past = (h[ex.id] ?? []).filter { !$0.sets.isEmpty }.sorted { $0.timestamp > $1.timestamp }
                 let top = past.first?.sets.map(\.weightKg).max() ?? 0

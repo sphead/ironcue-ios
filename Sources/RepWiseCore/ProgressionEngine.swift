@@ -97,7 +97,6 @@ public enum ProgressionEngine {
             }
         }
         let hasAnyHistory = history.values.contains { !$0.isEmpty }
-        let avoid = options.avoid
         var notes: [String] = []
 
         func avgFresh(_ d: DayType) -> Double {
@@ -108,9 +107,9 @@ public enum ProgressionEngine {
         let day = program?.day.dayType ?? options.forcedDay ?? dayOptions(profile.daysPerWeek).max { avgFresh($0) < avgFresh($1) }!
         let readiness = roundToInt(avgFresh(day) * 100)
 
-        // ---- exercise selection (equipment + areas to avoid today)
+        // ---- exercise selection (your equipment)
         let equipmentOk = exercises.filter { profile.equipment.allows($0.equipType) && profile.equipment.allowsGear($0.gear) }
-        let available = equipmentOk.filter { !SessionPlanner.loadsAvoided($0, avoid) }
+        let available = equipmentOk
         // What the coach may pick on its own: the original library, plus any extra exercise you've already logged.
         let autoPool = available.filter { !$0.extra || !(history[$0.id] ?? []).isEmpty }
         let autoIds = Set(autoPool.map(\.id))
@@ -313,13 +312,6 @@ public enum ProgressionEngine {
             notes.append(tr("Lighter week: about 10% lighter and one set fewer, so you recover and come back stronger."))
         }
 
-        // ---- areas to avoid today: no scores, no history, no diagnosis; just skip and point to a professional
-        if !avoid.isEmpty {
-            let areas = Joint.allCases.filter { avoid.contains($0) }.map { $0.label.lowercased() }.joined(separator: tr(" and "))
-            notes.append(tr("Avoiding your {0} today: exercises that load it are left out. ", areas) +
-                tr("Pain that is sharp, sudden, spreading or doesn't go away should be checked by a health professional."))
-        }
-
         // ---- change vs last session (shown as "↑ 2.5 kg" in the UI)
         items = items.map { p in
             var q = p
@@ -352,7 +344,7 @@ public enum ProgressionEngine {
             notes.insert(tr("{0} day for you and {1}: your programs are synced. Weights are your own.", day.label, partner), at: 1)
         }
         if hasAnyHistory && readiness < 60 { notes.append(tr("Recovery is still low. Consider a lighter session or a rest day.")) }
-        if items.isEmpty { notes.append(tr("No exercises fit your equipment and the areas you're avoiding today. Consider a rest day.")) }
+        if items.isEmpty { notes.append(tr("No exercises fit your equipment. Consider a rest day.")) }
         if !hasAnyHistory, let program { notes.insert(programNote(program), at: 1) }
         return WorkoutPlan(day: day, readinessPct: readiness, items: items, notes: notes, estimatedMinutes: minutes, program: program)
     }

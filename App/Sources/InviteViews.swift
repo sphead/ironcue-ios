@@ -45,7 +45,8 @@ struct InviteView: View {
     @State private var rewardNote: String?
     @State private var redeeming = false
 
-    var body: some View {
+    var body: some View { looks.boxed() }
+    @ViewBuilder private var looks: some View {
         RedPage(tr("Invite friends")) {
             if let i = model.invite { content(i); if let error { Small(error, Brand.down) } }
             else if let error { OfflineCard(message: error) { self.error = nil; Task { await load() } } }
@@ -188,13 +189,13 @@ struct FounderSection: View {
     }
 }
 
-/// You're one of the first 100: a gold plate with your number. Shown once.
+/// You're one of the first 500: a gold plate with your number. Shown once.
 struct FounderCelebrationView: View {
     let number: Int
     @Environment(\.dismiss) private var dismiss
     @State private var rewards = false
     var body: some View {
-        MomentView(tier: 4, plate: "#\(number)", label: tr("Founding member #{0}", number), title: tr("You're one of the first 100"), sub: tr("3 months of Pro are yours, and a gold plate on your profile.")) {
+        MomentView(tier: 4, plate: "#\(number)", label: tr("Founding member #{0}", number), title: tr("You're one of the first 500"), sub: tr("3 months of Pro are yours, and a gold plate on your profile.")) {
             BigButton(tr("Get my Pro code")) { rewards = true }
             LineButton(tr("Later")) { dismiss() }
         }

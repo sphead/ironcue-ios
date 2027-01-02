@@ -24,7 +24,7 @@ struct FinishSheet: View {
             }
             if !left.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    Caption(tr("STILL OPEN"))
+                    Caption(tr("Still open"))
                     ForEach(Array(left.prefix(5).enumerated()), id: \.offset) { _, l in
                         HStack { Text(l.0).font(Typo.bodyBold).foregroundStyle(Brand.ink); Spacer(); Small(l.1 == 1 ? tr("1 set") : tr("{0} sets", l.1)) }
                     }
@@ -68,7 +68,6 @@ struct CoachView: View {
     var embedded = false
     @State private var asking = false
     @State private var adjusting = false
-    @State private var avoiding = false
     @State private var showPro = false
     @State private var open: PlannedExercise?
     @State private var swapFor: PlannedExercise?
@@ -94,8 +93,7 @@ struct CoachView: View {
             }
             .navigationDestination(isPresented: $showPro) { ProView() }
             .sheet(isPresented: $asking) { AskCoachSheet() }
-            .sheet(isPresented: $adjusting) { AdjustTodaySheet(openAvoid: { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { avoiding = true } }) }
-            .sheet(isPresented: $avoiding) { AvoidSheet(initial: model.choices.avoid) { model.choices.avoid = $0 } }
+            .sheet(isPresented: $adjusting) { AdjustTodaySheet() }
             .sheet(item: $about) { ExercisePage(exercise: $0).fluidPage($0.name, fluid) }
             .sheet(item: $open) { item in
                 PlanItemSheet(item: item, editable: editable, swap: { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { swapFor = item } }, about: { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { about = item.exercise } })
@@ -106,7 +104,7 @@ struct CoachView: View {
     }
 
     @ViewBuilder private var loading: some View {
-        if let pv = model.planPreview { Text(pv.title).font(Typo.jakarta(30, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink); Small(tr("Updating today's plan…")) }
+        if let pv = model.planPreview { Text(pv.title).font(Typo.page(38)).foregroundStyle(Brand.ink); Small(tr("Updating today's plan…")) }
         Skeleton()
     }
 
@@ -137,7 +135,7 @@ struct CoachView: View {
         let sub = v.map { v in v.progress.weeks.map { tr("Week {0} of {1} of {2}", v.progress.week, $0, v.program.name) } ?? v.program.name } ?? tr("Picked by the coach")
         return HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(p.items.isEmpty ? tr("Rest day") : p.program?.day.title ?? p.title).font(Typo.jakarta(30, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink)
+                Text(p.items.isEmpty ? tr("Rest day") : p.program?.day.title ?? p.title).font(Typo.page(38)).foregroundStyle(Brand.ink)
                 Small(sub)
             }
             Spacer(minLength: 0)
@@ -147,7 +145,7 @@ struct CoachView: View {
 
     private func weekCard(_ wp: WeekPlan) -> some View {
         RedCard {
-            Caption(tr("YOUR WEEK"), Brand.link)
+            Caption(tr("Your week"), Brand.link)
             ForEach(wp.lines, id: \.self) { Text($0).font(Typo.body).foregroundStyle(Brand.ink) }
             Small(tr("A suggestion based on your history. Train within your own capacity."))
             BigButton(tr("Got it"), quiet: true) { model.dismissWeekPlan() }
@@ -166,7 +164,7 @@ struct CoachView: View {
     }
 
     private func chips(_ p: WorkoutPlan) -> some View {
-        let parts = [minutes.map { tr("{0} min", $0) }, model.choices.feelingOff ? tr("tired") : nil, model.choices.avoid.isEmpty ? nil : tr("avoiding {0}", model.choices.avoid.count)].compactMap { $0 }
+        let parts = [minutes.map { tr("{0} min", $0) }, model.choices.feelingOff ? tr("tired") : nil].compactMap { $0 }
         return Flow {
             iconChip("clock", tr("{0} min", p.estimatedMinutes), false)
             iconChip("pencil", tr("Adjust today") + (parts.isEmpty ? "" : " · " + parts.joined(separator: ", ")), !parts.isEmpty)
@@ -263,22 +261,20 @@ private struct PlanItemSheet: View {
     }
 }
 
-/// Everything that changes today's workout: time, feeling tired, avoid an area, do a different day.
+/// Everything that changes today's workout: time, feeling tired, do a different day.
 private struct AdjustTodaySheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    let openAvoid: () -> Void
     @State private var pickingDay = false
     @State private var picked: Int?
 
     var body: some View { BottomSheet(pickingDay ? tr("Do a different day") : tr("Adjust today")) { if pickingDay { days } else { main } } }
 
     @ViewBuilder private var main: some View {
-        Caption(tr("TIME YOU HAVE"))
+        Caption(tr("Time you have"))
         Segments(options: [(30, "30"), (45, "45"), (60, "60"), (0, tr("Full"))], selected: model.profile?.sessionMinutes ?? 0) { model.setSessionMinutes($0 == 0 ? nil : $0) }
         Rows([
             SwitchLine("heart", tr("Feeling tired"), tr("Lighter weights, fewer sets today"), on: model.choices.feelingOff) { model.choices.feelingOff = $0 }.any(),
-            Line("figure.arms.open", tr("Avoid an area"), model.choices.avoid.isEmpty ? tr("Skip exercises that load a sore spot") : tr("Avoiding {0} areas · tap to change", model.choices.avoid.count)) { dismiss(); openAvoid() }.any(),
             model.programWeek.contains { $0.state == .later } ? Line("arrow.left.arrow.right", tr("Do a different day"), tr("Pick another day from this week")) { pickingDay = true }.any() : nil,
         ])
         BigButton(tr("Done")) { dismiss() }
@@ -312,26 +308,6 @@ private struct AdjustTodaySheet: View {
     }
 }
 
-/// Leave body areas out of today's session. No pain scores, nothing saved, no diagnosis; cleared when you finish.
-struct AvoidSheet: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    let initial: Set<Joint>
-    let onSave: (Set<Joint>) -> Void
-    @State private var chosen: Set<Joint>
-    init(initial: Set<Joint>, onSave: @escaping (Set<Joint>) -> Void) { self.initial = initial; self.onSave = onSave; _chosen = State(initialValue: initial) }
-    var body: some View {
-        let changes = model.changedByAvoiding(chosen.subtracting(initial))
-        BottomSheet(tr("Avoid an area today")) {
-            Small(tr("I'll leave out exercises that load these areas for today's session only. Nothing is saved."))
-            Chips(options: Joint.allCases.map { ($0, $0.label) }, selected: { chosen.contains($0) }) { j in if chosen.contains(j) { chosen.remove(j) } else { chosen.insert(j) } }
-            if !changes.isEmpty { NoteBox("arrow.left.arrow.right", changes.count == 1 ? tr("1 exercise changes") : tr("{0} exercises change", changes.count), changes.joined(separator: ", ")) }
-            Small(tr("Ironcue can't assess pain or injuries. Pain that is sharp, sudden, spreading or doesn't go away ") + tr("should be checked by a health professional. Chest pain, or pain with dizziness or shortness ") + tr("of breath: stop and call your local emergency number."), Brand.warnInk)
-            HStack(spacing: 10) { BigButton(tr("Clear"), quiet: true) { onSave([]); dismiss() }; BigButton(tr("Apply")) { onSave(chosen); dismiss() } }
-        }
-    }
-}
-
 /// The best matches first; the rest behind "Show more". Shared with the workout.
 struct SwapSheet: View {
     let title: String
@@ -342,7 +318,7 @@ struct SwapSheet: View {
     var body: some View {
         let best = options.filter(\.best), rest = options.filter { !$0.best }
         BottomSheet(title) {
-            if options.isEmpty { Text(tr("Nothing else fits your equipment and the areas you're avoiding.")).font(Typo.body).foregroundStyle(Brand.ink) }
+            if options.isEmpty { Text(tr("Nothing else fits your equipment.")).font(Typo.body).foregroundStyle(Brand.ink) }
             if !best.isEmpty { Caption(tr("Best matches")); rows(best) }
             if !rest.isEmpty {
                 if more || best.isEmpty { if !best.isEmpty { Caption(tr("Other options")) }; rows(Array(rest.prefix(40))) }
@@ -397,8 +373,8 @@ struct ProgramPage: View {
             Text(p.blurb).font(Typo.body).foregroundStyle(Brand.ink)
             Small([p.goal, p.level.label, p.needs == .fullGym ? tr("Full gym") : tr("Gym or dumbbells"), p.free ? tr("Free") : tr("Pro")].joined(separator: " · "))
             weeksCard
-            if p.dayOptions.count > 1 { Caption(tr("DAYS PER WEEK")); Segments(options: p.dayOptions.map { ($0, "\($0)") }, selected: chosen) { days = $0 } }
-            Caption(tr("WHAT YOU'LL DO"))
+            if p.dayOptions.count > 1 { Caption(tr("Days per week")); Segments(options: p.dayOptions.map { ($0, "\($0)") }, selected: chosen) { days = $0 } }
+            Caption(tr("What you'll do"))
             dayRows
             if !p.free, !model.pro { proCard }
             crewPart
@@ -485,7 +461,7 @@ struct ProgramPage: View {
 
     private var proCard: some View {
         RedCard {
-            Caption(tr("WHAT PRO ADDS"), Brand.link)
+            Caption(tr("What Pro adds"), Brand.link)
             ForEach([tr("The coach suggests every weight from your history"), tr("It changes week by week, with lighter weeks to recover"), tr("It keeps your place, even after a missed week")], id: \.self) { l in
                 HStack(alignment: .top, spacing: 10) { Image(systemName: "checkmark").foregroundStyle(Brand.up); Text(l).font(Typo.body).foregroundStyle(Brand.ink) }
             }
@@ -527,7 +503,7 @@ struct QuizPage: View {
     var body: some View {
         FullPage(tr("Find my program"), back: { if step == 0 { dismiss() } else { step -= 1 } }) {
             if step < 4 { HStack(spacing: 12) { Meter(part: Double(step + 1) / 4); Small(tr("{0} of 4", step + 1)) } }
-            Text(title).font(Typo.jakarta(26, .heavy, relativeTo: .title)).foregroundStyle(Brand.ink)
+            Text(title).font(Typo.page(36)).foregroundStyle(Brand.ink)
             questions
         } bottom: {
             if let r = result { BigButton(tr("See {0}", r.best.program.name)) { onPick(r.best) } } else { BigButton(tr("Next"), enabled: step > 0 || goal != nil) { step += 1 } }
@@ -663,7 +639,7 @@ struct RoutineEditor: View {
     private func cell(_ l: String, _ v: Int, _ go: @escaping () -> Void) -> some View {
         Button(action: go) {
             HStack { Text(l).font(Typo.bodyBold); Spacer(); Text("\(v)").font(Typo.number(26)) }.foregroundStyle(Brand.ink).padding(.horizontal, 16).frame(minHeight: 54)
-                .background(Brand.page, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line))
+                .background(Brand.chip, in: RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain).accessibilityElement(children: .combine)
     }
@@ -712,25 +688,33 @@ struct PoseCard: View {
     var body: some View { ExerciseVideo(name: name) }
 }
 
-/// Set up, key points and what to avoid, in three cards.
+/// The movement in numbered steps, then what to avoid.
 struct HowToCards: View {
     let name: String
+    var video = true
     var body: some View {
-        PoseCard(name: name)
+        if video { PoseCard(name: name) }
         if let h = ExerciseHowTo.forName(name) {
-            RedCard { Caption(tr("Set up"), Brand.link); text(h.setup) }
-            RedCard { Caption(tr("Key points"), Brand.link); ForEach(h.cues, id: \.self) { text($0) } }
-            RedCard { Caption(tr("Avoid"), Brand.behind); text(h.mistake) }
-        } else { RedCard { text(tr("This is your own exercise, so there are no instructions. Move with control and stop if anything hurts.")) } }
+            VStack(alignment: .leading, spacing: 16) {
+                ForEach(Array(([h.setup] + h.cues).enumerated()), id: \.offset) { i, t in
+                    HStack(alignment: .top, spacing: 16) {
+                        Text("\(i + 1)").font(Typo.number(36)).foregroundStyle(Brand.link).frame(width: 24, alignment: .leading).offset(y: -8).frame(height: 28, alignment: .top)
+                        VStack(alignment: .leading, spacing: 1) { if i == 0 { Text(tr("Set up")).font(Typo.headline).foregroundStyle(Brand.ink) }; text(t) }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                VStack(alignment: .leading, spacing: 1) { Text(tr("Avoid")).font(Typo.bodyBold).foregroundStyle(Brand.behind); text(h.mistake, Brand.behind) }
+            }
+        } else { text(tr("This is your own exercise, so there are no instructions. Move with control and stop if anything hurts.")) }
         Small(tr("General guidance only, not a substitute for in-person coaching. Stop if you feel pain."))
     }
-    private func text(_ t: String) -> some View { Text(t).font(Typo.jakarta(16)).foregroundStyle(Brand.ink).fixedSize(horizontal: false, vertical: true) }
+    private func text(_ t: String, _ c: Color = Brand.ink) -> some View { Text(t).font(Typo.jakarta(16)).foregroundStyle(c).fixedSize(horizontal: false, vertical: true) }
 }
 
 struct HowToSheet: View {
     let name: String
     @Environment(\.dismiss) private var dismiss
-    var body: some View { FullPage(tr("How to do it")) { Text(name).font(Typo.title).foregroundStyle(Brand.ink); HowToCards(name: name) } bottom: { BigButton(tr("Got it")) { dismiss() } } }
+    var body: some View { FullPage(name) { HowToCards(name: name) } bottom: { BigButton(tr("Got it")) { dismiss() } } }
 }
 
 struct CustomExerciseSheet: View {
@@ -810,9 +794,9 @@ struct PlateCalculatorView: View {
                 }
                 PlateLoadView(load: Plates.load(Units.fromDisplay(total), lbs: lbs, bar: setup.bar(lbs), available: setup.plates(lbs)))
             }
-            Caption(tr("YOUR BAR"))
+            Caption(tr("Your bar"))
             Chips(options: (lbs ? Plates.barsLb : Plates.barsKg).map { ($0, "\(plateNo($0)) \(Units.label)") }, selected: { $0 == setup.bar(lbs) }) { if lbs { setup.barLb = $0 } else { setup.barKg = $0 }; PlatePrefs.save(setup) }
-            Caption(tr("YOUR PLATES"))
+            Caption(tr("Your plates"))
             Chips(options: (lbs ? Plates.lb : Plates.kg).map { ($0, plateNo($0)) }, selected: { (lbs ? setup.plateLb : setup.plateKg).contains($0) }) { p in
                 if lbs { setup.plateLb.formSymmetricDifference([p]) } else { setup.plateKg.formSymmetricDifference([p]) }
                 PlatePrefs.save(setup)
@@ -832,7 +816,8 @@ struct PlateCalculatorView: View {
 /// Questions you can tap, and answers from your own logs. No typing: the coach only answers what it knows.
 struct AskCoachSheet: View {
     @Environment(AppModel.self) private var model
-    var body: some View {
+    var body: some View { looks.boxed() }
+    @ViewBuilder private var looks: some View {
         FullPage(tr("Ask the coach")) {
             if model.chat.isEmpty { EmptyBox(tr("What do you want to know?"), tr("Answers come from your own logs, on your phone. I can't assess pain or give diet plans.")) }
             ForEach(model.chat.suffix(40)) { l in

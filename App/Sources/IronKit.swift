@@ -158,6 +158,8 @@ struct BreakNumber: View {
     var size: CGFloat = 150
     /// One still moment, for checking the look.
     var at: Double? = nil
+    /// In a colour of its own it stands on the left, and the old number is only a shadow of it.
+    var color: Color? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var start: Date?
     @State private var over = false
@@ -168,7 +170,7 @@ struct BreakNumber: View {
             let t = at ?? (over ? Self.end : start.map { tl.date.timeIntervalSince($0) } ?? 0)
             Canvas { c, s in draw(&c, s, t) }
         }
-        .frame(height: size * 1.35)
+        .frame(height: size * (color == nil ? 1.35 : 1.02))
         .onAppear {
             guard !over, at == nil else { return }
             if IronArt.still(reduceMotion) { over = true; return }
@@ -179,21 +181,24 @@ struct BreakNumber: View {
     }
 
     private func draw(_ c: inout GraphicsContext, _ s: CGSize, _ t: Double) {
-        let mid = CGPoint(x: s.width / 2, y: s.height / 2)
-        let hot = IronArt.metal(c, new, size, IronArt.emberHeat, at: mid), cold = IronArt.metal(c, old, size, IronArt.steelMetal, at: mid)
+        let center = CGPoint(x: s.width / 2, y: s.height / 2)
+        var hot = IronArt.metal(c, new, size, IronArt.emberHeat, at: center), cold = IronArt.metal(c, old, size, IronArt.steelMetal, at: center)
+        if let color { hot.shading = .color(color); cold.shading = .color(Color(hex: 0x1A0604).opacity(0.55)) }
+        func spot(_ r: GraphicsContext.ResolvedText) -> CGPoint { color == nil ? center : CGPoint(x: r.measure(in: s).width / 2, y: center.y) }
+        let mid = center
         let drop = min(1, max(0, (t - 1.2) / 0.5))
         if drop > 0 {
             var d = c
             let fall = 1 - drop * drop, after = max(0, t - 1.7), bounce = exp(-after * 9) * abs(sin(after * 14)) * 14
             d.translateBy(x: 0, y: -CGFloat(fall) * s.height * 0.95 - CGFloat(bounce))
-            d.draw(hot, at: mid)
+            d.draw(hot, at: spot(hot))
         }
         guard t < 2.2 else { return }
         let q = t - 0.75
         if q < 0 {
             var d = c
             if t > 0.55 { d.translateBy(x: CGFloat(sin(t * 90)) * 4, y: 0) }
-            d.draw(cold, at: mid)
+            d.draw(cold, at: spot(cold))
             return
         }
         var dice = Dice(77)
@@ -210,7 +215,7 @@ struct BreakNumber: View {
             d.rotate(by: .radians(spin * u))
             d.translateBy(x: -m.x, y: -m.y)
             d.clip(to: p)
-            d.draw(cold, at: mid)
+            d.draw(cold, at: spot(cold))
         } } }
     }
 }
