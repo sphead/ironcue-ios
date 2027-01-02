@@ -19,7 +19,7 @@ shot() { # name, end?, wait
 }
 shot new-home NO 25
 for p in ${PAGES:-new-home new-you new-history new-community home train progress history community you today workout finish programs quiz routine picker howto exercise own plates ask strength records badges badge level founder goals goal-new muscles recovery month balance review share-week detail settings training look health data help account delete body privacy notifications pro invite edit-profile crew crew-manage welcome recap compete challenges boards friends requests together duel compare make search saved shared report person bell post comments copy join offline celebrate one-set rest composer signin splash-1 splash-2 splash-3 kit1 kit2}; do
-  case $p in new-*) ;; *) curl -sf http://127.0.0.1:8787/test/full >/dev/null;; esac
+  case $p in new-*) ;; gift-ready) curl -sf http://127.0.0.1:8787/test/gift-ready >/dev/null;; gift-on|gift-pro) curl -sf http://127.0.0.1:8787/test/gift-on >/dev/null;; gift-end) curl -sf http://127.0.0.1:8787/test/gift-end >/dev/null;; *) curl -sf http://127.0.0.1:8787/test/full >/dev/null;; esac
   case $p in home|progress|community|exercise|one-set|rest|celebrate) w=6;; *) w=3;; esac; shot "$p" NO $w
   case $p in home|train|progress|history|community|you|today|records|badges|goals|balance|review|detail|training|data|privacy|notifications|pro|invite|edit-profile|crew|crew-manage|compete|challenges|boards|friends|compare|person|post|copy|muscles|celebrate|composer|kit1|kit2|exercise|records) shot "$p" YES 7;; esac
 done

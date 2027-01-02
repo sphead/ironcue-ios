@@ -460,7 +460,7 @@ enum SocialAPI {
 
     struct InviteJoined: Hashable { let progress: Int, needed: Int, qualified: Bool }
     /// kind: friend | inviter1 | inviter3 | inviter6 | founder; days of Pro.
-    struct InviteReward: Hashable { let kind: String; let days: Int; let code: String?; let platform: String? }
+    struct InviteReward: Hashable { let kind: String; let days: Int; let code: String?; let platform: String?; var until: Int64? = nil }
     struct Milestone: Hashable { let friends: Int, days: Int, reached: Bool }
     struct Founder: Hashable { let number: Int?, total: Int, left: Int, progress: Int, needed: Int }
     struct InviteInfo: Hashable {
@@ -477,7 +477,7 @@ enum SocialAPI {
     }
     private static func rewardOf(_ o: [String: Any]) -> InviteReward? {
         guard let kind = o["kind"] as? String, rewardKinds.contains(kind) else { return nil }
-        return InviteReward(kind: kind, days: min(max(int(o["days"], 14), 1), 366), code: storeCode(o["code"]), platform: o["platform"] as? String)
+        return InviteReward(kind: kind, days: min(max(int(o["days"], 14), 1), 366), code: storeCode(o["code"]), platform: o["platform"] as? String, until: (o["until"] as? NSNumber)?.int64Value)
     }
     private static func inviteOf(_ o: [String: Any]) -> InviteInfo? {
         guard let code = o["code"] as? String, validInviteCode(code) else { return nil }

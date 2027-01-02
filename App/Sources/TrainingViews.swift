@@ -340,7 +340,9 @@ struct ProView: View {
                         }
                     }
                 }
-                if model.pro {
+                if model.pro, let g = model.proRenewal, g.gift {
+                    Text(tr("Free until {0}. It stops by itself: nothing to cancel, nothing to pay.", proDate(g.endsAt))).font(Typo.body).foregroundStyle(Brand.ink)
+                } else if model.pro {
                     // Apple's own sheet, inside the app: works for App Store, TestFlight and sandbox purchases
                     // (the web page can't show TestFlight ones).
                     SecondaryButton(title: tr("Manage or cancel subscription")) { manage = true }

@@ -32,10 +32,15 @@ struct BackupChoiceView: View {
     }
 }
 
+/// "April 2, 2027", in the app's language.
+func proDate(_ at: Int64) -> String {
+    Date(timeIntervalSince1970: Double(at) / 1000).formatted(Date.FormatStyle(date: .long, time: .omitted, locale: Locale(identifier: I18n.lang)))
+}
+
 /// Title and text of the renewal reminder (the card and the notification say the same).
 func proReminderText(_ p: ProReminder.Plan) -> (title: String, body: String) {
-    let date = Date(timeIntervalSince1970: Double(p.endsAt) / 1000)
-        .formatted(Date.FormatStyle(date: .long, time: .omitted, locale: Locale(identifier: I18n.lang)))
+    let date = proDate(p.endsAt)
+    if p.gift { return (tr("Your free Pro ends on {0}", date), tr("It stops by itself: nothing to cancel, nothing to pay. Your workouts stay, and logging stays free.")) }
     let body = p.price.map {
         tr("Your current Pro period ends on {0}. After that it's {1} a {2}, unless you cancel before.", date, $0, p.yearly ? tr("year") : tr("month"))
     } ?? tr("Your current Pro period ends on {0}. It then renews, unless you cancel before. The App Store shows the price.", date)
@@ -49,7 +54,7 @@ struct ProRenewalCard: View {
     @State private var manage = false
 
     var body: some View {
-        let plan = model.purchases.renewal
+        let plan = model.proRenewal
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         Group {
             if let p = plan, ProReminder.due(p, now: now), closed != ProReminder.key(p) {
@@ -58,7 +63,7 @@ struct ProRenewalCard: View {
                     Text(text.title).font(Typo.bodyBold).foregroundStyle(Brand.ink)
                     Text(text.body).font(Typo.small).foregroundStyle(Brand.muted)
                     HStack {
-                        Button(tr("Manage or cancel")) { manage = true }.frame(minHeight: 44)
+                        if !p.gift { Button(tr("Manage or cancel")) { manage = true }.frame(minHeight: 44) }
                         Spacer()
                         Button(tr("Got it")) { closed = ProReminder.key(p) }.frame(minHeight: 44)
                     }

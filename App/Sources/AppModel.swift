@@ -80,6 +80,14 @@ final class AppModel {
 
     /// Pro on your Ironcue account (for example bought on Android), checked by the server. Cached for offline use.
     private(set) var serverPro: Bool = UserDefaults.standard.double(forKey: "serverProUntil") > Date().timeIntervalSince1970
+    /// The Pro on the account is a gift from Ironcue (started on Android): it ends by itself.
+    private(set) var serverGift: Bool = UserDefaults.standard.bool(forKey: "serverProGift")
+    /// Pro's next renewal, or the end of a gift, for the reminder card and notification.
+    var proRenewal: ProReminder.Plan? {
+        if purchases.entitled || purchases.renewal != nil { return purchases.renewal }
+        guard serverPro, serverGift else { return nil }
+        return .init(endsAt: Int64(UserDefaults.standard.double(forKey: "serverProUntil") * 1000), autoRenew: false, yearly: false, free: true, gift: true)
+    }
 
     // MARK: invite a friend
 
@@ -164,7 +172,8 @@ final class AppModel {
             case .ok(let s):
                 let until = s.pro ? Double(s.expiresAt ?? 0) / 1000 : 0
                 UserDefaults.standard.set(until, forKey: "serverProUntil")
-                await MainActor.run { serverPro = until > Date().timeIntervalSince1970 }
+                UserDefaults.standard.set(s.gift, forKey: "serverProGift")
+                await MainActor.run { serverGift = s.gift; serverPro = until > Date().timeIntervalSince1970 }
             case .rejected(401):
                 UserDefaults.standard.removeObject(forKey: "serverProUntil")
                 await MainActor.run { serverPro = false }
