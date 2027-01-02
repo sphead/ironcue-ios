@@ -24,7 +24,7 @@ struct SignInPanel: View {
             IronShow(act: .cycle, iron: 320).frame(maxWidth: .infinity).frame(height: 320).padding(.top, 44)
             LinearGradient(stops: [.init(color: Brand.page.opacity(0), location: 0.28), .init(color: Brand.page, location: 0.52)], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
-            HStack { Spacer(); LanguageButton() }.padding(.horizontal, 18).padding(.top, 6).zIndex(1)
+            HStack { LogoMark(size: 44).clipShape(RoundedRectangle(cornerRadius: 12)).accessibilityHidden(true); Spacer(); LanguageButton() }.padding(.horizontal, 18).padding(.top, 6).zIndex(1)
             VStack(alignment: .leading, spacing: 10) {
                 Spacer(minLength: 220)
                 if let s = saved, !other { back(s) } else { first }
@@ -36,7 +36,6 @@ struct SignInPanel: View {
     }
 
     @ViewBuilder private var first: some View {
-        LogoMark(size: 56).clipShape(RoundedRectangle(cornerRadius: 16)).accessibilityHidden(true)
         Text(tr("Your iron starts rough")).font(Typo.page(44)).foregroundStyle(Brand.ink)
             .fixedSize(horizontal: false, vertical: true)
         Text(tr("Your coach suggests each weight, and you decide what to lift. New phone? Use the same sign-in as before and your workouts come back.")).font(Typo.body).foregroundStyle(Brand.muted)
@@ -156,12 +155,9 @@ struct RestoreView: View {
         VStack(alignment: .leading, spacing: 0) {
             LogoMark(size: 56).clipShape(RoundedRectangle(cornerRadius: 16)).accessibilityHidden(true)
             Text(tr("Getting your workouts back")).font(Typo.page(44)).foregroundStyle(Brand.ink).fixedSize(horizontal: false, vertical: true).padding(.top, 14).padding(.bottom, 26)
-            HStack(spacing: 0) {
-                Rectangle().fill(Brand.muted).frame(width: 18, height: 6)
-                plate(4); plate(2); plate(0)
+            ZStack {
                 Rectangle().fill(Brand.muted).frame(height: 6)
-                plate(1); plate(3); plate(5)
-                Rectangle().fill(Brand.muted).frame(width: 18, height: 6)
+                HStack(spacing: 0) { plate(4); plate(2); plate(0); Spacer(); plate(1); plate(3); plate(5) }.padding(.horizontal, 18)
             }
             .frame(height: 76).accessibilityHidden(true)
             Text(coming.flatMap { $0.of > 0 ? tr("{0} of {1} workouts", String($0.done), String($0.of)) : nil } ?? tr("Looking for your backup…"))
