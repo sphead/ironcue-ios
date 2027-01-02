@@ -120,7 +120,6 @@ struct CelebrationSheet: View {
                             }
                         }
                     }
-                    ForEach(model.celebrationStory.prefix(2), id: \.self) { Text($0).font(Typo.body).foregroundStyle(Brand.muted) }
                     if !model.celebrationTogether.isEmpty {
                         ShareImageButton(title: tr("Trained together")) {
                             StoryCard(kind: .together(names: model.celebrationTogether, title: celebration.share.title, subtitle: celebration.share.subtitle))
@@ -324,7 +323,7 @@ struct ProView: View {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(spacing: 0) { ForEach(IronPiece.allCases, id: \.self) { IronImage(name: IronArt.forge($0, Forge.stages)) } }.frame(maxWidth: .infinity).frame(height: 110)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(model.pro ? tr("You have Pro") : tr("Ironcue Pro")).font(Typo.jakarta(30, .heavy)).foregroundStyle(Brand.ink)
+                    Text(model.pro ? tr("You have Pro") : tr("Ironcue Pro")).font(Typo.page(42)).foregroundStyle(Brand.ink)
                     Text(tr("Plans, charts and forecasts that grow with you.")).font(Typo.body).foregroundStyle(Brand.muted)
                 }
                 if !model.pro, let teaser {

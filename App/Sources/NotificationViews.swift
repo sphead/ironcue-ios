@@ -68,7 +68,7 @@ struct CommunityPushRows: View {
     var body: some View {
         Group {
             if prefs != nil {
-                Section(tr("COMMUNITY")) {
+                Section(tr("Community")) {
                     row("bubble.left", tr("Comments and replies"), tr("When someone comments on your workout or after you."), "comments")
                     row("hand.thumbsup", tr("Reactions"), tr("When someone reacts to your workout."), "reactions")
                     row("person.badge.plus", tr("New followers"), tr("When someone starts following you."), "follows")

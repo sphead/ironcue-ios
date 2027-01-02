@@ -24,7 +24,7 @@ struct FinishSheet: View {
             }
             if !left.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    Caption(tr("STILL OPEN"))
+                    Caption(tr("Still open"))
                     ForEach(Array(left.prefix(5).enumerated()), id: \.offset) { _, l in
                         HStack { Text(l.0).font(Typo.bodyBold).foregroundStyle(Brand.ink); Spacer(); Small(l.1 == 1 ? tr("1 set") : tr("{0} sets", l.1)) }
                     }
@@ -104,7 +104,7 @@ struct CoachView: View {
     }
 
     @ViewBuilder private var loading: some View {
-        if let pv = model.planPreview { Text(pv.title).font(Typo.jakarta(30, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink); Small(tr("Updating today's plan…")) }
+        if let pv = model.planPreview { Text(pv.title).font(Typo.page(38)).foregroundStyle(Brand.ink); Small(tr("Updating today's plan…")) }
         Skeleton()
     }
 
@@ -135,7 +135,7 @@ struct CoachView: View {
         let sub = v.map { v in v.progress.weeks.map { tr("Week {0} of {1} of {2}", v.progress.week, $0, v.program.name) } ?? v.program.name } ?? tr("Picked by the coach")
         return HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(p.items.isEmpty ? tr("Rest day") : p.program?.day.title ?? p.title).font(Typo.jakarta(30, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink)
+                Text(p.items.isEmpty ? tr("Rest day") : p.program?.day.title ?? p.title).font(Typo.page(38)).foregroundStyle(Brand.ink)
                 Small(sub)
             }
             Spacer(minLength: 0)
@@ -145,7 +145,7 @@ struct CoachView: View {
 
     private func weekCard(_ wp: WeekPlan) -> some View {
         RedCard {
-            Caption(tr("YOUR WEEK"), Brand.link)
+            Caption(tr("Your week"), Brand.link)
             ForEach(wp.lines, id: \.self) { Text($0).font(Typo.body).foregroundStyle(Brand.ink) }
             Small(tr("A suggestion based on your history. Train within your own capacity."))
             BigButton(tr("Got it"), quiet: true) { model.dismissWeekPlan() }
@@ -271,7 +271,7 @@ private struct AdjustTodaySheet: View {
     var body: some View { BottomSheet(pickingDay ? tr("Do a different day") : tr("Adjust today")) { if pickingDay { days } else { main } } }
 
     @ViewBuilder private var main: some View {
-        Caption(tr("TIME YOU HAVE"))
+        Caption(tr("Time you have"))
         Segments(options: [(30, "30"), (45, "45"), (60, "60"), (0, tr("Full"))], selected: model.profile?.sessionMinutes ?? 0) { model.setSessionMinutes($0 == 0 ? nil : $0) }
         Rows([
             SwitchLine("heart", tr("Feeling tired"), tr("Lighter weights, fewer sets today"), on: model.choices.feelingOff) { model.choices.feelingOff = $0 }.any(),
@@ -373,8 +373,8 @@ struct ProgramPage: View {
             Text(p.blurb).font(Typo.body).foregroundStyle(Brand.ink)
             Small([p.goal, p.level.label, p.needs == .fullGym ? tr("Full gym") : tr("Gym or dumbbells"), p.free ? tr("Free") : tr("Pro")].joined(separator: " · "))
             weeksCard
-            if p.dayOptions.count > 1 { Caption(tr("DAYS PER WEEK")); Segments(options: p.dayOptions.map { ($0, "\($0)") }, selected: chosen) { days = $0 } }
-            Caption(tr("WHAT YOU'LL DO"))
+            if p.dayOptions.count > 1 { Caption(tr("Days per week")); Segments(options: p.dayOptions.map { ($0, "\($0)") }, selected: chosen) { days = $0 } }
+            Caption(tr("What you'll do"))
             dayRows
             if !p.free, !model.pro { proCard }
             crewPart
@@ -461,7 +461,7 @@ struct ProgramPage: View {
 
     private var proCard: some View {
         RedCard {
-            Caption(tr("WHAT PRO ADDS"), Brand.link)
+            Caption(tr("What Pro adds"), Brand.link)
             ForEach([tr("The coach suggests every weight from your history"), tr("It changes week by week, with lighter weeks to recover"), tr("It keeps your place, even after a missed week")], id: \.self) { l in
                 HStack(alignment: .top, spacing: 10) { Image(systemName: "checkmark").foregroundStyle(Brand.up); Text(l).font(Typo.body).foregroundStyle(Brand.ink) }
             }
@@ -503,7 +503,7 @@ struct QuizPage: View {
     var body: some View {
         FullPage(tr("Find my program"), back: { if step == 0 { dismiss() } else { step -= 1 } }) {
             if step < 4 { HStack(spacing: 12) { Meter(part: Double(step + 1) / 4); Small(tr("{0} of 4", step + 1)) } }
-            Text(title).font(Typo.jakarta(26, .heavy, relativeTo: .title)).foregroundStyle(Brand.ink)
+            Text(title).font(Typo.page(36)).foregroundStyle(Brand.ink)
             questions
         } bottom: {
             if let r = result { BigButton(tr("See {0}", r.best.program.name)) { onPick(r.best) } } else { BigButton(tr("Next"), enabled: step > 0 || goal != nil) { step += 1 } }
@@ -698,7 +698,7 @@ struct HowToCards: View {
             VStack(alignment: .leading, spacing: 16) {
                 ForEach(Array(([h.setup] + h.cues).enumerated()), id: \.offset) { i, t in
                     HStack(alignment: .top, spacing: 16) {
-                        Text("\(i + 1)").font(Typo.number(46)).foregroundStyle(Brand.link).frame(width: 26, alignment: .leading).offset(y: -9).frame(height: 40, alignment: .top)
+                        Text("\(i + 1)").font(Typo.number(36)).foregroundStyle(Brand.link).frame(width: 24, alignment: .leading).offset(y: -8).frame(height: 28, alignment: .top)
                         VStack(alignment: .leading, spacing: 1) { if i == 0 { Text(tr("Set up")).font(Typo.headline).foregroundStyle(Brand.ink) }; text(t) }
                     }
                     .accessibilityElement(children: .combine)
@@ -794,9 +794,9 @@ struct PlateCalculatorView: View {
                 }
                 PlateLoadView(load: Plates.load(Units.fromDisplay(total), lbs: lbs, bar: setup.bar(lbs), available: setup.plates(lbs)))
             }
-            Caption(tr("YOUR BAR"))
+            Caption(tr("Your bar"))
             Chips(options: (lbs ? Plates.barsLb : Plates.barsKg).map { ($0, "\(plateNo($0)) \(Units.label)") }, selected: { $0 == setup.bar(lbs) }) { if lbs { setup.barLb = $0 } else { setup.barKg = $0 }; PlatePrefs.save(setup) }
-            Caption(tr("YOUR PLATES"))
+            Caption(tr("Your plates"))
             Chips(options: (lbs ? Plates.lb : Plates.kg).map { ($0, plateNo($0)) }, selected: { (lbs ? setup.plateLb : setup.plateKg).contains($0) }) { p in
                 if lbs { setup.plateLb.formSymmetricDifference([p]) } else { setup.plateKg.formSymmetricDifference([p]) }
                 PlatePrefs.save(setup)

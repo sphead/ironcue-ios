@@ -294,7 +294,7 @@ struct ProgramsTab: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 10) {
                             RoutinesSection(onStarted: onStarted, openPro: { showPro = true })
-                            Text(tr("TRAINING BLOCK")).font(Typo.caps).foregroundStyle(Brand.muted).padding(.top, 12)
+                            Text(tr("Training block")).font(Typo.caps).foregroundStyle(Brand.muted).padding(.top, 12)
                             if model.pro {
                                 ProgramCard()
                             } else {
@@ -453,7 +453,7 @@ struct ProgramCube: View {
     let action: () -> Void
 
     var body: some View {
-        let badge: String? = active ? tr("Active") : isNew ? tr("NEW") : program.free ? tr("Free") : pro ? nil : tr("Pro")
+        let badge: String? = active ? tr("Active") : isNew ? tr("New") : program.free ? tr("Free") : pro ? nil : tr("Pro")
         Button(action: action) {
             let days = program.dayOptions.first ?? 3
             TicketCard(title: program.name, sub: [badge, program.line, ProgramShelf.gearText(program)].compactMap { $0 }.joined(separator: " · "),

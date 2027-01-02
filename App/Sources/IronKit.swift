@@ -170,7 +170,7 @@ struct BreakNumber: View {
             let t = at ?? (over ? Self.end : start.map { tl.date.timeIntervalSince($0) } ?? 0)
             Canvas { c, s in draw(&c, s, t) }
         }
-        .frame(height: size * 1.35)
+        .frame(height: size * (color == nil ? 1.35 : 1.02))
         .onAppear {
             guard !over, at == nil else { return }
             if IronArt.still(reduceMotion) { over = true; return }

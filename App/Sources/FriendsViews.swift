@@ -166,7 +166,7 @@ struct FirstWeekCard: View {
             let done = s.phase == .done
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(tr("FIRST WEEK CHALLENGE")).font(Typo.caps).foregroundStyle(done ? Brand.up : Brand.blueInk)
+                    Text(tr("First week challenge")).font(Typo.caps).foregroundStyle(done ? Brand.up : Brand.blueInk)
                     Text(done ? tr("Done! 3 workouts in your first week.") : tr("{0} workouts this week", s.target))
                         .font(Typo.headline).foregroundStyle(done ? Brand.ink : Brand.blueInk)
                     Text(done ? tr("That's a habit starting. Keep the rhythm going.")

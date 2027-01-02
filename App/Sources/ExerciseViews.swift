@@ -18,7 +18,7 @@ struct HowToStrip: View {
         if video || tip != nil {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text(tr("FIRST TIME? HERE'S HOW")).font(Typo.caps).foregroundStyle(Focus.muted)
+                    Text(tr("First time? Here's how")).font(Typo.caps).foregroundStyle(Focus.muted)
                     Spacer()
                     Button(tr("Full steps ›"), action: onFull).font(Typo.caps).foregroundStyle(Focus.accent)
                 }
@@ -194,7 +194,7 @@ struct ExercisePage: View {
         let sub: String = (exercise.timed || exercise.repsOnly || w == 0) ? tr("{0} sets", n.sets.count)
             : (perHand ? tr("each") + " · " : "") + "\(n.sets.count) × \(repText)"
         return RedCard(hot: true) {
-            Text(tr("COACH'S NEXT")).font(Typo.small.weight(.heavy)).foregroundStyle(Brand.link)
+            Text(tr("Coach's next")).font(Typo.small.weight(.heavy)).foregroundStyle(Brand.link)
             HStack(alignment: .lastTextBaseline, spacing: 8) {
                 Text(big).font(Typo.number(56)).foregroundStyle(Brand.ink)
                 Text(sub).font(Typo.body).foregroundStyle(Brand.muted)
@@ -377,7 +377,7 @@ struct ExercisePage: View {
                         .font(Typo.label).foregroundStyle(Brand.ink)
                     Spacer(minLength: 4)
                     if recs.contains(d.workoutId) {
-                        Text(tr("RECORD")).font(Typo.caps).foregroundStyle(Color(hex: 0x0E0F11))
+                        Text(tr("Record")).font(Typo.caps).foregroundStyle(Color(hex: 0x0E0F11))
                             .padding(.horizontal, 7).padding(.vertical, 3)
                             .background(Color(hex: 0x4ADE80), in: RoundedRectangle(cornerRadius: 6))
                     }
@@ -392,12 +392,12 @@ struct ExercisePage: View {
     }
 
     private func caps(_ t: String) -> some View {
-        Text(t.uppercased()).font(Typo.caps).foregroundStyle(Brand.muted)
+        Text(t).font(Typo.caps).foregroundStyle(Brand.muted)
     }
 
     private func stat(_ label: String, _ value: String, _ sub: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(label.uppercased()).font(Typo.caps).foregroundStyle(Brand.muted).lineLimit(1)
+            Text(label).font(Typo.caps).foregroundStyle(Brand.muted).lineLimit(1)
             Text(value).font(Typo.number(26)).foregroundStyle(Brand.ink).lineLimit(1).minimumScaleFactor(0.6)
             if !sub.isEmpty { Text(sub).font(Typo.caps).foregroundStyle(Brand.muted).lineLimit(2) }
         }

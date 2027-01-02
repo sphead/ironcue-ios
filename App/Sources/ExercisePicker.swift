@@ -100,7 +100,7 @@ struct ExercisePicker: View {
     private var tray: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(tr("YOUR WORKOUT · {0}", picked.count)).font(Typo.caps).foregroundStyle(Brand.muted)
+                Text(tr("Your workout · {0}", picked.count)).font(Typo.caps).foregroundStyle(Brand.muted)
                 Spacer()
                 if picked.count > 1 { Text(tr("Hold and drag to reorder")).font(Typo.caps).foregroundStyle(Brand.muted) }
             }

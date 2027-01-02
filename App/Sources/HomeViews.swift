@@ -93,7 +93,7 @@ struct HomeView: View {
             ZStack(alignment: .leading) {
                 // Half of it stands outside the screen on purpose: it's big, and the words keep their place.
                 Color.clear.frame(height: 286).overlay(alignment: .trailing) {
-                    IronShow(act: .yours(piece, stage: stage), iron: 330, spin: true, from: shapeBefore).frame(width: 384, height: 330).id(piece).offset(x: 196)
+                    IronShow(act: .yours(piece, stage: stage), iron: 330, spin: true, from: shapeBefore).frame(width: 384, height: 330).id(piece).offset(x: 176)
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     Text(head).font(Typo.page(Self.headSize(head))).lineSpacing(-6).foregroundStyle(Brand.ink).lineLimit(4).minimumScaleFactor(0.6).accessibilityAddTraits(.isHeader)
@@ -476,7 +476,7 @@ struct TipRow: View {
                 HStack(alignment: .top, spacing: 10) {
                     Text("💡").accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(tr("TIP OF THE WEEK")).font(Typo.caps).foregroundStyle(Brand.link)
+                        Text(tr("Tip of the week")).font(Typo.caps).foregroundStyle(Brand.link)
                         Text(OfficialTips.text(tip) ?? "").font(Typo.small).foregroundStyle(Brand.ink).lineLimit(open ? nil : 1).multilineTextAlignment(.leading)
                     }
                     Spacer(minLength: 0)

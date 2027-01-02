@@ -23,11 +23,11 @@ enum WidgetBridge {
     static func save(plan: WorkoutPlan?, goal: WeekGoal?, inProgress: Bool, piece: String? = nil, grooves: [Int]? = nil) {
         guard let d = UserDefaults(suiteName: group) else { return }
         var s = (d.data(forKey: key)).flatMap { try? JSONDecoder().decode(WidgetSnapshot.self, from: $0) }
-            ?? WidgetSnapshot(label: tr("TODAY"), title: tr("Open Ironcue to plan today"), muscles: "", workouts: 0, target: 0, weekText: tr("this week"))
+            ?? WidgetSnapshot(label: tr("Today"), title: tr("Open Ironcue to plan today"), muscles: "", workouts: 0, target: 0, weekText: tr("this week"))
         if inProgress {
-            s.label = tr("IN PROGRESS"); s.title = tr("Continue workout")
+            s.label = tr("In progress"); s.title = tr("Continue workout")
         } else if let plan {
-            s.label = tr("TODAY · ABOUT {0} MIN", plan.estimatedMinutes)
+            s.label = tr("Today · about {0} min", plan.estimatedMinutes)
             s.title = plan.items.isEmpty ? tr("Rest day") : tr("{0} day", plan.day.label)
             s.muscles = plan.day.muscles.prefix(3).map(\.label).joined(separator: " · ")
         }

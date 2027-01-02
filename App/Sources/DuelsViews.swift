@@ -16,7 +16,7 @@ struct StreakBoardCard: View {
             if let b = board, b.entries.count >= 2 {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Text(tr("STREAKS · FRIENDS")).font(Typo.caps).foregroundStyle(Brand.muted)
+                        Text(tr("Streaks · friends")).font(Typo.caps).foregroundStyle(Brand.muted)
                         Spacer()
                         Button(tr("All boards"), action: more).font(Typo.label)
                     }

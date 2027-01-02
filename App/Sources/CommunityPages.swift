@@ -45,7 +45,7 @@ struct MiddleTitle: View {
     init(_ title: String, _ sub: String? = nil) { self.title = title; self.sub = sub }
     var body: some View {
         VStack(spacing: 8) {
-            Text(title).font(Typo.jakarta(28, .heavy, relativeTo: .title)).foregroundStyle(Brand.ink).multilineTextAlignment(.center)
+            Text(title).font(Typo.page(36)).foregroundStyle(Brand.ink).multilineTextAlignment(.center)
             if let sub, !sub.isEmpty { Small(sub, center: true) }
         }
         .frame(maxWidth: .infinity)
@@ -462,7 +462,7 @@ struct TrainTogetherSheet: View {
         FullPage(tr("Train together")) {
             Small(open == nil ? tr("Each of you uses your own weights and sees the other's sets live.") : tr("Invite people to join this workout live. Each of you uses your own weights."))
             if open == nil {
-                Caption(tr("1 · WHAT ARE YOU TRAINING?"))
+                Caption(tr("1 · What are you training?"))
                 ChoiceCard(icon: "dumbbell.fill", title: tr("Today's plan"), sub: model.plan.map { $0.title + " · " + tr("{0} exercises", $0.items.count) } ?? "", selected: pick == .plan) { pick = .plan }
                 if !model.routines.isEmpty {
                     ChoiceCard(icon: "list.bullet", title: tr("A routine"), sub: tr("Pick one of your {0} routines", model.routines.count), selected: pick == .routine) { pick = .routine }
@@ -470,7 +470,7 @@ struct TrainTogetherSheet: View {
                 }
                 ChoiceCard(icon: "plus", title: tr("Empty workout"), sub: tr("Add exercises as you go"), selected: pick == .empty) { pick = .empty }
             }
-            Caption(open == nil ? tr("2 · WHO'S INVITED?") : tr("WHO'S INVITED?"))
+            Caption(open == nil ? tr("2 · Who's invited?") : tr("Who's invited?"))
             if friends.loaded && friends.friends.isEmpty { Small(tr("Nobody to invite yet. Your crew and people you both follow show up here.")) }
             if !friends.friends.isEmpty { Rows((friends.friends.filter(\.crew) + friends.friends.filter { !$0.crew }).map { person($0).any() }) }
             Small(tr("They can do your workout or their own. Up to 5 people."))
@@ -822,7 +822,7 @@ struct ChallengeMakerSheet: View {
         FullPage(tr("Make a challenge"), back: { if step == 1 { dismiss() } else { step -= 1 } }) {
             Small(step == 1 ? tr("Step {0} of 3", 1) : tr("Step {0} of 3 · with {1}", step, withName))
             Meter(part: Double(step) / 3)
-            Text(step == 1 ? tr("Who?") : step == 2 ? tr("What's the challenge?") : tr("How long?")).font(Typo.jakarta(28, .heavy, relativeTo: .title)).foregroundStyle(Brand.ink)
+            Text(step == 1 ? tr("Who?") : step == 2 ? tr("What's the challenge?") : tr("How long?")).font(Typo.page(36)).foregroundStyle(Brand.ink)
             switch step {
             case 1: whoStep
             case 2: whatStep
@@ -1028,7 +1028,7 @@ private struct PendingJoin: View {
     let code: String
     var body: some View {
         HalvesView().frame(maxWidth: .infinity).frame(height: 230)
-        Text(tr("Crew invite").uppercased()).font(Typo.caps).kerning(0.7).foregroundStyle(Brand.link).frame(maxWidth: .infinity)
+        Text(tr("Crew invite")).font(Typo.caps).kerning(0.7).foregroundStyle(Brand.link).frame(maxWidth: .infinity)
         MiddleTitle(tr("A friend has the other half"), pm.crew != nil ? tr("You're already in a crew. Leave it first to join another one.") : tr("Share workouts, one weekly goal and live sessions. Free for you, always."))
         BigButton(tr("Join"), enabled: !pm.busy && pm.crew == nil) { pm.join(code: code) }
         LineButton(tr("Not now")) { pm.pendingCode = nil }
@@ -1053,7 +1053,7 @@ struct CrewWelcomeView: View {
             VStack(spacing: 14) {
                 HalvesView(joined: joined).frame(maxWidth: .infinity).frame(height: 230)
                     .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { joined = true } }
-                Text(tr("Welcome to the crew").uppercased()).font(Typo.caps).kerning(0.7).foregroundStyle(Brand.link)
+                Text(tr("Welcome to the crew")).font(Typo.caps).kerning(0.7).foregroundStyle(Brand.link)
                 MiddleTitle(tr("You and {0} have a whole plate", owner), plan)
                 HStack(spacing: 8) { ForEach(Array(crewOrder(crew, myId).prefix(6).enumerated()), id: \.element.id) { i, m in CrewAvatar(name: m.name, color: crewColor(i), size: 48) } }
                 Rows([SwitchLine(nil, tr("Share my workouts with the crew"), tr("A summary only: title, time, sets, total weight and best sets. Never your body log or health answers."), on: share) { share = $0 }.any()])

@@ -676,7 +676,7 @@ struct CrewHeroCard: View {
         let p = progress
         VStack(spacing: 10) {
             HStack {
-                Text(tr("THIS WEEK")).font(Typo.small.weight(.heavy)).foregroundStyle(Brand.link)
+                Text(tr("This week")).font(Typo.small.weight(.heavy)).foregroundStyle(Brand.link)
                 Spacer()
                 Text(tr("{0} of {1} together this week", p.total, p.weeklyGoal)).font(Typo.small).foregroundStyle(Brand.muted)
             }
@@ -783,7 +783,7 @@ struct CrewPlanRow: View {
             Image(systemName: "calendar").font(.system(size: 18, weight: .semibold)).foregroundStyle(Brand.blueInk)
                 .frame(width: 44, height: 44).background(Brand.blueSoft, in: RoundedRectangle(cornerRadius: 12))
             VStack(alignment: .leading, spacing: 2) {
-                Text(tr("YOUR PLAN TOGETHER")).font(Typo.caps).foregroundStyle(Brand.blueInk)
+                Text(tr("Your plan together")).font(Typo.caps).foregroundStyle(Brand.blueInk)
                 if let program {
                     Text(program.name).font(Typo.bodyBold).foregroundStyle(Brand.ink)
                     if let mine = model.programView, mine.program.id == program.id, mine.active.together {

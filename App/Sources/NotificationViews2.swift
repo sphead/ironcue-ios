@@ -79,8 +79,8 @@ struct ActivityInboxView: View {
                                        action: tr("Join a challenge"), onAction: openChallenges)
                     }
                     waiting(follows)
-                    section(tr("TODAY"), rest.filter { $0.at >= today })
-                    section(tr("EARLIER"), rest.filter { $0.at < today })
+                    section(tr("Today"), rest.filter { $0.at >= today })
+                    section(tr("Earlier"), rest.filter { $0.at < today })
                     Text(tr("Choose which of these also notify you in You → Notifications.")).font(Typo.small).foregroundStyle(Brand.muted)
                 }
                 .padding(.horizontal, 18).padding(.vertical, 8)
@@ -114,7 +114,7 @@ struct ActivityInboxView: View {
             HStack(spacing: 4) {
                 IronImage(name: "pl12").frame(width: 84, height: 84).padding(.vertical, 10).padding(.leading, 14)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(tr("THIS WEEK")).font(Typo.small.weight(.heavy)).foregroundStyle(Brand.link)
+                    Text(tr("This week")).font(Typo.small.weight(.heavy)).foregroundStyle(Brand.link)
                     Text(w.cheers == 0 ? tr("Your week in the community") : w.cheers == 1 ? tr("1 cheer") : tr("{0} cheers", w.cheers))
                         .font(Typo.title).foregroundStyle(Brand.ink)
                     Text(comments + " · " + followers).font(Typo.small).foregroundStyle(Brand.muted)
@@ -131,7 +131,7 @@ struct ActivityInboxView: View {
     @ViewBuilder private func waiting(_ follows: [SocialAPI.ActivityItem]) -> some View {
         let requests = friends.pendingRequests
         if !requests.isEmpty || !follows.isEmpty {
-            head(tr("WAITING FOR YOU"), Brand.link)
+            head(tr("Waiting for you"), Brand.link)
             card {
                 ForEach(requests) { r in
                     HStack(spacing: 12) {

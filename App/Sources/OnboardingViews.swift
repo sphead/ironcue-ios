@@ -32,7 +32,7 @@ struct SignInPanel: View {
         VStack(alignment: .leading, spacing: 10) {
             Spacer(minLength: 220)
             LogoMark(size: 56).clipShape(RoundedRectangle(cornerRadius: 16)).accessibilityHidden(true)
-            Text(tr("Your iron starts rough")).font(Typo.jakarta(34, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink)
+            Text(tr("Your iron starts rough")).font(Typo.page(44)).foregroundStyle(Brand.ink)
                 .fixedSize(horizontal: false, vertical: true)
             Text(tr("Every workout shapes it. Your coach suggests each weight, and you decide what to lift. Signing in backs it up; it's optional.")).font(Typo.body).foregroundStyle(Brand.muted)
                 .fixedSize(horizontal: false, vertical: true).padding(.bottom, 8)
@@ -124,7 +124,7 @@ struct ConsentView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 IronShow(act: .rock, iron: 172, strikes: hits).frame(maxWidth: .infinity).frame(height: 150)
-                Text(tr("Before you start")).font(Typo.jakarta(30, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink)
+                Text(tr("Before you start")).font(Typo.page(42)).foregroundStyle(Brand.ink)
                 Text(tr("Three things, then you're in.")).font(Typo.body).foregroundStyle(Brand.muted)
                 VStack(spacing: 0) {
                     Button { safety = true } label: {
@@ -249,7 +249,7 @@ struct HealthCheckView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 if !updating { StepHeader(step: 2, title: tr("Health check")) }
-                Text(tr("Does any of this apply to you?")).font(Typo.title).foregroundStyle(Brand.ink)
+                Text(tr("Does any of this apply to you?")).font(Typo.page(38)).foregroundStyle(Brand.ink)
 
                 Card {
                     ForEach(LegalText.healthSigns, id: \.self) { sign in
@@ -504,7 +504,7 @@ struct ThisIsYours: View {
         ScrollView {
             VStack(spacing: 8) {
                 IronShow(act: .hot(piece), iron: 330).frame(maxWidth: .infinity).frame(height: 380).padding(.top, 20)
-                Text(tr("In 12 weeks, this is yours")).font(Typo.jakarta(31, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink)
+                Text(tr("In 12 weeks, this is yours")).font(Typo.page(42)).foregroundStyle(Brand.ink)
                 Text(tr("Every workout shapes your iron. Finish your plan and it goes on your shelf.")).font(Typo.body).foregroundStyle(Brand.muted).padding(.bottom, 16)
                 PrimaryButton(title: tr("Start shaping it")) { if !busy { busy = true; start() } }
             }
@@ -587,7 +587,7 @@ struct DaysAndGear: View {
         Text(tr("I train")).font(Typo.page(44)).foregroundStyle(Brand.ink).accessibilityAddTraits(.isHeader)
         HStack(spacing: 0) {
             key("minus", tr("Fewer days"), days > 2) { days -= 1 }
-            Text("\(days)").font(Typo.number(190)).foregroundStyle(Brand.ink).frame(width: 150).frame(height: 190)
+            Text("\(days)").font(Typo.number(190)).foregroundStyle(Brand.ink).frame(width: 150).frame(height: 160)
             key("plus", tr("More days"), days < 6) { days += 1 }
         }
         .frame(maxWidth: .infinity)

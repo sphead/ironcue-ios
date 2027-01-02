@@ -133,8 +133,8 @@ private struct QuickPanel: View {
     }
     private func tile<C: View>(_ icon: String, _ title: String, @ViewBuilder _ c: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 8) { IconTile(icon: icon); Text(title).font(Typo.bodyBold).foregroundStyle(Brand.ink); Spacer(minLength: 0); c() }
-            .padding(14).frame(maxWidth: .infinity, minHeight: 158, alignment: .leading)
-            .background(Brand.card, in: RoundedRectangle(cornerRadius: 20)).overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
+            .padding(.vertical, 8).frame(maxWidth: .infinity, minHeight: 96, alignment: .topLeading)
+            .overlay(alignment: .bottom) { Rectangle().fill(Brand.divider).frame(height: 1) }
     }
     private func step(_ icon: String, _ label: String, _ on: Bool, _ go: @escaping () -> Void) -> some View {
         Button(action: go) { Image(systemName: icon).font(.body.weight(.bold)).foregroundStyle(Brand.ink).frame(width: 44, height: 44).background(Brand.quiet, in: RoundedRectangle(cornerRadius: 12)) }
@@ -152,20 +152,20 @@ struct SettingsHome: View {
         RedPage(tr("Settings")) {
             Button { open(s == nil ? .section(.account) : .profile) } label: { me(s) }.buttonStyle(.plain)
             QuickPanel(openAccount: { open(.section(.account)) }, editProfile: { open(.profile) })
-            Caption(tr("TRAINING"))
+            Caption(tr("Training"))
             Rows([
                 Line("slider.horizontal.3", tr("Training"), model.profile.map { [tr("{0} days", $0.daysPerWeek), $0.goal.label.lowercased()].joined(separator: " · ") } ?? tr("Goal, experience, days, equipment, about you")) { open(.training) }.any(),
                 Line("circle.circle", tr("Plates"), tr("{0} bar", trimNum(Plates.setup.bar(Units.lbs)) + " " + Units.label)) { open(.plates) }.any(),
                 Line("heart", tr("Health"), HealthSync.enabled ? tr("Connected") : tr("Not connected")) { open(.section(.health)) }.any(),
             ])
-            Caption(tr("APP"))
+            Caption(tr("App"))
             Rows([
                 Line("iphone", tr("Look and units"), [(AppTheme(rawValue: theme) ?? .system).label, Units.label, (AppLanguage(rawValue: I18n.lang) ?? .en).label].joined(separator: " · ")) { open(.section(.look)) }.any(),
                 Line("bell", tr("Notifications"), tr("Reminders and recap")) { open(.notifications) }.any(),
                 Line("lock", tr("Privacy"), s.map { [$0.isPublic ? tr("Public profile") : tr("Private profile"), $0.onBoards ? tr("on boards") : tr("not on boards")].joined(separator: " · ") } ?? tr("Nothing shared")) { open(.privacy) }.any(),
                 Line("icloud", tr("Your data"), dataLine) { open(.section(.data)) }.any(),
             ])
-            Caption(tr("MORE"))
+            Caption(tr("More"))
             Rows([
                 Line("sparkles", tr("Pro"), model.pro ? tr("Pro is on") : tr("Free · see what Pro adds")) { open(.pro) }.any(),
                 Line("gift", tr("Invite friends")) { open(.invite) }.any(),
@@ -342,7 +342,7 @@ struct DeleteAccountPage: View {
     var body: some View {
         FullPage(tr("Delete account")) {
             RingIcon(icon: "trash")
-            Text(tr("Delete everything?")).font(Typo.jakarta(26, .heavy, relativeTo: .title)).foregroundStyle(Brand.ink).frame(maxWidth: .infinity)
+            Text(tr("Delete everything?")).font(Typo.page(40)).foregroundStyle(Brand.ink).frame(maxWidth: .infinity)
             Rows([line("dumbbell", tr("All workouts and records")), model.account != nil ? line("person.2", tr("Your profile, posts and crew place")) : nil, model.account != nil ? line("icloud", tr("Your backup, name and email")) : nil])
             Small(tr("This can't be undone. A Pro subscription is cancelled in your phone's store, not here."), center: true)
         } bottom: {
@@ -493,7 +493,7 @@ struct CardioRows: View {
             }
             if on, let week {
                 Rectangle().fill(Brand.line).frame(height: 1)
-                Caption(tr("THIS WEEK FROM HEALTH")).padding(.top, 8)
+                Caption(tr("This week from Health")).padding(.top, 8)
                 if week.isEmpty { Small(tr("No runs or rides yet this week.")).padding(.vertical, 10) }
                 ForEach(week, id: \.startMs) { c in line(c) }
             }
@@ -528,7 +528,7 @@ struct BodyView: View {
             }
             BigButton(tr("Log {0}", metric.label.lowercased())) { adding = true }
             if !s.isEmpty {
-                Caption(tr("HISTORY"))
+                Caption(tr("History"))
                 Rows(s.reversed().prefix(60).map { e in
                     Line(nil, BodyLog.format(metric, e.value), shortDay(e.takenAt), action: nil) { Button { removing = e } label: { Image(systemName: "xmark").foregroundStyle(Brand.muted).frame(width: 44, height: 44) }.accessibilityLabel(tr("Delete")) }.any()
                 })
@@ -613,8 +613,8 @@ struct ImportReviewView: View {
                 if let a = parsed.workouts.first, let b = parsed.workouts.last { Small(tr("From {0} to {1}", shortDay(a.startedAt), shortDay(b.startedAt))) }
                 if parsed.skippedRows > 0 { Small(tr("{0} rows skipped (warm-ups, cardio or empty sets).", parsed.skippedRows)) }
             }
-            if parsed.lbs == nil { Caption(tr("WEIGHTS IN THIS FILE ARE IN")); Segments(options: [(true, "lb"), (false, "kg")], selected: lbs) { lbs = $0 } }
-            Caption(tr("EXERCISES"))
+            if parsed.lbs == nil { Caption(tr("Weights in this file are in")); Segments(options: [(true, "lb"), (false, "kg")], selected: lbs) { lbs = $0 } }
+            Caption(tr("Exercises"))
             Small(open == 0 ? tr("All exercises matched. Tap one to change it.") : tr("{0} not recognised: they'll be added as your own exercises, or tap to pick one of ours.", open))
             Rows(parsed.exercises.map { n in Line(ours(n) == nil ? "plus" : "dumbbell", n, ours(n).map { "→ " + tr($0) } ?? tr("Add as my own exercise")) { query = ""; picking = Name(id: n) }.any() })
             Small(tr("Workouts already in Ironcue aren't added twice."))
@@ -700,7 +700,7 @@ struct PrivacyView: View {
                 Rows(model.blockedUsers.map { u in person(u, tr("blocked"), tr("Unblock")) { Task { _ = await SocialAPI.block(u, false); await reload() } } } + muted.map { u in person(u, tr("muted"), tr("Unmute")) { Task { _ = await SocialAPI.mute(u, false); await reload() } } })
             }
             // People you said "No, and don't ask me again" to. They can still follow you and see your posts.
-            Caption(tr("NOT ASKING ME TO TRAIN"))
+            Caption(tr("Not asking me to train"))
             if friends.notAsking.isEmpty { Small(tr("Nobody. When you say \"No, and don't ask me again\" to a request, they show up here.")) } else {
                 Rows(friends.notAsking.map { n in person(n.name, tr("Since {0}", shortDay(n.since)), tr("Turn back on")) { friends.askAgain(n.userId) } })
                 Small(tr("They can still follow you and see your posts. To stop everything, block them instead."))

@@ -177,7 +177,7 @@ struct CommunityTab: View {
     private func show(_ username: String) { path.append(UserRef(id: username)) }
     private var compete: String {
         let n = (model.duels?.list ?? []).filter { $0.status != "done" }.count
-        return n > 0 ? tr("Compete ({0})", n) : tr("Compete")
+        return n > 0 ? tr("Compete ({0})", n).replacingOccurrences(of: " ", with: "\u{00A0}") : tr("Compete")
     }
 
     /// The title and the icons share one row, so the posts start higher. Saved posts are on the You page.
@@ -357,7 +357,7 @@ struct StoryPostRow: View {
             if post.kind == "text" {
                 Text(post.text ?? "").font(Typo.body)
             } else if post.kind == "tip" {
-                Text(tr("TIP OF THE WEEK")).font(Typo.small.weight(.bold)).foregroundStyle(Brand.link)
+                Text(tr("Tip of the week")).font(Typo.small.weight(.bold)).foregroundStyle(Brand.link)
                 Text(post.tip.flatMap { OfficialTips.text($0) } ?? tr("Update Ironcue to see this tip.")).font(Typo.bodyBold)
                 Text(OfficialTips.disclaimer).font(Typo.small).foregroundStyle(Brand.muted)
             }
@@ -458,7 +458,7 @@ struct PostRadarAndLifts: View {
                 }
                 if !lifts.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(tr("TOP LIFTS")).font(Typo.caps).foregroundStyle(Brand.muted)
+                        Text(tr("Top lifts")).font(Typo.caps).foregroundStyle(Brand.muted)
                         ForEach(Array(lifts.enumerated()), id: \.offset) { _, e in
                             HStack {
                                 Text(tr(e.name)).font(Typo.small).foregroundStyle(Brand.muted).lineLimit(1)
@@ -1519,7 +1519,7 @@ private struct LifterCard: View {
 
     private var rear: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(tr("TOP LIFTS")).font(Typo.small.weight(.heavy)).foregroundStyle(Color(hex: 0xF0637A))
+            Text(tr("Top lifts")).font(Typo.small.weight(.heavy)).foregroundStyle(Color(hex: 0xF0637A))
             if p.topLifts.isEmpty {
                 Text(p.mine ? tr("Turn on \"Show my top 3 on my public profile\" in Records to see your lifts here.") : tr("{0} doesn't show their top lifts.", p.displayName)).font(Typo.body).foregroundStyle(rose)
             }
