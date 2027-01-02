@@ -663,7 +663,7 @@ struct RoutineEditor: View {
     private func cell(_ l: String, _ v: Int, _ go: @escaping () -> Void) -> some View {
         Button(action: go) {
             HStack { Text(l).font(Typo.bodyBold); Spacer(); Text("\(v)").font(Typo.number(26)) }.foregroundStyle(Brand.ink).padding(.horizontal, 16).frame(minHeight: 54)
-                .background(Brand.page, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line))
+                .background(Brand.chip, in: RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain).accessibilityElement(children: .combine)
     }
@@ -712,25 +712,33 @@ struct PoseCard: View {
     var body: some View { ExerciseVideo(name: name) }
 }
 
-/// Set up, key points and what to avoid, in three cards.
+/// The movement in numbered steps, then what to avoid.
 struct HowToCards: View {
     let name: String
+    var video = true
     var body: some View {
-        PoseCard(name: name)
+        if video { PoseCard(name: name) }
         if let h = ExerciseHowTo.forName(name) {
-            RedCard { Caption(tr("Set up"), Brand.link); text(h.setup) }
-            RedCard { Caption(tr("Key points"), Brand.link); ForEach(h.cues, id: \.self) { text($0) } }
-            RedCard { Caption(tr("Avoid"), Brand.behind); text(h.mistake) }
-        } else { RedCard { text(tr("This is your own exercise, so there are no instructions. Move with control and stop if anything hurts.")) } }
+            VStack(alignment: .leading, spacing: 16) {
+                ForEach(Array(([h.setup] + h.cues).enumerated()), id: \.offset) { i, t in
+                    HStack(alignment: .top, spacing: 16) {
+                        Text("\(i + 1)").font(Typo.number(46)).foregroundStyle(Brand.link).frame(width: 26, alignment: .leading).offset(y: -9).frame(height: 40, alignment: .top)
+                        VStack(alignment: .leading, spacing: 1) { if i == 0 { Text(tr("Set up")).font(Typo.headline).foregroundStyle(Brand.ink) }; text(t) }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                VStack(alignment: .leading, spacing: 1) { Text(tr("Avoid")).font(Typo.bodyBold).foregroundStyle(Brand.behind); text(h.mistake, Brand.behind) }
+            }
+        } else { text(tr("This is your own exercise, so there are no instructions. Move with control and stop if anything hurts.")) }
         Small(tr("General guidance only, not a substitute for in-person coaching. Stop if you feel pain."))
     }
-    private func text(_ t: String) -> some View { Text(t).font(Typo.jakarta(16)).foregroundStyle(Brand.ink).fixedSize(horizontal: false, vertical: true) }
+    private func text(_ t: String, _ c: Color = Brand.ink) -> some View { Text(t).font(Typo.jakarta(16)).foregroundStyle(c).fixedSize(horizontal: false, vertical: true) }
 }
 
 struct HowToSheet: View {
     let name: String
     @Environment(\.dismiss) private var dismiss
-    var body: some View { FullPage(tr("How to do it")) { Text(name).font(Typo.title).foregroundStyle(Brand.ink); HowToCards(name: name) } bottom: { BigButton(tr("Got it")) { dismiss() } } }
+    var body: some View { FullPage(name) { HowToCards(name: name) } bottom: { BigButton(tr("Got it")) { dismiss() } } }
 }
 
 struct CustomExerciseSheet: View {

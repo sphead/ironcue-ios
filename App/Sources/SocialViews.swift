@@ -126,8 +126,8 @@ struct CommunityTab: View {
                 if model.account != nil {
                     // One page: your crew in one slim row, one row of small buttons, then the posts.
                     FeedSection(openUser: { show($0) }, setUp: { editProfile = true }, openSearch: { search = true }, goToWorkout: goToWorkout,
-                                header: AnyView(CommunityTop(openUser: { show($0) }, search: { search = true }, invite: { invite = true },
-                                                             open: { path.append($0) }, goToWorkout: goToWorkout)))
+                                header: AnyView(CommunityTop(openUser: { show($0) }, openCrew: { path.append(CommunitySection.crew) }, goToWorkout: goToWorkout)),
+                                more: [(compete, { path.append(CommunitySection.compete) }), (tr("Boards"), { path.append(CommunitySection.boards) })])
                 } else {
                     SignedOutCard()
                 }
@@ -175,11 +175,15 @@ struct CommunityTab: View {
     }
 
     private func show(_ username: String) { path.append(UserRef(id: username)) }
+    private var compete: String {
+        let n = (model.duels?.list ?? []).filter { $0.status != "done" }.count
+        return n > 0 ? tr("Compete ({0})", n) : tr("Compete")
+    }
 
     /// The title and the icons share one row, so the posts start higher. Saved posts are on the You page.
     private var titleRow: some View {
         HStack(spacing: 2) {
-            Text(tr("Community")).font(Typo.jakarta(28, .heavy, relativeTo: .largeTitle)).foregroundStyle(Brand.ink).lineLimit(1).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
+            Text(tr("Community")).font(Typo.page(42)).foregroundStyle(Brand.ink).lineLimit(1).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             if model.account != nil {
                 Button { search = true } label: { Image(systemName: "magnifyingglass").font(.title3).foregroundStyle(Brand.ink).frame(width: 44, height: 44) }

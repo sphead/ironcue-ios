@@ -69,26 +69,30 @@ struct CopyWorkoutSheet: View {
 
     var body: some View {
         let w = post.workout
-        FullPage(tr("Copy \"{0}\"", w.title.isEmpty ? tr("workout") : w.title)) {
-            HStack(spacing: 14) {
-                Avatar(name: post.displayName, size: 56, username: post.username)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(tr("{0}'s workout", post.displayName)).font(Typo.title).foregroundStyle(Brand.ink)
-                    Small(tr("{0} exercises", w.exercises.count) + " · " + tr("{0} sets", w.sets))
-                }
-                Spacer(minLength: 0)
-                BodyThumb(heat: model.postHeat(post), female: model.bodyFemale).frame(width: 96)
-            }
-            Rows(Array(w.exercises.prefix(20).enumerated()).map { i, e in
-                let reps = i < post.extras.reps.count && post.extras.reps[i] > 0 ? post.extras.reps[i] : 10
-                return ExerciseLine(e.name, "\(e.sets) × \(reps)").any()
-            })
-            NoteBox("sparkles", tr("Their weights stay theirs."), tr("Your coach picks a starting weight for you from your own history; lift by your own capacity."))
-            if let error { Small(error, Brand.down) }
+        FullPage("") {
+            TheirWorkout(by: post.displayName, username: post.username, title: tr("{0}'s {1}", post.displayName, w.title.isEmpty ? tr("workout") : w.title), sub: tr("{0} exercises", w.exercises.count) + ", " + tr("{0} sets", w.sets), heat: model.postHeat(post),
+                         items: Array(w.exercises.prefix(20).enumerated()).map { i, e in (e.name, "\(e.sets) × \(i < post.extras.reps.count && post.extras.reps[i] > 0 ? post.extras.reps[i] : 10)") })
+            Text(tr("{0}'s weights stay theirs. Your coach picks yours.", post.displayName)).font(Typo.jakarta(16)).foregroundStyle(Brand.ink)
         } bottom: {
+            if let error { Small(error, Brand.down) }
             BigButton(tr("Start now")) { if let e = model.copyWorkout(post, start: true) { error = e } else { dismiss(); goToWorkout() } }
-            BigButton(saved ? tr("Saved to My routines") : tr("Save as routine"), enabled: !saved, quiet: true) { if let e = model.copyWorkout(post, start: false) { error = e } else { saved = true } }
+            QuietWord(saved ? tr("Saved to My routines") : tr("Save as routine")) { if !saved { if let e = model.copyWorkout(post, start: false) { error = e } else { saved = true } } }
         }
+    }
+}
+
+/// Someone's workout or routine: who, what it's called, the muscles, and each exercise on a line.
+private struct TheirWorkout: View {
+    @Environment(AppModel.self) private var model
+    let by: String?, username: String?, title: String, sub: String, heat: [String: Double], items: [(String, String)]
+    var body: some View {
+        HStack(spacing: 14) {
+            if let by { Avatar(name: by, size: 56, username: username) }
+            PageTitle(title, sub)
+            Spacer(minLength: 0)
+            BodyThumb(heat: heat, female: model.bodyFemale).frame(width: 92)
+        }
+        Rows(items.map { ExerciseLine($0.0, $0.1).any() })
     }
 }
 
@@ -214,21 +218,16 @@ struct SharedRoutineSheet: View {
     @State private var saved = false
 
     var body: some View {
-        FullPage(tr("Shared routine")) {
+        FullPage("") {
             if let error {
                 EmptyBox(tr("Can't open this routine"), error)
                 LineButton(tr("Close")) { dismiss() }
             } else if case .routine(let r) = shared {
-                BodyThumb(heat: heatOf(r.items.compactMap { i in model.exercises.first { $0.name.caseInsensitiveCompare(i.name) == .orderedSame } }), female: model.bodyFemale).frame(width: 150).frame(maxWidth: .infinity)
-                MiddleTitle(r.name, [r.by.map { tr("Shared by {0}", $0) }, tr("{0} exercises", r.items.count)].compactMap { $0 }.joined(separator: " · "))
-                Rows(r.items.map { ExerciseLine($0.name, "\($0.sets) × \($0.reps)").any() })
-                if saved {
-                    NoteBox("checkmark", tr("Added to My routines"), tr("The coach fills in the weights from your history."))
-                    BigButton(tr("Done")) { dismiss() }
-                } else {
-                    BigButton(tr("Add to my routines")) { if let e = model.importShared(r) { error = e } else { saved = true } }
-                    LineButton(tr("Cancel")) { dismiss() }
-                }
+                TheirWorkout(by: r.by, username: nil, title: r.name, sub: [r.by.map { tr("Shared by {0}", $0) }, tr("{0} exercises", r.items.count)].compactMap { $0 }.joined(separator: ", "),
+                             heat: heatOf(r.items.compactMap { i in model.exercises.first { $0.name.caseInsensitiveCompare(i.name) == .orderedSame } }), items: r.items.map { ($0.name, "\($0.sets) × \($0.reps)") })
+                Text(tr("The coach fills in the weights from your history.")).font(Typo.jakarta(16)).foregroundStyle(Brand.ink)
+                if saved { Small(tr("Added to My routines")); BigButton(tr("Done")) { dismiss() } }
+                else { BigButton(tr("Add to my routines")) { if let e = model.importShared(r) { error = e } else { saved = true } } }
             } else if case .program(let id, let days) = shared {
                 MiddleTitle(ProgramCatalog.byId(id)?.name ?? tr("Ironcue program"), tr("An Ironcue program, {0} days a week. Open Programs to start it.", days))
                 BigButton(tr("Done")) { dismiss() }
@@ -290,9 +289,16 @@ struct BoardsSection: View {
     @State private var reload = 0
 
     var body: some View {
-        RedPage(tr("Boards")) {
+        let rank = board?.youRank
+        RedPage(rank == nil ? tr("Boards") : rank == 1 ? tr("You're first") : tr("You're #{0}", rank!)) {
+            HStack {
+                if let b = board, rank != nil { Text(passText(b)).font(Typo.body).foregroundStyle(Brand.muted) }
+                Spacer(minLength: 8)
+                Menu { ForEach(scopes, id: \.0) { k, l in Button(l) { scope = k } } } label: {
+                    HStack(spacing: 4) { Text(scopes.first { $0.0 == scope }?.1 ?? ""); Image(systemName: "chevron.down").font(.caption.weight(.bold)) }.font(Typo.bodyBold).foregroundStyle(Brand.ink).frame(minHeight: 44).contentShape(Rectangle())
+                }
+            }
             Segments(options: [(false, tr("Most consistent")), (true, tr("Biggest improvers"))], selected: improvers) { improvers = $0 }
-            Chips(options: [("everyone", tr("Everyone")), ("following", tr("Following")), ("gym", tr("My gym")), ("level", tr("My level"))], selected: { $0 == scope }) { scope = $0 }
             if board?.onBoards == false {
                 RedCard(hot: true) {
                     Text(model.socialProfile?.isPublic == true ? tr("You're not on the boards. Turn on \"Show me on boards\" in your profile to join.") : tr("Make a public profile and turn on \"Show me on boards\" to join.")).font(Typo.body).foregroundStyle(Brand.ink)
@@ -315,39 +321,40 @@ struct BoardsSection: View {
         }
     }
 
+    private var scopes: [(String, String)] { [("everyone", tr("Everyone")), ("following", tr("Following")), ("gym", tr("My gym")), ("level", tr("My level"))] }
+
     @ViewBuilder private func list(_ b: SocialAPI.Board) -> some View {
         if b.entries.isEmpty { EmptyBox(tr("No one here yet"), tr("You could be the first.")) }
-        let podium = b.entries.count >= 3
-        if podium { steps(Array(b.entries.prefix(3))) }
-        // Your place, and what it takes to pass the next person.
-        if let rank = b.youRank {
-            RedCard(hot: true) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) { Text(tr("You're #{0}", rank)).font(Typo.title).foregroundStyle(Brand.ink); Small(passText(b)) }
-                    Spacer()
-                    Text(value(b.youValue ?? 0)).font(Typo.number(30)).foregroundStyle(Brand.link)
-                }
-            }
-        }
-        let rest = podium ? Array(b.entries.dropFirst(3)) : b.entries
-        if !rest.isEmpty { Rows(rest.map { row($0).any() }) }
+        // Everyone's plates lie on a bar, longest first.
+        let most = b.entries.map { plates($0.value) }.max() ?? 1
+        VStack(spacing: 0) { ForEach(b.entries, id: \.username) { row($0, most) } }
     }
 
-    private func row(_ e: SocialAPI.BoardEntry) -> some View {
+    /// A plate a week, or a plate for every 2% for the improvers.
+    private func plates(_ v: Double) -> Int { max(1, Int(improvers ? (v / 2).rounded() : v)) }
+
+    /// One person: their plates on a bar. Yours are red.
+    private func row(_ e: SocialAPI.BoardEntry, _ most: Int) -> some View {
         Button { openUser(e.username) } label: {
-            HStack(spacing: 12) {
-                Text("\(e.rank)").font(Typo.number(28)).foregroundStyle(e.mine ? Brand.link : Brand.ink).frame(minWidth: 30, alignment: .leading)
-                Avatar(name: e.displayName, size: 38, username: e.username)
-                VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 13) {
+                Avatar(name: e.displayName, size: 44, username: e.username)
+                VStack(alignment: .leading, spacing: 5) {
                     Text(e.mine ? tr("You") : e.displayName).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1)
-                    if !improvers { Small(tr("Goal {0}×/week", e.goal)) }
+                    Canvas { c, s in
+                        c.fill(Path(roundedRect: CGRect(x: 0, y: 12.5, width: s.width, height: 5), cornerRadius: 3), with: .color(Brand.edge))
+                        // More plates than the bar holds: everyone's bar shrinks by the same amount.
+                        let fits = max(1, Int((s.width - 8) / 15)), mine = plates(e.value)
+                        let n = most <= fits ? mine : max(1, Int((Double(mine * fits) / Double(most)).rounded()))
+                        for i in 0..<n { c.fill(Path(roundedRect: CGRect(x: 8 + CGFloat(i) * 15, y: 0, width: 12, height: s.height), cornerRadius: 3), with: .color(e.mine ? Brand.blue : Brand.muted)) }
+                    }
+                    .frame(height: 30).accessibilityHidden(true)
                 }
-                Spacer(minLength: 0)
-                Text(value(e.value)).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                Text(value(e.value)).font(Typo.number(32)).foregroundStyle(Brand.ink)
             }
-            .frame(minHeight: 60).contentShape(Rectangle())
+            .padding(.vertical, 12).contentShape(Rectangle())
+            .overlay(alignment: .bottom) { Rectangle().fill(Brand.divider).frame(height: 1) }
         }
-        .buttonStyle(.plain).allowsHitTesting(!e.mine)
+        .buttonStyle(.plain).allowsHitTesting(!e.mine).accessibilityElement(children: .combine).accessibilityLabel("#\(e.rank) \(e.mine ? tr("You") : e.displayName), \(value(e.value))")
     }
 
     private func value(_ v: Double) -> String {
@@ -369,27 +376,6 @@ struct BoardsSection: View {
         let weeks = Int(next - you) + 1
         return weeks == 1 ? tr("1 more week on goal to pass #{0}", rank) : tr("{0} more weeks on goal to pass #{1}", weeks, rank)
     }
-
-    /// The top 3 as stacks of plates. Improvers get a plate for every 2%.
-    private func steps(_ top: [SocialAPI.BoardEntry]) -> some View {
-        let plates = top.map { max(1, Int(improvers ? ($0.value / 2).rounded() : $0.value)) }
-        return RedCard {
-            HStack(alignment: .bottom, spacing: 12) {
-                ForEach([1, 0, 2], id: \.self) { i in
-                    let e = top[i]
-                    Button { openUser(e.username) } label: {
-                        VStack(spacing: 8) {
-                            PlateStack(count: plates[i], most: plates.max() ?? 1, mine: e.mine)
-                            Avatar(name: e.displayName, size: 44, username: e.username)
-                            Text(e.mine ? tr("You") : e.displayName).font(Typo.label).foregroundStyle(Brand.ink).lineLimit(1)
-                            Small("#\(e.rank) · " + value(e.value), center: true)
-                        }
-                    }
-                    .buttonStyle(.plain).allowsHitTesting(!e.mine).frame(maxWidth: .infinity)
-                }
-            }
-        }
-    }
 }
 
 // MARK: - The feed
@@ -402,6 +388,8 @@ struct FeedSection: View {
     var goToWorkout: () -> Void
     /// Community's top part above the feed.
     var header: AnyView? = nil
+    /// More tabs beside Following and For you: each opens a page of its own.
+    var more: [(String, () -> Void)] = []
     @Environment(AppModel.self) private var model
     @State private var forYou = false
     @State private var posts: [SocialAPI.Post] = []
@@ -417,8 +405,7 @@ struct FeedSection: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
                 if let header { header }
-                StoriesRow(posts: posts)
-                Segments(options: [(false, tr("Following")), (true, tr("For you"))], selected: forYou) { forYou = $0 }
+                Segments(options: [(0, tr("Following")), (1, tr("For you"))] + more.enumerated().map { ($0.offset + 2, $0.element.0) }, selected: forYou ? 1 : 0) { k in if k < 2 { forYou = k == 1 } else { more[k - 2].1() } }
                 if model.socialProfile?.official == true { OfficialToolsCard(onPosted: { reload += 1 }) }
                 if model.socialProfile?.isPublic != true {
                     RedCard(hot: true) {

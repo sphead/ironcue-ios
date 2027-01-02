@@ -12,11 +12,17 @@ struct ProgressTabsView: View {
     var start: () -> Void = {}
 
     var body: some View {
+        // The answer first: how you do against yourself a month ago.
+        let races = Race.list(model), ahead = races.filter { $0.now > $0.then }.count
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .top, spacing: 4) {
+                    PageTitle(ahead == 0 ? tr("Progress") : ahead == races.count && ahead > 1 ? tr("You're ahead on all {0}", ahead) : tr("You're ahead on {0} of {1}", ahead, races.count))
+                    BellButton(); AccountButton()
+                }
                 Segments(options: [(ProgressPane.week, tr("This week")), (.lifts, tr("Lifts")), (.history, tr("History"))], selected: tab) { tab = $0 }
                 switch tab {
-                case .week: ProgressWeekTab(open: open, start: start)
+                case .week: ProgressWeekTab(open: open, races: races)
                 case .lifts: ProgressLiftsTab(open: open)
                 case .history: ProgressHistoryTab(open: open)
                 }
@@ -27,8 +33,25 @@ struct ProgressTabsView: View {
     }
 }
 
-private func chevronRow(_ icon: String, _ title: String, _ sub: String?, locked: Bool = false, _ action: @escaping () -> Void) -> some View {
-    Rows([Line(icon, title, sub, action: action) { if locked { Text(tr("Pro")).font(Typo.label).foregroundStyle(Brand.link) } else { Arrow() } }.any()])
+/// One row of words: a title, a line under it, and what's at the end. Only tappable with `action`.
+struct PlainRow<End: View>: View {
+    let title: String, sub: String?, action: (() -> Void)?
+    @ViewBuilder let end: () -> End
+    init(_ title: String, _ sub: String? = nil, action: (() -> Void)? = nil, @ViewBuilder end: @escaping () -> End) { self.title = title; self.sub = sub; self.action = action; self.end = end }
+    private var row: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(Typo.bodyBold).foregroundStyle(Brand.ink)
+                if let sub, !sub.isEmpty { Text(sub).font(Typo.small).foregroundStyle(Brand.muted) }
+            }
+            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            end()
+        }
+        .padding(.vertical, 9).frame(minHeight: 56).contentShape(Rectangle())
+    }
+    var body: some View { if let action { Button(action: action) { row }.buttonStyle(.plain) } else { row.accessibilityElement(children: .combine) } }
+    func any() -> AnyView { AnyView(self) }
 }
 
 // MARK: - This week
@@ -36,11 +59,10 @@ private func chevronRow(_ icon: String, _ title: String, _ sub: String?, locked:
 private struct ProgressWeekTab: View {
     @Environment(AppModel.self) private var model
     let open: (ProgressRoute) -> Void
-    let start: () -> Void
-    @State private var back = false
+    let races: [Race]
     @State private var lastWeek = false
     @State private var tapped: String?
-    @Environment(\.colorScheme) private var colorScheme
+    @State private var bodyPages = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var lastWeekSets: [(Muscle, Int)] {
@@ -49,162 +71,98 @@ private struct ProgressWeekTab: View {
         return MuscleWeek.setsPerMuscle(model.completedSets, muscleOf: muscleOf, from: now - 2 * week, to: now - week)
     }
 
-    private func groupName(_ g: String) -> String {
-        switch g {
-        case "chest": return tr("Chest"); case "shoulders": return tr("Shoulders"); case "arms": return tr("Biceps")
-        case "armsback": return tr("Triceps"); case "core": return tr("Core"); case "upperback": return tr("Upper back")
-        case "back": return tr("Back"); case "glutes": return tr("Glutes"); case "legs": return tr("Quads")
-        case "legsback": return tr("Hamstrings"); case "calves": return tr("Calves"); default: return g
-        }
-    }
-
     private func groupSets(_ g: String, _ week: [(Muscle, Int)]) -> Int {
         week.filter { MuscleWeek.bodyGroups($0.0).contains(g) }.map(\.1).max() ?? 0
     }
 
     var body: some View {
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
-        let w = ProgressWeek.compute(model.history.map { ($0.workout.startedAt, $0.volumeKg) }, now: now)
-        let s = model.stats
-        let levels = MuscleWeek.levels(s.weeklySets, target: s.weeklyTarget)
-        VStack(alignment: .leading, spacing: 12) {
-            LiftRaces()
-            musclesCard(levels, w)
-            if model.history.isEmpty {
-                EmptyBox(tr("Your first week"), tr("Your first week starts with your first workout."))
-            } else {
-                chevronRow("chart.bar", tr("Muscle balance"), tr("Sets per muscle and what's behind")) { open(.muscles) }
+        VStack(alignment: .leading, spacing: 0) {
+            muscles
+            if !races.isEmpty { lifts }
+            rows
+        }
+        .sheet(isPresented: $bodyPages) {
+            OptionsSheet(title: tr("Muscles and recovery"), options: [
+                SheetOption("hand.tap", tr("Muscles"), tr("Tap a muscle to see its exercises")) { open(.explore(nil)) },
+                SheetOption("chart.bar", tr("Muscle balance"), tr("Sets per muscle and what's behind")) { open(.muscles) },
+                SheetOption("bolt.heart", tr("Recovery"), model.pro ? nil : tr("Part of Pro")) { open(.recovery) },
+                SheetOption("calendar", tr("Month"), model.pro ? nil : tr("Part of Pro")) { open(.month) },
+            ])
+        }
+    }
+
+    /// Your body, front and back: drag sideways to turn; tap a muscle for its sets.
+    private var muscles: some View {
+        let s = model.stats, week = lastWeek ? lastWeekSets : s.weeklySets, heat = MuscleWeek.bodyHeat(week, target: s.weeklyTarget)
+        return VStack(spacing: 4) {
+            Body3DView(slots: [BodySlot(female: model.bodyFemale), BodySlot(female: model.bodyFemale, back: true)], heat: heat,
+                       pulse: lastWeek ? [] : MuscleWeek.behind(heat, workoutsThisWeek: s.workoutsThisWeek),
+                       replay: lastWeek ? 1 : 0, focus: tapped, highlight: tapped, accent: UIColor(Brand.blue),
+                       reduceMotion: reduceMotion, onTap: { g in withAnimation(.easeOut(duration: 0.25)) { tapped = g } })
+                .frame(maxWidth: .infinity).frame(height: 330)
+                .overlay(WeekWipe(trigger: lastWeek))
+            // Tap a muscle: the camera eases in and its numbers slide up; tap beside the body to go back.
+            if let g = tapped {
+                MuscleFocusCard(group: g, setsThisWeek: groupSets(g, week), onOpen: { open(.explore(g)) }, onPro: { open(.recovery) },
+                                onClose: { withAnimation(.easeOut(duration: 0.25)) { tapped = nil } })
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            chevronRow("scalemass", tr("Body"), BodyLog.latest(model.bodyLog, .weight).map { BodyLog.format(.weight, $0.value) } ?? tr("Weight and measurements · only you see it")) { open(.body) }
-            if !model.history.isEmpty {
-                chevronRow("flag", tr("Goals and monthly recap"), model.pro ? tr("Your strength goals and your month in numbers") : tr("Part of Pro"), locked: !model.pro) { open(.goals) }
+            if model.history.isEmpty { Small(tr("Train and the muscles you work light up here."), center: true).padding(.vertical, 10) } else {
+                Button { withAnimation(.easeInOut(duration: 0.2)) { lastWeek.toggle(); tapped = nil } } label: {
+                    Text(lastWeek ? tr("Show this week") : tr("Show last week")).font(Typo.label).foregroundStyle(Brand.muted).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(tr("Muscles this week") + ". " + (MuscleWeek.line(MuscleWeek.levels(s.weeklySets, target: s.weeklyTarget)) ?? ""))
+    }
+
+    /// Your main lifts today, and how far they are from a month ago.
+    private var lifts: some View {
+        VStack(spacing: 6) {
+            HStack(alignment: .bottom, spacing: 10) {
+                ForEach(races) { r in
+                    let more = r.now - r.then
+                    VStack(spacing: 0) {
+                        Text(r.name).font(Typo.small).foregroundStyle(Brand.muted).multilineTextAlignment(.center).lineLimit(2)
+                        Text(Units.num(r.now)).font(Typo.number(46)).foregroundStyle(Brand.ink).lineLimit(1).minimumScaleFactor(0.6)
+                        Text(abs(more) < 0.05 ? tr("Same") : (more > 0 ? "+" : "−") + Units.w(abs(more))).font(Typo.bodyBold).foregroundStyle(more > 0.05 ? Brand.up : Brand.muted)
+                    }
+                    .frame(maxWidth: .infinity).accessibilityElement(children: .combine)
+                }
+            }
+            Small(tr("Compared with a month ago"), center: true)
+        }
+        .padding(.vertical, 8)
+    }
+
+    private var rows: some View {
+        let now = Int64(Date().timeIntervalSince1970 * 1000), w = ProgressWeek.compute(model.history.map { ($0.workout.startedAt, $0.volumeKg) }, now: now)
+        let trained = !model.history.isEmpty, pro = model.pro
+        return Rows([
+            PlainRow(tr("This week"), w.liftedKg > 0 ? liftedLine(w) : nil) { Text(model.weekGoal.map { tr("{0} of {1}", w.workouts, $0.target) } ?? "\(w.workouts)").font(Typo.number(30)).foregroundStyle(Brand.ink) }.any(),
+            PlainRow(tr("Muscles and recovery"), action: { bodyPages = true }) { Arrow() }.any(),
+            trained ? PlainRow(tr("Records"), action: { open(.records) }) { Arrow() }.any() : nil,
+            trained ? PlainRow(tr("Goals and monthly recap"), pro ? nil : tr("Part of Pro"), action: { open(.goals) }) { Arrow() }.any() : nil,
+            PlainRow(tr("Body"), BodyLog.latest(model.bodyLog, .weight).map { BodyLog.format(.weight, $0.value) } ?? tr("Only you see it"), action: { open(.body) }) { Arrow() }.any(),
+            trained ? PlainRow(tr("Share my week"), action: { open(.shareWeek) }) { Arrow() }.any() : nil,
+        ])
     }
 
     private func liftedLine(_ w: ProgressWeek) -> String {
         let lifted: String = Units.short(w.liftedKg) + " " + tr("{0} lifted", Units.label)
         guard let c = w.changePct else { return lifted }
         let sign: String = c >= 0 ? "+" : "−"
-        return lifted + " · " + sign + tr("{0}% vs last week", abs(c))
-    }
-
-    /// The next big muscle group with nothing yet this week, or the planned day.
-    private func nextStep(_ plan: WorkoutPlan) -> String {
-        let s = model.stats
-        let heat = MuscleWeek.bodyHeat(s.weeklySets, target: s.weeklyTarget)
-        guard let g = MuscleWeek.behind(heat, workoutsThisWeek: s.workoutsThisWeek).sorted().first else { return plan.title }
-        return tr("No {0} yet this week", BodyMaps.label(g).lowercased())
-    }
-
-    private var startRow: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(tr("NEXT BEST STEP")).font(Typo.small.weight(.heavy)).foregroundStyle(Brand.link)
-                Text(model.plan.map(nextStep) ?? "").font(Typo.headline).foregroundStyle(Brand.ink)
-            }
-            Spacer(minLength: 0)
-            Button(action: start) {
-                Text(tr("Start workout")).font(Typo.bodyBold).foregroundStyle(.white).padding(.horizontal, 18).frame(minHeight: 48)
-                    .background(Brand.blue, in: RoundedRectangle(cornerRadius: 16))
-            }
-            .buttonStyle(SquishStyle())
-        }
-    }
-
-    private func weekHead(_ w: ProgressWeek) -> some View {
-        HStack(alignment: .lastTextBaseline, spacing: 4) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(tr("This week")).font(Typo.title).foregroundStyle(Brand.ink)
-                if w.liftedKg > 0 {
-                    Text(liftedLine(w)).font(Typo.small).foregroundStyle((w.changePct ?? -1) >= 0 ? Brand.up : Brand.muted)
-                }
-            }
-            Spacer()
-            Text("\(w.workouts)").font(Typo.number(44)).foregroundStyle(Brand.ink)
-            if let g = model.weekGoal { Text(tr("of {0}", g.target)).font(Typo.body).foregroundStyle(Brand.muted) }
-        }
-    }
-
-    /// Big: your 3D body from the front and the back (turn it, tap a muscle), then shortcuts to the body screens.
-    private func musclesCard(_ levels: [Muscle: MuscleWeek.Level], _ w: ProgressWeek) -> some View {
-        let line = MuscleWeek.line(levels)
-        return VStack(alignment: .leading, spacing: 10) {
-            weekHead(w)
-            // Your body (Meshy man or woman, approved Dec 13): drag sideways to turn; tap a muscle for its sets.
-            let s = model.stats
-            let week = lastWeek ? lastWeekSets : s.weeklySets
-            let heat = MuscleWeek.bodyHeat(week, target: s.weeklyTarget)
-            ZStack(alignment: .top) {
-                Body3DView(slots: [BodySlot(female: model.bodyFemale), BodySlot(female: model.bodyFemale, back: true)], heat: heat,
-                           pulse: lastWeek ? [] : MuscleWeek.behind(heat, workoutsThisWeek: s.workoutsThisWeek),
-                           replay: lastWeek ? 1 : 0, focus: tapped, highlight: tapped, accent: UIColor(Brand.blue),
-                           reduceMotion: reduceMotion, onTap: { g in withAnimation(.easeOut(duration: 0.25)) { tapped = g } })
-                    .frame(maxWidth: .infinity).frame(height: 340)
-                    .overlay(WeekWipe(trigger: lastWeek))
-            }
-            // Tap a muscle: the camera eases in and a data card slides up; tap beside the body to go back.
-            if let g = tapped {
-                MuscleFocusCard(group: g, setsThisWeek: groupSets(g, week), onOpen: { open(.explore(g)) }, onPro: { open(.recovery) },
-                                onClose: { withAnimation(.easeOut(duration: 0.25)) { tapped = nil } })
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    shortcut(tr("Muscles"), "hand.tap") { open(.explore(nil)) }
-                    shortcut(tr("Recovery"), "bolt.heart", pro: true) { open(.recovery) }
-                    shortcut(tr("Month"), "calendar", pro: true) { open(.month) }
-                    shortcut(tr("Share"), "square.and.arrow.up") { open(.shareWeek) }
-                }
-            }
-            // What to train next: a big muscle group with nothing yet this week.
-            if model.active == nil, model.plan?.items.isEmpty == false, model.weekGoal?.done != true { startRow }
-            // Last week vs this week.
-            Button { withAnimation(.easeInOut(duration: 0.2)) { lastWeek.toggle(); tapped = nil } } label: {
-                Text(lastWeek ? tr("Show this week") : tr("Show last week")).font(Typo.label)
-            }
-            .frame(maxWidth: .infinity, minHeight: 36)
-            Text(line ?? tr("Train and the muscles you work light up here.")).font(Typo.small).foregroundStyle(Brand.muted)
-            HStack(spacing: 14) {
-                legend(1, tr("Done this week"))
-                legend(0, tr("Started"))
-            }
-        }
-        .modifier(GroupLook(pad: 14))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(tr("Muscles this week") + ". " + (line ?? ""))
-    }
-
-    private func shortcut(_ title: String, _ icon: String, pro: Bool = false, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: icon)
-                Text(title)
-                if pro && !model.pro { Image(systemName: "lock.fill").font(.caption2) }
-            }
-            .font(Typo.label).foregroundStyle(Brand.blueInk)
-            .padding(.horizontal, 12).frame(minHeight: 36)
-            .background(Brand.blueSoft, in: Capsule())
-        }
-        .buttonStyle(SquishStyle())
-    }
-
-    private func legend(_ opacity: Double, _ label: String) -> some View {
-        HStack(spacing: 6) {
-            Circle().fill(Color(rgb: BodyMaps.shade(BodyScene.rgb(UIColor(Brand.blue)), opacity))).frame(width: 10, height: 10)
-            Text(label).font(Typo.caps).foregroundStyle(Brand.muted)
-        }
+        return lifted + ", " + sign + tr("{0}% vs last week", abs(c))
     }
 }
 
-/// Your main barbell lift: the headline, then the bar as it was each month. Nothing to show without a barbell lift.
-/// Race your old self: your main lifts a month ago and today, on the way to a goal.
-private struct LiftRaces: View {
-    @Environment(AppModel.self) private var model
+/// Your main lifts (three at most) a month ago and in the last 30 days.
+private struct Race: Identifiable {
+    let id: Int64, name: String, then: Double, now: Double
 
-    private struct Race: Identifiable { let id: Int64, name: String, then: Double, now: Double, goal: Double }
-
-    private var races: [Race] {
+    @MainActor static func list(_ model: AppModel) -> [Race] {
         let tracked = model.stats.tracked.map(\.id), now = model.nowMs
         let lifts = model.bestLifts.filter { !$0.bodyweightOnly }.sorted { a, b in
             let x = tracked.firstIndex(of: a.exerciseId) ?? Int.max, y = tracked.firstIndex(of: b.exerciseId) ?? Int.max
@@ -214,29 +172,9 @@ private struct LiftRaces: View {
         for l in lifts.prefix(12) where out.count < 3 {
             let sets = model.exerciseStats(l.exerciseId).sessions.flatMap { d in d.sets.map { (d.at, $0.weightKg) } }
             guard let p = LiftRace.pair(sets, now: now) else { continue }
-            // Your own goal when it's still ahead, else the next round number about 10% up.
-            let mine = model.goals.first { $0.goal.exerciseId == l.exerciseId }?.goal.targetKg ?? 0, best = max(p.then, p.now)
-            let step = Units.lbs ? Units.fromDisplay(10) : 5
-            out.append(Race(id: l.exerciseId, name: l.name, then: p.then, now: p.now, goal: mine > best ? mine : (best * 1.1 / step).rounded(.up) * step))
+            out.append(Race(id: l.exerciseId, name: l.name, then: p.then, now: p.now))
         }
         return out
-    }
-
-    var body: some View {
-        let list = races
-        if !list.isEmpty {
-            let ahead = list.filter { $0.now > $0.then }.count, most = list.max { $0.now - $0.then < $1.now - $1.then }
-            VStack(alignment: .leading, spacing: 12) {
-                Text(tr("Race your old self")).font(Typo.jakarta(24, .heavy, relativeTo: .title2)).foregroundStyle(Brand.ink)
-                RedCard {
-                    ForEach(list) { r in RaceLane(name: r.name, then: r.then, now: r.now, goal: r.goal) }
-                    Small(tr("Dashed: a month ago. Red: the last 30 days."))
-                }
-                if ahead > 0, let most, most.now > most.then {
-                    NoteBox("flag.checkered", ahead == list.count ? tr("You're ahead on all of them") : tr("You're ahead on {0} of {1}", ahead, list.count), tr("{0} moved most: {1}", most.name, Units.w(most.now - most.then)))
-                }
-            }
-        }
     }
 }
 

@@ -74,148 +74,84 @@ func crewParts(_ crew: IroncueAPI.Crew, _ myId: String?, _ done: [String: Int]) 
 
 // MARK: - Community's top part
 
-/// Community's top part, above the feed, kept slim so the posts come up quickly: requests, your crew in one row, who's
-/// training now, something worth a cheer, then one row of small buttons (this month, Compete, Boards, Train together).
+/// Your people in a row of circles: the crew's plate, who's training now, and who's worth a cheer. Tap one to join or cheer.
 struct CommunityTop: View {
     @Environment(AppModel.self) private var model
-    @Environment(PartnerModel.self) private var partner
+    @Environment(PartnerModel.self) private var pm
     @Environment(FriendsModel.self) private var friends
     let openUser: (String) -> Void
-    let search: () -> Void
-    let invite: () -> Void
-    let open: (CommunitySection) -> Void
+    let openCrew: () -> Void
     let goToWorkout: () -> Void
     @State private var together = false
-    @AppStorage("crewRowClosed") private var crewRowClosed = false
+    @State private var joining: IroncueAPI.LiveSession?
+    @State private var asked: Asked?
+    @State private var cheering: SocialAPI.ActivityItem?
+    @State private var sent: [String: String] = [:]
+    private struct Asked: Identifiable { let id: String }
 
     var body: some View {
-        let crew = partner.crew.flatMap { $0.members.count > 1 ? $0 : nil }
-        let duels = (model.duels?.list ?? []).filter { $0.status != "done" }
+        let crew = pm.crew.flatMap { $0.members.count > 1 ? $0 : nil }, back = self.back
         VStack(alignment: .leading, spacing: 12) {
             FriendRequestBanner()
-            if let crew { CrewRow(crew: crew, open: { open(.crew) }, together: { together = true }) } else if !crewRowClosed { StartCrewRow(open: { open(.crew) }, invite: invite, close: { crewRowClosed = true }) }
-            if friends.trainingNow.contains(where: { $0.live != nil }) { TrainingNowStrip(onAdd: search, goToWorkout: goToWorkout) }
-            WorthACheer(openUser: openUser)
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    if let c = month { chip("trophy.fill", c.joined ? tr("{0}: {1} of {2}", monthName, min(c.progress, c.target), c.target) : tr("{0} challenge", I18n.lang == "en" ? monthName : monthName.lowercased()), hot: true) { open(.challenges) } }
-                    chip("flag.2.crossed.fill", tr("Compete"), count: duels.count) { open(.compete) }
-                    chip("list.number", tr("Boards")) { open(.boards) }
-                    chip("person.2.fill", tr("Train together")) { together = true }
-                    if crewRowClosed && crew == nil { chip("person.3.fill", tr("Start a crew")) { open(.crew) } }
+                HStack(alignment: .top, spacing: 6) {
+                    if let crew {
+                        let p = crewWeek(pm, crew)
+                        circle(tr("Crew"), tr("Your crew") + ", " + tr("{0} of {1} workouts together", p.total, p.weeklyGoal), action: openCrew) { CrewPlateView(parts: crewParts(crew, pm.myId, p.perMember)).frame(width: 66, height: 66) }
+                    } else {
+                        circle(tr("Start a crew"), tr("Start a crew") + ", " + tr("You both get Pro days"), action: openCrew) { HalvesView().frame(width: 66, height: 56) }
+                    }
+                    ForEach(friends.trainingNow) { f in
+                        if let live = f.live {
+                            circle(tr("Training"), tr("{0} is training", f.name), ring: Brand.up) {
+                                if (friends.asked[live.session.id] ?? live.status) == nil { joining = live.session } else { asked = Asked(id: f.id) }
+                            } art: { Avatar(name: f.name, size: 58, username: f.username) }
+                        }
+                    }
+                    ForEach(fresh(back)) { h in
+                        let name = h.displayName ?? h.username ?? "", isBack = back.contains(h.username ?? "")
+                        circle(isBack ? tr("Back!") : tr("Record"), isBack ? tr("{0} is back after a break", name) : tr("{0} set a record", name), ring: sent[h.postId ?? ""] == nil ? Brand.blue : Brand.edge) { cheering = h } art: { Avatar(name: name, size: 58, username: h.username) }
+                    }
+                    circle(tr("Train together"), tr("Train together")) { together = true } art: {
+                        Image(systemName: "plus").font(.title3.weight(.bold)).foregroundStyle(Brand.ink).frame(width: 58, height: 58).overlay(Circle().stroke(Brand.edge, lineWidth: 2))
+                    }
                 }
-                .padding(.horizontal, 18)
+                .padding(.horizontal, 14)
             }
             .padding(.horizontal, -18)
         }
         .padding(.top, 4)
         .task(id: model.socialProfile?.username) { await friends.refresh(); await model.loadDuels() }
         .sheet(isPresented: $together) { TrainTogetherSheet(onStarted: goToWorkout) }
+        .sheet(item: $joining) { s in JoinFriendSheet(session: s, onJoined: goToWorkout) }
+        .sheet(item: $asked) { a in
+            BottomSheet(nil) {
+                if let f = friends.trainingNow.first(where: { $0.id == a.id }), let live = f.live { FriendLiveLine(f: f, live: live) { asked = nil } }
+                BigButton(tr("Close"), quiet: true) { asked = nil }
+            }
+        }
+        .sheet(item: $cheering) { h in cheer(h, back.contains(h.username ?? "")) }
     }
 
-    /// This month's challenge: the workouts one first, something to join on your own.
-    private var month: SocialAPI.Challenge? {
-        let list = model.communityChallenges?.list ?? []
-        return list.first { $0.kind == "workouts" } ?? list.first
-    }
-    private var monthName: String { monthLabel(Date()) }
-
-    /// A small button: an icon, a word, and a count when something's waiting.
-    private func chip(_ icon: String, _ title: String, count: Int = 0, hot: Bool = false, _ action: @escaping () -> Void) -> some View {
+    /// A circle with a word under it.
+    private func circle<Art: View>(_ word: String, _ say: String, ring: Color? = nil, action: @escaping () -> Void, @ViewBuilder art: () -> Art) -> some View {
         Button(action: action) {
-            HStack(spacing: 7) {
-                Image(systemName: icon).font(.system(size: 14, weight: .semibold)).foregroundStyle(hot ? Brand.blueInk : Brand.link).accessibilityHidden(true)
-                Text(title).font(Typo.label).foregroundStyle(hot ? Brand.blueInk : Brand.ink).lineLimit(1)
-                if count > 0 { Text("\(count)").font(Typo.caps).foregroundStyle(.white).padding(.horizontal, 7).frame(minHeight: 20).background(Brand.blue, in: Capsule()) }
+            VStack(spacing: 6) {
+                art().frame(width: 70, height: 70).overlay { if let ring { Circle().inset(by: 1.5).stroke(ring, lineWidth: 3) } }
+                Text(word).font(Typo.small.weight(.semibold)).foregroundStyle(Brand.ink).multilineTextAlignment(.center).lineLimit(2)
             }
-            .padding(.horizontal, 14).frame(minHeight: 44)
-            .background(hot ? Brand.blueSoft : Brand.card, in: Capsule())
-            .overlay(Capsule().stroke(hot ? Brand.blueBorder : Brand.line))
+            .frame(width: 82).padding(.vertical, 4).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-    }
-}
-
-/// One slim row at the top of Community: a small plate, a title with a line under it, and one button.
-private struct SlimRow<Art: View>: View {
-    let title: String, sub: String, button: String
-    let open: () -> Void, action: () -> Void
-    var close: (() -> Void)? = nil
-    @ViewBuilder let art: () -> Art
-    var body: some View {
-        HStack(spacing: 10) {
-            Button(action: open) {
-                HStack(spacing: 12) {
-                    art()
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(title).font(Typo.bodyBold).foregroundStyle(Brand.ink).lineLimit(1)
-                        Small(sub).lineLimit(2)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            SmallButton(button, action: action)
-            if let close {
-                Button(action: close) { Image(systemName: "xmark").font(.footnote.weight(.bold)).foregroundStyle(Brand.muted).frame(width: 32, height: 44).contentShape(Rectangle()) }
-                    .buttonStyle(.plain).accessibilityLabel(tr("Close"))
-            }
-        }
-        .padding(.leading, 12).padding(.trailing, close == nil ? 12 : 4).padding(.vertical, 8).frame(minHeight: 66)
-        .background(Brand.card, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line))
-    }
-}
-
-/// No crew yet: your half of a plate, waiting for a friend's. The big plate is on the crew page.
-private struct StartCrewRow: View {
-    let open: () -> Void, invite: () -> Void, close: () -> Void
-    var body: some View {
-        SlimRow(title: tr("Start a crew"), sub: tr("You both get Pro days"), button: tr("Invite"), open: open, action: invite, close: close) {
-            HalvesView().frame(width: 54, height: 46).accessibilityHidden(true)
-        }
-    }
-}
-
-/// Your crew in one row: this week's plate, how far you are together, and Train.
-private struct CrewRow: View {
-    @Environment(PartnerModel.self) private var pm
-    let crew: IroncueAPI.Crew
-    let open: () -> Void, together: () -> Void
-    var body: some View {
-        let p = crewWeek(pm, crew)
-        SlimRow(title: tr("Your crew"), sub: tr("{0} of {1} workouts together", p.total, p.weeklyGoal), button: tr("Train"), open: open, action: together) {
-            CrewPlateView(parts: crewParts(crew, pm.myId, p.perMember)).frame(width: 46, height: 46)
-        }
-    }
-}
-
-/// A friend's record or first workout back, with one-tap emoji. Only people you follow or your crew.
-private struct WorthACheer: View {
-    @Environment(AppModel.self) private var model
-    @Environment(PartnerModel.self) private var pm
-    @Environment(FriendsModel.self) private var friends
-    let openUser: (String) -> Void
-    @State private var sent: [String: String] = [:]
-
-    var body: some View {
-        let backIds = Set((pm.crew?.members ?? []).filter { $0.back && $0.id != pm.myId }.map(\.id))
-        let back = Set(friends.friends.filter { backIds.contains($0.id) }.compactMap(\.username))
-        let items = fresh(back)
-        if !items.isEmpty {
-            RedCard {
-                Caption(tr("Worth a cheer"))
-                ForEach(items) { h in
-                    let name = h.displayName ?? h.username ?? ""
-                    let isBack = back.contains(h.username ?? "")
-                    PersonLine(isBack ? tr("{0} is back after a break", name) : tr("{0} set a record", name), isBack ? tr("Say welcome back") : h.title, username: h.username, person: name, action: { if let u = h.username { openUser(u) } })
-                    HStack(spacing: 8) { ForEach(["strong": "💪", "fire": "🔥", "clap": "👏"].sorted { $0.key > $1.key }, id: \.key) { k, e in emoji(h.postId ?? "", k, e) } }
-                }
-            }
-        }
+        .buttonStyle(.plain).accessibilityElement(children: .ignore).accessibilityLabel(say).accessibilityAddTraits(.isButton)
     }
 
+    /// Friends from your crew who just came back after a break.
+    private var back: Set<String> {
+        let ids = Set((pm.crew?.members ?? []).filter { $0.back && $0.id != pm.myId }.map(\.id))
+        return Set(friends.friends.filter { ids.contains($0.id) }.compactMap(\.username))
+    }
+
+    /// A friend's record or first workout back in the last two days. Only people you follow or your crew.
     private func fresh(_ back: Set<String>) -> [SocialAPI.ActivityItem] {
         let since = nowMillis() - 48 * 3_600_000
         var seen = Set<String>()
@@ -224,7 +160,18 @@ private struct WorthACheer: View {
             return i.kind == "record" || (i.kind == "post" && back.contains(u))
         }
         let one = ok.filter { seen.insert($0.username ?? "").inserted }
-        return Array((one.filter { back.contains($0.username ?? "") } + one.filter { !back.contains($0.username ?? "") }).prefix(2))
+        return Array((one.filter { back.contains($0.username ?? "") } + one.filter { !back.contains($0.username ?? "") }).prefix(4))
+    }
+
+    /// One tap to cheer someone on.
+    private func cheer(_ h: SocialAPI.ActivityItem, _ isBack: Bool) -> some View {
+        let name = h.displayName ?? h.username ?? ""
+        return BottomSheet(isBack ? tr("{0} is back after a break", name) : tr("{0} set a record", name)) {
+            Text(isBack ? tr("Say welcome back") : h.title).font(Typo.jakarta(16)).foregroundStyle(Brand.ink)
+            HStack(spacing: 8) { ForEach(["strong": "💪", "fire": "🔥", "clap": "👏"].sorted { $0.key > $1.key }, id: \.key) { k, e in emoji(h.postId ?? "", k, e) } }
+            BigButton(tr("Done")) { cheering = nil }
+            if let u = h.username { QuietWord(tr("See profile")) { cheering = nil; openUser(u) } }
+        }
     }
 
     private func emoji(_ id: String, _ key: String, _ e: String) -> some View {
@@ -234,8 +181,7 @@ private struct WorthACheer: View {
             sent[id] = key
             Task { if case .failed = await SocialAPI.react(id, key, true) { sent[id] = nil } }
         } label: {
-            Text(e).font(.system(size: 18)).frame(maxWidth: .infinity, minHeight: 44)
-                .background(on ? Brand.blueSoft : Brand.chip, in: Capsule()).overlay(Capsule().stroke(on ? Brand.blueBorder : Brand.line))
+            Text(e).font(.system(size: 26)).frame(maxWidth: .infinity, minHeight: 56).background(on ? Brand.blueSoft : Brand.chip, in: RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain).accessibilityLabel(tr("Send {0}", e)).accessibilityAddTraits(on ? .isSelected : [])
     }

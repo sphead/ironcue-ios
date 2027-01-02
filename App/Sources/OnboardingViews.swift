@@ -341,10 +341,6 @@ struct OnboardingDetailsView: View {
 
     init(initial: Profile, page: Int = 0) { _p = State(initialValue: initial); _page = State(initialValue: page) }
 
-    private var splitText: String {
-        p.daysPerWeek <= 3 ? tr("Full-body sessions") : (p.daysPerWeek == 4 ? tr("Upper / lower split") : tr("Push / pull / legs split"))
-    }
-
     private var act: IronAct {
         switch page { case 0: .rock; case 1, 2: .shape(IronPiece.of(goal: p.goal)); default: .bar(p.daysPerWeek) }
     }
@@ -404,13 +400,7 @@ struct OnboardingDetailsView: View {
             title(tr("How long have you been lifting?"))
             ForEach(Experience.allCases, id: \.self) { e in option(p.experience == e, e.label, e.blurb) { p.experience = e } }
         case 3:
-            title(tr("How do you train?"))
-            Stepper(tr("Training days per week: {0}", p.daysPerWeek), value: $p.daysPerWeek, in: 2...6)
-                .font(Typo.headline)
-            Text(splitText).font(Typo.small).foregroundStyle(Brand.muted)
-            Text(tr("One plate on each side for every training day.")).font(Typo.small).foregroundStyle(Brand.muted)
-            Text(tr("Equipment")).font(Typo.headline).padding(.top, 8)
-            ForEach(Equipment.allCases, id: \.self) { e in option(p.equipment == e, e.label, e.blurb) { p.equipment = e } }
+            DaysAndGear(days: $p.daysPerWeek, gear: $p.equipment)
         default:
             title(tr("About you"))
             Text(tr("Optional. Lets the coach suggest your first weights instead of asking you to guess. Stays on this iPhone."))
@@ -466,7 +456,7 @@ struct OnboardingDetailsView: View {
     }
 
     private func title(_ t: String) -> some View {
-        Text(t).font(Typo.title).foregroundStyle(Brand.ink).padding(.bottom, 4)
+        Text(t).font(Typo.page(40)).foregroundStyle(Brand.ink).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
     }
 
     private func option(_ selected: Bool, _ title: String, _ subtitle: String, action: @escaping () -> Void) -> some View {
@@ -584,4 +574,38 @@ func miniCard(_ title: String, _ sub: String?, _ selected: Bool, _ action: @esca
     }
     .buttonStyle(.plain)
     .accessibilityAddTraits(selected ? .isSelected : [])
+}
+
+/// The number of days is the picture; the equipment is three words in a row.
+struct DaysAndGear: View {
+    @Binding var days: Int
+    @Binding var gear: Equipment
+    private func name(_ e: Equipment) -> String { e == .fullGym ? tr("Full gym") : e == .dumbbells ? tr("Dumbbells") : tr("Body only") }
+    private var split: String { days <= 3 ? tr("full body") : days == 4 ? tr("upper and lower") : tr("push, pull, legs") }
+    var body: some View {
+        Text(tr("I train")).font(Typo.page(44)).foregroundStyle(Brand.ink).accessibilityAddTraits(.isHeader)
+        HStack(spacing: 0) {
+            key("minus", tr("Fewer days"), days > 2) { days -= 1 }
+            Text("\(days)").font(Typo.number(190)).foregroundStyle(Brand.ink).frame(width: 150).frame(height: 190)
+            key("plus", tr("More days"), days < 6) { days += 1 }
+        }
+        .frame(maxWidth: .infinity)
+        Text(tr("days a week") + ", " + split).font(Typo.jakarta(16)).foregroundStyle(Brand.muted).frame(maxWidth: .infinity)
+        Text(tr("With")).font(Typo.headline).foregroundStyle(Brand.ink).padding(.top, 14)
+        HStack(spacing: 8) {
+            ForEach(Equipment.allCases, id: \.self) { e in
+                let on = e == gear
+                Button { gear = e } label: {
+                    Text(name(e)).font(Typo.bodyBold).multilineTextAlignment(.center).foregroundStyle(on ? .white : Brand.ink).padding(.horizontal, 4).frame(maxWidth: .infinity, minHeight: 60)
+                        .background(on ? Brand.blue : Brand.chip, in: RoundedRectangle(cornerRadius: 12)).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        Text(gear.blurb).font(Typo.small).foregroundStyle(Brand.muted)
+    }
+    private func key(_ icon: String, _ say: String, _ on: Bool, _ go: @escaping () -> Void) -> some View {
+        Button(action: go) { Image(systemName: icon).font(.system(size: 30, weight: .bold)).foregroundStyle(on ? Brand.link : Brand.edge).frame(width: 64, height: 64).contentShape(Circle()) }
+            .buttonStyle(.plain).disabled(!on).accessibilityLabel(say)
+    }
 }

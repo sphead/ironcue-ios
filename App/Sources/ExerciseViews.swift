@@ -103,6 +103,10 @@ struct ExercisePage: View {
     let exercise: ExerciseInfo
     var onAdd: (() -> Void)? = nil
     var added = false
+    /// Opens on your own sets instead of how to do it.
+    var sets = false
+    @State private var mine = false
+    @State private var howTo = false
     @State private var range = 1   // 0 = 1M, 1 = 3M, 2 = 1Y, 3 = All
     @State private var metric: ProgressMetric?
     @State private var next: PlannedExercise?
@@ -114,9 +118,17 @@ struct ExercisePage: View {
         let st = model.exerciseStats(exercise.id)
         let weighted = !st.bodyweightOnly && !exercise.repsOnly && !exercise.timed
         let m = metric ?? (weighted ? .estMax : .reps)
-        FullPage(exercise.name) {
-            // How to do it first: the picture you tapped is the video here. Your own exercises start with the coach.
-            if ExerciseMedia.video(exercise.name, dark: true) != nil || ExerciseHowTo.forName(exercise.name) != nil { HowToCards(name: exercise.name) }
+        let guide = ExerciseMedia.video(exercise.name, dark: true) != nil || ExerciseHowTo.forName(exercise.name) != nil, showGuide = guide && !mine && !sets
+        // Back from your sets goes to how to do it, when that's where you came from.
+        FullPage(showGuide ? "" : exercise.name, back: { if mine { mine = false } else { dismiss() } }) {
+            // How to do it first: the video as wide as the page, then numbered steps.
+            if showGuide {
+                ExerciseVideo(name: exercise.name, corner: 0).padding(.horizontal, -18)
+                PageTitle(exercise.name)
+                HowToCards(name: exercise.name, video: false)
+                Rows([best(st), PlainRow(tr("Your sets"), tr("Every set, your progress and the coach's next"), action: { mine = true }) { Arrow() }.any()])
+            } else {
+            if sets, guide { Rows([PlainRow(tr("How to do it"), action: { howTo = true }) { Arrow() }.any()]) }
             if let n = next { nextCard(n) }
             works
             climb(st, weighted: weighted)
@@ -125,10 +137,20 @@ struct ExercisePage: View {
             records(st, weighted: weighted)
             ExerciseMusclesCard(exercise: exercise)
             history(st)
+            }
         } bottom: {
             if let onAdd { BigButton(added ? tr("Remove from workout") : tr("Add to workout"), quiet: added, action: onAdd) }
         }
         .task { next = model.coachNext(exercise.id) }
+        .sheet(isPresented: $howTo) { HowToSheet(name: exercise.name) }
+    }
+
+    /// Your best set: the most weight, then the most reps.
+    private func best(_ st: ExerciseStats) -> AnyView? {
+        let all = st.sessions.flatMap { d in d.sets.map { (at: d.at, kg: $0.weightKg, reps: $0.reps) } }
+        guard let b = all.max(by: { ($0.kg, $0.reps) < ($1.kg, $1.reps) }) else { return nil }
+        let day = Date(timeIntervalSince1970: Double(b.at) / 1000).formatted(Date.FormatStyle(locale: Locale(identifier: I18n.lang)).month(.abbreviated).day())
+        return PlainRow(tr("Your best"), day) { Text(exercise.timed ? tr("{0} s", b.reps) : b.kg > 0 ? "\(Units.w(b.kg)) × \(b.reps)" : tr("{0} reps", b.reps)).font(Typo.number(28)).foregroundStyle(Brand.ink) }.any()
     }
 
     /// The climb: the heaviest set of each of the last 12 workouts, with a flag on the best.
