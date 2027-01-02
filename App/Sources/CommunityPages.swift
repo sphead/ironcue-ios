@@ -167,7 +167,7 @@ struct CommunityTop: View {
     private func cheer(_ h: SocialAPI.ActivityItem, _ isBack: Bool) -> some View {
         let name = h.displayName ?? h.username ?? ""
         return BottomSheet(isBack ? tr("{0} is back after a break", name) : tr("{0} set a record", name)) {
-            Text(isBack ? tr("Say welcome back") : h.title).font(Typo.jakarta(16)).foregroundStyle(Brand.ink)
+            Text(isBack ? tr("Say welcome back") : h.title ?? "").font(Typo.jakarta(16)).foregroundStyle(Brand.ink)
             HStack(spacing: 8) { ForEach(["strong": "💪", "fire": "🔥", "clap": "👏"].sorted { $0.key > $1.key }, id: \.key) { k, e in emoji(h.postId ?? "", k, e) } }
             BigButton(tr("Done")) { cheering = nil }
             if let u = h.username { QuietWord(tr("See profile")) { cheering = nil; openUser(u) } }
